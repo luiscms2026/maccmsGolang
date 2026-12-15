@@ -41,7 +41,9 @@ type Vod struct {
 	PicThumb    string `gorm:"column:pic_thumb;size:1024;not null;default:''" json:"pic_thumb"`
 	PicSlide    string `gorm:"column:pic_slide;size:1024;not null;default:''" json:"pic_slide"`
 	PicOriginal string `gorm:"column:pic_original;size:1024;not null;default:''" json:"pic_original"`
-	PicShot     string `gorm:"column:pic_screenshot" json:"pic_screenshot"` // JSON array (migration type json)
+	// pic_screenshot is a nullable JSON column: leave it NULL unless set, because
+	// MySQL rejects the empty string ("Invalid JSON text") on insert.
+	PicShot *string `gorm:"column:pic_screenshot" json:"pic_screenshot"` // JSON array (migration type json)
 
 	Blurb       string     `gorm:"column:blurb;size:255;not null;default:''" json:"blurb"`
 	Remarks     string     `gorm:"column:remarks;size:100;not null;default:''" json:"remarks"`
