@@ -15,10 +15,12 @@
 //   - This slice is service-level only. No HTTP routes, permissions or error
 //     mapping are mounted; no MySQL+Valkey TestD03 acceptance runs here — only
 //     isolated synthetic SQLite integration tests.
-//   - Delete (type_has_content + orphan promotion, TypeService.php:518) and
-//     MoveContent (TypeService.php:644) are not implemented upstream yet —
-//     taxonomy only ships Create/Update — so they are out of scope here and
-//     reported as pending, not fabricated.
+//   - Delete (type_has_content + orphan promotion, TypeService.php:518) is
+//     wired through taxonomy.Deleter: GormStore.Delete runs the whole slice in
+//     one transaction with `SELECT ... FOR UPDATE` row locks, so a cross-table
+//     failure rolls the batch back atomically. MoveContent (TypeService.php:644)
+//     is not implemented upstream yet, so it stays out of scope and reported
+//     as pending, not fabricated.
 //   - v11 runs the type.pid update and the vod.type_id_1 sync inside one
 //     Db::transaction. taxonomy.Store exposes them as two separate calls
 //     (Update then SyncVodParent), so GormStore.Update performs the type row
@@ -36,7 +38,22 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// contentTableByMid maps a type mid to its content table, mirroring v11
+// TypeService::CONTENT_TABLES (app/common/service/TypeService.php). Mids
+// without a mapping (3=topic, 9=role) have no content table, so their types
+// never block deletion and their orphans have no derived-parent reset. This is
+// the integration-layer copy of taxonomy's unexported table; the GormStore owns
+// the SQL table mapping, so it is authoritative here.
+var contentTableByMid = map[int8]string{
+	1:  "vod",
+	2:  "art",
+	8:  "actor",
+	11: "website",
+	12: "manga",
+}
 
 // typeRow is the projection of the `type` columns this adapter touches
 // (id, name, en, mid, pid). It intentionally omits status/sort/tpl and i18n
@@ -188,6 +205,88 @@ func (s *GormStore) SyncVodParent(ctx context.Context, typeID, parentID int32) e
 		parentID, typeID,
 	).Error
 }
+
+// Delete implements taxonomy.Deleter, mirroring v11 TypeService::delete
+// (app/common/service/TypeService.php:518). It runs the whole slice inside one
+// transaction and row-locks the affected type rows (`lock(true)` → SELECT ...
+// FOR UPDATE), so the existence check, the per-mid content check, the orphan
+// promotion and the row removal are atomic: a failure on any cross-table step
+// (e.g. the orphan's content-derived-parent reset) rolls the whole batch back.
+//
+// ids must already be normalized (non-empty, positive, de-duplicated) by
+// taxonomy.Service.Delete.
+func (s *GormStore) Delete(ctx context.Context, ids []int32) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Lock the rows being deleted and require every id to exist
+		// (Type::whereIn('id', $ids)->lock(true); count mismatch → not_found).
+		var rows []typeRow
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id IN ?", ids).Find(&rows).Error; err != nil {
+			return err
+		}
+		if len(rows) != len(ids) {
+			return taxonomy.ErrNotFound
+		}
+
+		// 2. Content check per deleted row: any content row with type_id or
+		// type_id_1 equal to it (in the table mapped by its mid) blocks the
+		// whole batch (type_has_content).
+		for _, row := range rows {
+			table := contentTableByMid[row.Mid]
+			if table == "" {
+				continue
+			}
+			var cc int64
+			if err := tx.Table(table).
+				Where("type_id = ? OR type_id_1 = ?", row.ID, row.ID).
+				Count(&cc).Error; err != nil {
+				return err
+			}
+			if cc > 0 {
+				return taxonomy.ErrTypeHasContent
+			}
+		}
+
+		// 3. Orphan promotion: surviving children (pid in ids, id not in ids)
+		// are locked, their content rows' derived parent is reset to 0 (= new
+		// pid), and then the child is promoted to top-level.
+		var orphans []typeRow
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("pid IN ? AND id NOT IN ?", ids, ids).
+			Find(&orphans).Error; err != nil {
+			return err
+		}
+		for _, orphan := range orphans {
+			table := contentTableByMid[orphan.Mid]
+			if table != "" {
+				if err := tx.Table(table).
+					Where("type_id = ?", orphan.ID).
+					Update("type_id_1", 0).Error; err != nil {
+					return err
+				}
+			}
+		}
+		if len(orphans) > 0 {
+			orphanIDs := make([]int32, 0, len(orphans))
+			for _, orphan := range orphans {
+				orphanIDs = append(orphanIDs, orphan.ID)
+			}
+			if err := tx.Model(&typeRow{}).
+				Where("id IN ?", orphanIDs).
+				Update("pid", 0).Error; err != nil {
+				return err
+			}
+		}
+
+		// 4. Remove the deleted rows.
+		return tx.Where("id IN ?", ids).Delete(&typeRow{}).Error
+	})
+}
+
+// Compile-time guarantee that GormStore satisfies taxonomy.Deleter, so
+// taxonomy.Service.Delete routes to the real transaction/row-lock path instead
+// of ErrDeleteUnsupported.
+var _ taxonomy.Deleter = (*GormStore)(nil)
 
 // toType converts a persisted row into the taxonomy view.
 func toType(r typeRow) *taxonomy.Type {
