@@ -6,6 +6,28 @@ import (
 	"sync"
 )
 
+// contentTableByMid maps a type mid to its content table, mirroring v11
+// TypeService::CONTENT_TABLES. Mids without a mapping (3=topic, 9=role) have no
+// content table, so their types never block deletion and their orphans have no
+// derived-parent reset.
+var contentTableByMid = map[int8]string{
+	1:  "vod",
+	2:  "art",
+	8:  "actor",
+	11: "website",
+	12: "manga",
+}
+
+// contentRow is the in-memory stand-in for a content-table row (vod/art/actor/
+// website/manga) touched by the delete slice: its table name, owning type
+// (typeID) and derived parent (typeID1). MemoryStore uses it to model
+// TypeService::delete's content count and type_id_1 reset without a database.
+type contentRow struct {
+	table   string
+	typeID  int32
+	typeID1 int32
+}
+
 // MemoryStore is an in-memory Store. It is intended for tests and local
 // development only; it is not shared across processes and must not be used to
 // persist real data.
@@ -18,7 +40,10 @@ type MemoryStore struct {
 	// vodParentByType records the last parent id synced to vod.type_id_1 for
 	// a mid=1 type, standing in for the `vod` table side effect.
 	vodParentByType map[int32]int32
-	next            int32
+	// content holds synthetic content rows for the delete slice, standing in
+	// for the content tables.
+	content []contentRow
+	next    int32
 }
 
 // NewMemoryStore returns an in-memory store seeded with the given types. The
@@ -125,4 +150,108 @@ func (m *MemoryStore) Update(_ context.Context, t *Type) (*Type, error) {
 	m.byID[cp.ID] = &cp
 	m.byEn[strings.ToLower(cp.En)] = &cp
 	return &cp, nil
+}
+
+// Delete implements Deleter, mirroring v11 TypeService::delete's transaction
+// body (TypeService.php:518). ids must already be normalized (non-empty,
+// positive, de-duplicated) by Service.Delete.
+//
+// It runs under the store mutex — the in-memory analogue of the transaction +
+// lock(true) row locks — and:
+//   - fails with ErrNotFound when any id is missing;
+//   - fails with ErrTypeHasContent when any type has a content row whose
+//     type_id or type_id_1 equals it (in the table mapped by its mid);
+//   - otherwise promotes the surviving children (pid in ids, id not in ids) to
+//     top-level (pid=0) and resets their content rows' type_id_1 to 0, then
+//     removes the deleted rows (and their en index entries).
+func (m *MemoryStore) Delete(_ context.Context, ids []int32) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	idSet := make(map[int32]struct{}, len(ids))
+	for _, id := range ids {
+		idSet[id] = struct{}{}
+		if _, ok := m.byID[id]; !ok {
+			return ErrNotFound
+		}
+	}
+
+	// Content check (type_id = id OR type_id_1 = id), per deleted row.
+	for _, id := range ids {
+		t := m.byID[id]
+		table := contentTableByMid[t.Mid]
+		if table == "" {
+			continue
+		}
+		for _, c := range m.content {
+			if c.table == table && (c.typeID == id || c.typeID1 == id) {
+				return ErrTypeHasContent
+			}
+		}
+	}
+
+	// Orphan promotion: surviving children of the deleted set become top-level
+	// and their content rows' derived parent is reset to 0 (= new pid).
+	for _, child := range m.byID {
+		if _, deleted := idSet[child.ID]; deleted {
+			continue
+		}
+		if _, isChild := idSet[child.Pid]; !isChild {
+			continue
+		}
+		table := contentTableByMid[child.Mid]
+		if table != "" {
+			for i := range m.content {
+				if m.content[i].table == table && m.content[i].typeID == child.ID {
+					m.content[i].typeID1 = 0
+				}
+			}
+		}
+		child.Pid = 0
+	}
+
+	// Delete the rows.
+	for _, id := range ids {
+		t := m.byID[id]
+		delete(m.byID, id)
+		delete(m.byEn, strings.ToLower(t.En))
+	}
+	return nil
+}
+
+// SeedContent adds a synthetic content row. It is a test/dev helper standing in
+// for a row in one of the v11 content tables (vod/art/actor/website/manga);
+// table must be one of contentTableByMid's values.
+func (m *MemoryStore) SeedContent(table string, typeID, typeID1 int32) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.content = append(m.content, contentRow{table: table, typeID: typeID, typeID1: typeID1})
+}
+
+// RemoveContent removes the first content row matching (table, typeID). It is a
+// test/dev helper standing in for "moving content away" in the delete
+// acceptance scenario.
+func (m *MemoryStore) RemoveContent(table string, typeID int32) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, c := range m.content {
+		if c.table == table && c.typeID == typeID {
+			m.content = append(m.content[:i], m.content[i+1:]...)
+			return
+		}
+	}
+}
+
+// ContentTypeID1 reports the derived parent of the first content row matching
+// (table, typeID), for test assertions. It returns (0, false) when no such row
+// exists.
+func (m *MemoryStore) ContentTypeID1(table string, typeID int32) (int32, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, c := range m.content {
+		if c.table == table && c.typeID == typeID {
+			return c.typeID1, true
+		}
+	}
+	return 0, false
 }
