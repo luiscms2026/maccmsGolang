@@ -13,6 +13,12 @@ import (
 // prefix. The wiring layer injects this from config.
 type DiskBaseURL func(disk string) string
 
+// WatermarkAnnexID resolves the annex ledger id configured as the watermark
+// image (v11 config scope "watermark", name "image_annex_id"). ok reports
+// whether a watermark is configured; when ok is false no row is exempted from
+// prune. The wiring layer injects this from the config table.
+type WatermarkAnnexID func() (id int64, ok bool)
+
 // NewInput is the metadata for Create: the ledger fields plus the optional
 // reference source. Disk defaults to DefaultDisk ("s3") when empty, mirroring
 // v11 which always writes new uploads to the s3 disk.
@@ -27,10 +33,11 @@ type NewInput struct {
 
 // Service orchestrates the annex ledger and the isolated object bucket.
 type Service struct {
-	store   Store
-	objects ObjectStore
-	now     func() time.Time
-	diskURL DiskBaseURL
+	store       Store
+	objects     ObjectStore
+	now         func() time.Time
+	diskURL     DiskBaseURL
+	watermarkID WatermarkAnnexID
 }
 
 // Option configures a Service.
@@ -48,14 +55,22 @@ func WithDiskBaseURL(fn DiskBaseURL) Option {
 	return func(s *Service) { s.diskURL = fn }
 }
 
+// WithWatermarkAnnexID injects the watermark-annex-id resolver used by Prune to
+// exempt the configured watermark image from orphan cleanup (default: no
+// watermark, so no row is exempted).
+func WithWatermarkAnnexID(fn WatermarkAnnexID) Option {
+	return func(s *Service) { s.watermarkID = fn }
+}
+
 // New returns a Service backed by the given store and object bucket. now
 // defaults to time.Now and diskURL to a resolver that yields no public prefix.
 func New(store Store, objects ObjectStore, opts ...Option) *Service {
 	s := &Service{
-		store:   store,
-		objects: objects,
-		now:     time.Now,
-		diskURL: func(string) string { return "" },
+		store:       store,
+		objects:     objects,
+		now:         time.Now,
+		diskURL:     func(string) string { return "" },
+		watermarkID: func() (int64, bool) { return 0, false },
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -158,11 +173,11 @@ func (s *Service) Delete(ctx context.Context, id int64, force bool) error {
 // Prune removes unreferenced (mid==0) rows older than days and their objects,
 // returning the number of rows actually removed. Referenced rows — including
 // LegacyUpload — are never touched, so the unreferenced cleanup cannot
-// mis-delete an object still in use. A failed object delete keeps the row
-// (v11 logs and continues), preventing a ledger row from pointing at a still-
-// present object without a trace. The v11 watermark exemption
-// (config watermark.image_annex_id) is not applied here; the wiring adapter
-// must exclude that id before calling Prune.
+// mis-delete an object still in use. The configured watermark image
+// (config scope "watermark", name "image_annex_id") is exempted even when its
+// row is unreferenced, mirroring v11 AnnexService::prune. A failed object
+// delete keeps the row, preventing a ledger row from pointing at a still-
+// present object without a trace.
 func (s *Service) Prune(ctx context.Context, days int) (int, error) {
 	threshold := s.now().AddDate(0, 0, -days)
 	rows, err := s.store.ListUnreferenced(ctx, threshold)
@@ -170,8 +185,13 @@ func (s *Service) Prune(ctx context.Context, days int) (int, error) {
 		return 0, err
 	}
 
+	watermarkID, hasWatermark := s.watermarkID()
+
 	count := 0
 	for _, row := range rows {
+		if hasWatermark && row.ID == watermarkID {
+			continue
+		}
 		if err := s.objects.Delete(ctx, row.Path); err != nil {
 			continue
 		}
