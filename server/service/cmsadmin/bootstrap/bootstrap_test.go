@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -44,6 +45,63 @@ func newTestDB(t *testing.T) *gorm.DB {
 			updated_at DATETIME,
 			deleted_at DATETIME,
 			username TEXT NOT NULL UNIQUE,
+			password TEXT,
+			nick_name TEXT,
+			header_img TEXT,
+			authority_id INTEGER NOT NULL DEFAULT 888,
+			phone TEXT,
+			email TEXT,
+			enable INTEGER NOT NULL DEFAULT 1
+		)`,
+		`CREATE TABLE admin_audit (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			admin_id INTEGER NOT NULL DEFAULT 0,
+			admin_username TEXT NOT NULL DEFAULT '',
+			action TEXT NOT NULL DEFAULT '',
+			target_mid INTEGER,
+			target_rid INTEGER,
+			target_resource TEXT,
+			target_id INTEGER,
+			request_summary TEXT,
+			success INTEGER NOT NULL DEFAULT 1,
+			error_code TEXT,
+			ip_truncated TEXT NOT NULL DEFAULT '',
+			ua_category TEXT NOT NULL DEFAULT 'unknown',
+			created_at DATETIME
+		)`,
+	}
+	for _, stmt := range stmts {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatalf("create table: %v", err)
+		}
+	}
+	return db
+}
+
+// newTestDBNoUsernameUnique mirrors GVA's stock sys_users schema where
+// username is only indexed, not UNIQUE (server/model/system/sys_user.go).
+func newTestDBNoUsernameUnique(t *testing.T) *gorm.DB {
+	t.Helper()
+	dsn := filepath.Join(t.TempDir(), "bootstrap-nouq.db") + "?_txlock=immediate&_pragma=busy_timeout(10000)"
+	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+		Logger:         logger.Default.LogMode(logger.Silent),
+		TranslateError: true,
+	})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("db.DB(): %v", err)
+	}
+	sqlDB.SetMaxOpenConns(8)
+	stmts := []string{
+		`CREATE TABLE sys_users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			created_at DATETIME,
+			updated_at DATETIME,
+			deleted_at DATETIME,
+			username TEXT NOT NULL,
 			password TEXT,
 			nick_name TEXT,
 			header_img TEXT,
@@ -363,5 +421,71 @@ func TestInitializeValidation(t *testing.T) {
 	}
 	if n := countSuperAdmins(t, db); n != 0 {
 		t.Fatalf("校验失败后启用超管数 = %d, want 0", n)
+	}
+}
+
+// TestUsernameTakenWithoutUniqueConstraint exercises the actual GVA schema
+// shape (username merely indexed, not UNIQUE): Initialize must still refuse to
+// mint a duplicate-username super-admin.
+func TestUsernameTakenWithoutUniqueConstraint(t *testing.T) {
+	db := newTestDBNoUsernameUnique(t)
+	svc := New(db)
+	seedNonSuperAdmin(t, db, "admin")
+
+	res, err := svc.Initialize(context.Background(), inputFor("admin"))
+	if !errors.Is(err, ErrUsernameTaken) {
+		t.Fatalf("Initialize() err = %v, want ErrUsernameTaken", err)
+	}
+	if res != nil {
+		t.Fatalf("Initialize() res = %+v, want nil", res)
+	}
+	if n := countSuperAdmins(t, db); n != 0 {
+		t.Fatalf("启用超管数 = %d, want 0", n)
+	}
+	var users int
+	if err := db.Raw(`SELECT count(*) FROM sys_users WHERE username = 'admin'`).Scan(&users).Error; err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+	if users != 1 {
+		t.Fatalf("username 'admin' 行数 = %d, want 1 (no duplicate account)", users)
+	}
+}
+
+// TestConcurrentInitializeDifferentUsernamesAtMostOneSuperAdmin covers racing
+// first-boot calls with different candidate usernames; at most one account may
+// win and become the single enabled super-admin.
+func TestConcurrentInitializeDifferentUsernamesAtMostOneSuperAdmin(t *testing.T) {
+	db := newTestDBNoUsernameUnique(t)
+	svc := New(db)
+	const goroutines = 8
+	var wg sync.WaitGroup
+	results := make([]*Result, goroutines)
+	errs := make([]error, goroutines)
+	wg.Add(goroutines)
+	for i := 0; i < goroutines; i++ {
+		go func(i int) {
+			defer wg.Done()
+			results[i], errs[i] = svc.Initialize(context.Background(), inputFor(fmt.Sprintf("admin-%d", i)))
+		}(i)
+	}
+	wg.Wait()
+
+	created := 0
+	for i := 0; i < goroutines; i++ {
+		if errs[i] != nil {
+			t.Fatalf("并发 Initialize(%d) 返回错误: %v", i, errs[i])
+		}
+		if results[i].Created {
+			created++
+		}
+	}
+	if created != 1 {
+		t.Fatalf("并发初始化 Created 次数 = %d, want 1", created)
+	}
+	if n := countSuperAdmins(t, db); n != 1 {
+		t.Fatalf("并发初始化后启用超管数 = %d, want 1", n)
+	}
+	if n := countAudit(t, db); n != 1 {
+		t.Fatalf("并发初始化后审计行数 = %d, want 1", n)
 	}
 }

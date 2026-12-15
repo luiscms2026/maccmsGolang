@@ -181,6 +181,18 @@ func (s *Service) Initialize(ctx context.Context, in Input) (*Result, error) {
 			return nil
 		}
 
+		// Also lock/check the requested username explicitly. GVA's stock
+		// sys_users schema only indexes username (not UNIQUE), so relying on
+		// the unique-key backstop alone would let a duplicate-username
+		// super-admin be inserted on the real schema.
+		taken, err := usernameTaken(tx, username)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return ErrUsernameTaken
+		}
+
 		id, err := insertSuperAdmin(tx, in, username)
 		if err != nil {
 			return err
@@ -215,6 +227,27 @@ func lockEnabledSuperAdmins(tx *gorm.DB) ([]superAdminRow, error) {
 		Order("id").
 		Find(&rows).Error
 	return rows, err
+}
+
+// usernameTaken locks and reports whether any sys_users row (including a
+// soft-deleted one, matching a database UNIQUE constraint's scope) already
+// uses username. The FOR UPDATE keeps the check and the following INSERT in
+// one serialized critical section.
+func usernameTaken(tx *gorm.DB, username string) (bool, error) {
+	var row struct{ ID uint }
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Table("sys_users").
+		Select("id").
+		Where("username = ?", username).
+		Take(&row).Error
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return false, nil
+	default:
+		return false, err
+	}
 }
 
 // insertSuperAdmin writes one super-admin row with explicit columns so the
