@@ -34,8 +34,10 @@
 package openapp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -59,6 +61,11 @@ var (
 	openAppActionResetSecret  = permissions.Action{Path: "/admin/open-apps/:id/reset-secret", Method: http.MethodPost}
 	openAppActionUpdateStatus = permissions.Action{Path: "/admin/open-apps/:id/status", Method: http.MethodPut}
 )
+
+// pageMax is v11 Pagination::PAGE_MAX (1e9). The List handler rejects any page
+// above it as validation_failed, which also prevents the (page-1)*per_page
+// offset from overflowing int and panicking inside the service paginate.
+const pageMax = 1000000000
 
 // ActorResolver resolves the current admin's permission set from the request.
 // Production wiring supplies a JWT-claims + Casbin-backed implementation; tests
@@ -171,10 +178,43 @@ type updatePayload struct {
 	Remark     *string   `json:"remark"`
 }
 
-// statusPayload mirrors v11 ALLOWED_STATUS_KEYS (status only). Status is
-// *int8 so an absent key is distinguishable from status=0.
+// statusPayload mirrors v11 ALLOWED_STATUS_KEYS (status only).
 type statusPayload struct {
-	Status *int8 `json:"status"`
+	Status statusValue `json:"status"`
+}
+
+// errInvalidStatus marks a status value outside the v11 assertStatus shape; the
+// caller maps it to validation_failed.
+var errInvalidStatus = errors.New("openapp: invalid status")
+
+// statusValue decodes the v11 assertStatus shape: an integer 0/1 or a digit-
+// only JSON string whose numeric value is 0 or 1 (e.g. "0", "1", "00").
+// Anything else (float, bool, array, null, "2", "1.0") is invalid. An absent
+// key leaves set=false, which the handler rejects.
+type statusValue struct {
+	set    bool
+	status int8
+}
+
+func (s *statusValue) UnmarshalJSON(data []byte) error {
+	s.set = true
+	t := bytes.TrimSpace(data)
+	var i int64
+	if err := json.Unmarshal(t, &i); err == nil {
+		if i == int64(credentials.StatusDisabled) || i == int64(credentials.StatusEnabled) {
+			s.status = int8(i)
+			return nil
+		}
+		return errInvalidStatus
+	}
+	var str string
+	if err := json.Unmarshal(t, &str); err == nil {
+		if n, err := strconv.Atoi(str); err == nil && (n == int(credentials.StatusDisabled) || n == int(credentials.StatusEnabled)) {
+			s.status = int8(n)
+			return nil
+		}
+	}
+	return errInvalidStatus
 }
 
 // List handles GET /admin/open-apps: whitelisted query keys page/per_page/
@@ -333,11 +373,11 @@ func (a *OpenAppApi) UpdateStatus(c *gin.Context) {
 		a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
 		return
 	}
-	if p.Status == nil || (*p.Status != credentials.StatusDisabled && *p.Status != credentials.StatusEnabled) {
+	if !p.Status.set {
 		a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
 		return
 	}
-	app, err := a.svc.UpdateStatus(c.Request.Context(), id, *p.Status)
+	app, err := a.svc.UpdateStatus(c.Request.Context(), id, p.Status.status)
 	if err != nil {
 		a.writeServiceError(c, err)
 		return
@@ -368,7 +408,9 @@ func (a *OpenAppApi) authorized(c *gin.Context, action permissions.Action) bool 
 
 // listQuery parses the whitelisted query keys page/per_page/status, mirroring
 // v11 OpenAppService::list (ALLOWED_LIST_KEYS) and Pagination: unknown keys,
-// page<1, per_page outside [1,100] and a non-0/1 status are all validation_failed.
+// page<1 or page>pageMax, per_page outside [1,100] and a non-0/1 status are
+// all validation_failed. The pageMax bound prevents the (page-1)*per_page
+// offset from overflowing and panicking inside the service paginate.
 func (a *OpenAppApi) listQuery(c *gin.Context) (credentials.ListQuery, bool) {
 	for k := range c.Request.URL.Query() {
 		switch k {
@@ -382,7 +424,7 @@ func (a *OpenAppApi) listQuery(c *gin.Context) (credentials.ListQuery, bool) {
 	page, perPage := 1, 20
 	if v := c.Query("page"); v != "" {
 		n, err := strconv.Atoi(v)
-		if err != nil || n < 1 {
+		if err != nil || n < 1 || n > pageMax {
 			a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
 			return credentials.ListQuery{}, false
 		}
@@ -443,9 +485,27 @@ func bindJSON(c *gin.Context, dst any, allowed ...string) error {
 		if !known {
 			return &unknownKeyError{key: k}
 		}
+		// v11 array_key_exists + strict type checks reject an explicit JSON null
+		// for every open_app field (name/scope/daily_quota/remark/status all
+		// require a typed value; null is neither).
+		if isJSONNull(raw[k]) {
+			return &nullValueError{key: k}
+		}
 	}
 	return json.Unmarshal(data, dst)
 }
+
+// isJSONNull reports whether raw is the JSON literal null (optionally with
+// surrounding whitespace).
+func isJSONNull(raw json.RawMessage) bool {
+	return bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
+}
+
+// nullValueError marks an explicit JSON null for an allowed key; the caller
+// maps it to validation_failed (v11 array_key_exists + type validation).
+type nullValueError struct{ key string }
+
+func (e *nullValueError) Error() string { return "openapp: null value for key " + e.key }
 
 // unknownKeyError marks an assertNoUnknownKeys failure; the caller maps it to
 // validation_failed (422).

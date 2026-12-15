@@ -173,9 +173,11 @@ func TestD17(t *testing.T) {
 	})
 	t.Run("desensitization", func(t *testing.T) {
 		t.Run("read_paths_mask_and_errors_never_leak_secret", testD17Desensitization)
+		t.Run("logs_never_leak_secret", testD17LogDesensitization)
 	})
 	t.Run("validation", func(t *testing.T) {
 		t.Run("unknown_keys_and_bad_params_rejected", testD17Validation)
+		t.Run("status_accepts_digit_string", testD17StatusDigitString)
 	})
 }
 
@@ -438,6 +440,35 @@ func testD17Validation(t *testing.T) {
 		t.Fatalf("missing row: status=%d error=%q, want 404 not_found", w.Code, dataString(env, "error"))
 	}
 
+	// Explicit JSON null is rejected (v11 array_key_exists + strict type checks).
+	w, _ = doRequest(t, r, http.MethodPost, "/admin/open-apps", `{"name":"x","scope":null}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("create scope=null: status = %d, want 422", w.Code)
+	}
+	w, _ = doRequest(t, r, http.MethodPost, "/admin/open-apps", `{"name":"x","daily_quota":null,"remark":null}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("create daily_quota/remark=null: status = %d, want 422", w.Code)
+	}
+	w, _ = doRequest(t, r, http.MethodPut, "/admin/open-apps/1", `{"name":null}`)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("update name=null: status = %d, want 422", w.Code)
+	}
+
+	// page upper bound (v11 Pagination::PAGE_MAX = 1e9): at the bound is OK;
+	// one past it and a huge page are both 422 and must not panic.
+	w, _ = doRequest(t, r, http.MethodGet, "/admin/open-apps?page=1000000000", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("page=1e9: status = %d, want 200", w.Code)
+	}
+	w, _ = doRequest(t, r, http.MethodGet, "/admin/open-apps?page=1000000001", "")
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("page=1e9+1: status = %d, want 422", w.Code)
+	}
+	w, _ = doRequest(t, r, http.MethodGet, "/admin/open-apps?page=100000000000000000&per_page=100", "")
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("huge page: status = %d, want 422 (no panic)", w.Code)
+	}
+
 	// Hard delete: create then delete then detail → 404.
 	if _, err := f.svc.Create(context.Background(), credentials.CreateInput{Name: "gone"}); err != nil {
 		t.Fatalf("create: %v", err)
@@ -449,5 +480,63 @@ func testD17Validation(t *testing.T) {
 	w, _ = doRequest(t, r, http.MethodGet, "/admin/open-apps/1", "")
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("detail after delete: status = %d, want 404 (hard delete)", w.Code)
+	}
+}
+
+// testD17StatusDigitString verifies v11 assertStatus accepts a digit-only JSON
+// string ("0"/"1") for PUT /status, not just a JSON integer, while rejecting
+// out-of-range integers, booleans, floats, null and an absent status.
+func testD17StatusDigitString(t *testing.T) {
+	f := newFixture(t)
+	api := NewOpenAppApi(f.svc, staticActor{id: 1, set: wildcard()})
+	r := newRouter(api)
+
+	if _, err := f.svc.Create(context.Background(), credentials.CreateInput{Name: "app-one"}); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	for _, body := range []string{`{"status":"0"}`, `{"status":"1"}`, `{"status":0}`, `{"status":1}`} {
+		w, _ := doRequest(t, r, http.MethodPut, "/admin/open-apps/1/status", body)
+		if w.Code != http.StatusOK {
+			t.Fatalf("PUT status body=%s: status = %d, want 200 (body %s)", body, w.Code, w.Body.String())
+		}
+	}
+	for _, body := range []string{`{"status":"2"}`, `{"status":2}`, `{"status":true}`, `{"status":1.0}`, `{"status":null}`, `{}`} {
+		w, _ := doRequest(t, r, http.MethodPut, "/admin/open-apps/1/status", body)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("PUT status body=%s: status = %d, want 422 (body %s)", body, w.Code, w.Body.String())
+		}
+	}
+}
+
+// testD17LogDesensitization proves 日志脱敏: with gin's request logger enabled
+// (writing to a buffer), the one-shot plaintext secret — present in Create and
+// ResetSecret response bodies — never appears in the log output. The logger is
+// asserted non-empty so the check cannot pass vacuously.
+func testD17LogDesensitization(t *testing.T) {
+	f := newFixture(t)
+	api := NewOpenAppApi(f.svc, staticActor{id: 1, set: wildcard()})
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	var buf bytes.Buffer
+	r.Use(gin.LoggerWithWriter(&buf))
+	InitOpenAppRouter(r.Group("/admin"), api)
+
+	_, env := doRequest(t, r, http.MethodPost, "/admin/open-apps", `{"name":"app-one"}`)
+	secret := dataString(env, "app_secret")
+	if secret == "" || secret == credentials.SecretMask {
+		t.Fatalf("create: app_secret = %q, want one-shot plaintext", secret)
+	}
+
+	// The secret is present on multiple response bodies; exercise those paths.
+	doRequest(t, r, http.MethodGet, "/admin/open-apps", "")
+	doRequest(t, r, http.MethodPost, "/admin/open-apps/1/reset-secret", "")
+
+	if buf.Len() == 0 {
+		t.Fatal("logger captured no output; log-desensitization assertion is vacuous")
+	}
+	if strings.Contains(buf.String(), secret) {
+		t.Fatal("log output leaked the plaintext secret")
 	}
 }
