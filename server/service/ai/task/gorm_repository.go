@@ -195,6 +195,20 @@ func (r *GormRepository) MarkFailed(ctx context.Context, id int64, reason string
 	return res.RowsAffected > 0, nil
 }
 
+// ClaimRetry implements retryClaimer over ai_task: the guarded CAS that hands a
+// retry-waiting processing row to one worker by clearing its recorded transient
+// error only when status=1, attempts and the previous error text still match.
+func (r *GormRepository) ClaimRetry(ctx context.Context, id int64, expectedAttempts int, expectedError string) (bool, error) {
+	res := r.db.WithContext(ctx).Exec(
+		"UPDATE ai_task SET error = NULL, updated_at = ? WHERE id = ? AND status = ? AND attempts = ? AND error = ?",
+		r.nowString(), id, StatusProcessing, expectedAttempts, expectedError,
+	)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
 // RecordTransientError implements Repository: it records a retryable failure on
 // a processing task without changing its status and increments attempts.
 func (r *GormRepository) RecordTransientError(ctx context.Context, id int64, reason string) error {

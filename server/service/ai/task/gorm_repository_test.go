@@ -2,6 +2,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -246,6 +247,49 @@ func TestGormConcurrentDeliver(t *testing.T) {
 
 	if exec.callCount() != 1 {
 		t.Fatalf("executor calls = %d, want 1", exec.callCount())
+	}
+	row, _, _ := repo.Find(context.Background(), id)
+	if row.Status != StatusDone {
+		t.Fatalf("status=%d, want done", row.Status)
+	}
+}
+
+func TestGormConcurrentRetryClaim(t *testing.T) {
+	repo := newGormRepo(t)
+	exec := &fakeExec{result: Result{Text: "ok", OutputTokens: 3}}
+	exec.errFn = func(call int) error {
+		if call == 1 {
+			return &NetworkError{Kind: KindTimeout, Err: errors.New("slow")}
+		}
+		return nil
+	}
+	svc := New(repo, exec)
+	id, _ := svc.Enqueue(context.Background(), EnqueueInput{Prompt: "p", PromptVersion: "v1", Driver: "d", Model: "m"})
+
+	var re *RetryableError
+	if err := svc.Deliver(context.Background(), id); !errors.As(err, &re) {
+		t.Fatalf("first Deliver err = %v, want *RetryableError", err)
+	}
+
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- svc.Deliver(context.Background(), id)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("retry Deliver error = %v", err)
+		}
+	}
+	if got := exec.callCount(); got != 2 {
+		t.Fatalf("executor calls = %d, want exactly 2 (first + one retry winner)", got)
 	}
 	row, _, _ := repo.Find(context.Background(), id)
 	if row.Status != StatusDone {

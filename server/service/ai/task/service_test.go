@@ -3,6 +3,7 @@ package task
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -393,5 +394,73 @@ func TestDeliverExecutorErrorPropagates(t *testing.T) {
 
 	if err := svc.Deliver(context.Background(), id); err != context.Canceled {
 		t.Fatalf("Deliver() error = %v, want context.Canceled", err)
+	}
+}
+
+func TestEnqueueValidationV11Shape(t *testing.T) {
+	svc, _, _ := newService(t)
+	base := EnqueueInput{Prompt: "p", PromptVersion: "v1", Driver: "d", Model: "m"}
+
+	cases := []struct {
+		name string
+		mod  func(*EnqueueInput)
+	}{
+		{"bad scope", func(in *EnqueueInput) { in.Scope = "other" }},
+		{"prompt too long", func(in *EnqueueInput) { in.Prompt = strings.Repeat("x", 8001) }},
+		{"prompt bad char", func(in *EnqueueInput) { in.Prompt = "a\x00b" }},
+		{"bad task kind", func(in *EnqueueInput) { in.TaskKind = "nope" }},
+		{"system prompt blank", func(in *EnqueueInput) { in.SystemPrompt = "   " }},
+		{"params too long", func(in *EnqueueInput) { in.Params = strings.Repeat("x", 20001) }},
+		{"version too long", func(in *EnqueueInput) { in.PromptVersion = strings.Repeat("v", 41) }},
+		{"version bad char", func(in *EnqueueInput) { in.PromptVersion = "v\n1" }},
+		{"context too long", func(in *EnqueueInput) { in.Context = strings.Repeat("c", 501) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			in := base
+			tc.mod(&in)
+			if _, err := svc.Enqueue(context.Background(), in); Code(err) != CodeValidationFailed {
+				t.Fatalf("code = %q, want validation_failed (err=%v)", Code(err), err)
+			}
+		})
+	}
+
+	// theme_a relaxes prompt/params caps but still requires valid kind.
+	if _, err := svc.Enqueue(context.Background(), EnqueueInput{
+		Prompt: strings.Repeat("x", 9000), PromptVersion: "v1", TaskKind: "theme_a",
+	}); err != nil {
+		t.Fatalf("theme_a long prompt rejected: %v", err)
+	}
+}
+
+func TestDeliverConcurrentRetryClaim(t *testing.T) {
+	svc, _, exec := newService(t)
+	exec.errFn = func(call int) error {
+		if call == 1 {
+			return &NetworkError{Kind: KindTimeout, Err: errors.New("slow")}
+		}
+		return nil
+	}
+	id, _ := svc.Enqueue(context.Background(), EnqueueInput{Prompt: "p", PromptVersion: "v1"})
+
+	var re *RetryableError
+	if err := svc.Deliver(context.Background(), id); !errors.As(err, &re) {
+		t.Fatalf("first Deliver err = %v, want *RetryableError", err)
+	}
+
+	// The task is now processing with a recorded transient error. Racing
+	// duplicate re-deliveries must let exactly one worker claim the retry.
+	const n = 8
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func() { errs <- svc.Deliver(context.Background(), id) }()
+	}
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("retry Deliver error = %v", err)
+		}
+	}
+	if got := exec.callCount(); got != 2 {
+		t.Fatalf("executor calls = %d, want exactly 2 (first + one retry winner)", got)
 	}
 }

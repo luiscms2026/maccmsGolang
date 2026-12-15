@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Task is the ai_task row view the state machine reads and writes. The GORM
@@ -129,6 +131,16 @@ type Repository interface {
 	RecordTransientError(ctx context.Context, id int64, reason string) error
 }
 
+// retryClaimer is the optional conditional-claim extension used to serialize
+// re-delivery of a processing task that is waiting for a retry. It is matched
+// against the existing error/attempts columns so the task schema stays
+// unchanged: the winning worker clears the recorded transient error (CAS on
+// status=processing, attempts and the previous error text); concurrent
+// duplicate deliveries then see no recorded error and skip.
+type retryClaimer interface {
+	ClaimRetry(ctx context.Context, id int64, expectedAttempts int, expectedError string) (bool, error)
+}
+
 // Executor is the outbound boundary: it performs the actual completion call
 // (v11 AiDriverInterface::complete). A retryable failure must be returned as a
 // *NetworkError carrying a Retryable() ErrorKind; a non-network failure
@@ -182,22 +194,112 @@ func (s *Service) SetCostFor(fn func(scope string, outputTokens int) int) {
 
 var _ JobService = (*Service)(nil)
 
-// Enqueue validates the input and writes a queued ai_task row. The only
-// invariant enforced here is a non-empty prompt and prompt version (v11
-// enqueue's prompt validation); the full length caps, char guard, scope
-// whitelist, driver registry and daily-call budget belong to other D14 slices
-// and are applied by the caller before reaching this package. An empty scope
+// Enqueue validates the input and writes a queued ai_task row, mirroring the
+// shape validation in v11 AiJobService::enqueue (scope/task-kind whitelists,
+// prompt/system-prompt/params/version/context caps and the disallowed-character
+// guard). Driver registry and daily-call budget remain separate D14 slices and
+// are applied by the caller before reaching this package. An empty scope
 // defaults to "ai".
 func (s *Service) Enqueue(ctx context.Context, in EnqueueInput) (int64, error) {
-	in.Prompt = strings.TrimSpace(in.Prompt)
-	in.PromptVersion = strings.TrimSpace(in.PromptVersion)
-	if in.Prompt == "" || in.PromptVersion == "" {
-		return 0, &Error{Code: CodeValidationFailed}
-	}
 	if strings.TrimSpace(in.Scope) == "" {
 		in.Scope = "ai"
 	}
+	if !validScope(in.Scope) {
+		return 0, &Error{Code: CodeValidationFailed}
+	}
+
+	in.Prompt = strings.TrimSpace(in.Prompt)
+	maxPromptLen := 8000
+	if in.TaskKind == "theme_a" {
+		maxPromptLen = 32000
+	}
+	if in.Prompt == "" || utf8.RuneCountInString(in.Prompt) > maxPromptLen || hasDisallowedMultilineChar(in.Prompt) {
+		return 0, &Error{Code: CodeValidationFailed}
+	}
+	if !validTaskKind(in.TaskKind) {
+		return 0, &Error{Code: CodeValidationFailed}
+	}
+
+	if in.SystemPrompt != "" {
+		in.SystemPrompt = strings.TrimSpace(in.SystemPrompt)
+		if in.SystemPrompt == "" || utf8.RuneCountInString(in.SystemPrompt) > 32000 || hasDisallowedMultilineChar(in.SystemPrompt) {
+			return 0, &Error{Code: CodeValidationFailed}
+		}
+	}
+	if in.Params != "" {
+		maxParamsLen := 20000
+		if in.TaskKind == "theme_a" {
+			maxParamsLen = 11000000
+		}
+		if utf8.RuneCountInString(in.Params) > maxParamsLen {
+			return 0, &Error{Code: CodeValidationFailed}
+		}
+	}
+
+	in.PromptVersion = strings.TrimSpace(in.PromptVersion)
+	if in.PromptVersion == "" || utf8.RuneCountInString(in.PromptVersion) > 40 || hasDisallowedChar(in.PromptVersion) {
+		return 0, &Error{Code: CodeValidationFailed}
+	}
+	if in.Context != "" && (utf8.RuneCountInString(in.Context) > 500 || hasDisallowedChar(in.Context)) {
+		return 0, &Error{Code: CodeValidationFailed}
+	}
 	return s.repo.Insert(ctx, in)
+}
+
+func validScope(scope string) bool {
+	switch scope {
+	case "ai", "ai_content", "theme_ai":
+		return true
+	default:
+		return false
+	}
+}
+
+func validTaskKind(kind string) bool {
+	switch kind {
+	case "", "theme_a", "theme_image", "member_image", "member_playlist":
+		return true
+	default:
+		return false
+	}
+}
+
+// hasDisallowedChar mirrors v11 FormatCharGuard::hasDisallowedChar (single-line
+// fields): reject ASCII controls/DEL, U+2028/U+2029 and Unicode Cf except the
+// three explicitly allowed formatting characters.
+func hasDisallowedChar(s string) bool {
+	for _, r := range s {
+		if r <= 0x1F || r == 0x7F {
+			return true
+		}
+		if r == 0x2028 || r == 0x2029 {
+			return true
+		}
+		if r != 0x200C && r != 0x200D && r != 0x00AD && unicode.Is(unicode.Cf, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasDisallowedMultilineChar mirrors v11 FormatCharGuard::hasDisallowedMultilineChar:
+// LF is allowed, every other control/DEL/U+2028/U+2029/Cf (same exceptions) is rejected.
+func hasDisallowedMultilineChar(s string) bool {
+	for _, r := range s {
+		if r <= 0x1F && r != '\n' {
+			return true
+		}
+		if r == 0x7F {
+			return true
+		}
+		if r == 0x2028 || r == 0x2029 {
+			return true
+		}
+		if r != 0x200C && r != 0x200D && r != 0x00AD && unicode.Is(unicode.Cf, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // Deliver runs one delivery attempt for taskID, mirroring v11
@@ -240,8 +342,23 @@ func (s *Service) Deliver(ctx context.Context, taskID int64) error {
 			return nil
 		}
 	case StatusProcessing:
-		// Re-delivery after a retryable error: the task is already claimed,
-		// do not re-claim.
+		// A task is only re-deliverable when it is waiting for a retry after a
+		// recorded transient error (attempts>0 and error non-empty). A
+		// processing row without such an error is actively being executed by
+		// another worker (or has already been claimed for a retry), so a
+		// duplicate delivery must not run the executor a second time.
+		if row.Attempts == 0 || row.Error == "" {
+			return nil
+		}
+		if rc, ok := s.repo.(retryClaimer); ok {
+			claimed, err := rc.ClaimRetry(ctx, taskID, row.Attempts, row.Error)
+			if err != nil {
+				return err
+			}
+			if !claimed {
+				return nil
+			}
+		}
 	default:
 		// Terminal (done/failed): late duplicate delivery, do not re-advance.
 		return nil

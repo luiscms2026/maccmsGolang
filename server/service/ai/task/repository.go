@@ -170,6 +170,26 @@ func (m *MemoryRepository) RecordTransientError(_ context.Context, id int64, rea
 	return nil
 }
 
+// ClaimRetry implements retryClaimer: the CAS that hands a retry-waiting
+// processing task to exactly one worker. The expected old state is
+// status=processing, attempts=expectedAttempts and error=expectedError; the
+// winner clears error (the task is now actively being retried) and updates the
+// timestamp. Concurrent duplicates match 0 rows and skip the work.
+func (m *MemoryRepository) ClaimRetry(_ context.Context, id int64, expectedAttempts int, expectedError string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.MarkErr != nil {
+		return false, m.MarkErr
+	}
+	row, ok := m.rows[id]
+	if !ok || row.Status != StatusProcessing || row.Attempts != expectedAttempts || row.Error != expectedError {
+		return false, nil
+	}
+	row.Error = ""
+	row.UpdatedAt = m.now().Format(createdLayout)
+	return true, nil
+}
+
 // snapshot returns a defensive copy of the task with the given id (for tests).
 func (m *MemoryRepository) snapshot(id int64) (*Task, bool) {
 	m.mu.Lock()
