@@ -1,0 +1,256 @@
+// Package resolve implements the server side of the frontend internal page
+// resolve endpoint POST /internal/v1/pages/resolve (F00 内部页面最小链路 /
+// D05 SSR 域).
+//
+// The SSR process holds no database credentials and renders only what this
+// endpoint returns, so this endpoint is the single place where a page request
+// is judged — method, site, publish gate, language, route and object
+// permission — and turned into one of four verdicts the SSR renderer
+// (ssr/internal/ssr) already knows how to replay:
+//
+//	redirect  -> SSR follows the Location with the given status;
+//	hit       -> SSR replays the already-rendered Body byte-for-byte;
+//	miss      -> SSR renders the returned Page model with html/template;
+//	reject    -> SSR serves a controlled error page with the given status.
+//
+// The package is split into a pure, stateless core (route matching, language
+// splitting, the synthetic-home page model) and a thin Service that wires two
+// dependency boundaries: the site state (publish gate, enabled languages) and
+// the page content (cache hit, rendered body, page model or rejection). This
+// keeps the decision order testable with no database, cache or HTTP server:
+// a nil site models "empty database", and a miss with a nil page models "no
+// business data" — both of which become the synthetic home page on the home
+// route, so the SSR can render a readable first screen without business
+// storage (F00 退出条件「SSR 无 DB 权限仍显示合成首页」).
+//
+// Wire contract: the request/response shapes mirror ssr/internal/pageapi's
+// ResolveRequest/ResolveResponse field-for-field (JSON names, omitempty tags,
+// and Body as a raw []byte for hit replay). The server and SSR are separate Go
+// modules, so these DTOs are intentionally re-declared here rather than shared
+// by import; the integration contract is the JSON encoding itself.
+//
+// The gin route registration and the DB/cache-backed adapters for the two
+// provider interfaces are wired by the integrator (initialize/router_biz.go),
+// not by this package.
+package resolve
+
+import (
+	"context"
+	"net/http"
+)
+
+// Kind values carried in Response.Kind.
+const (
+	KindRedirect = "redirect"
+	KindHit      = "hit"
+	KindMiss     = "miss"
+	KindReject   = "reject"
+)
+
+// Request mirrors ssr/internal/pageapi.ResolveRequest.
+type Request struct {
+	Method  string              `json:"method"`
+	Host    string              `json:"host"`
+	Path    string              `json:"path"`
+	Query   map[string][]string `json:"query,omitempty"`
+	Variant string              `json:"variant,omitempty"`
+}
+
+// Response mirrors ssr/internal/pageapi.ResolveResponse.
+type Response struct {
+	Kind        string `json:"kind"`
+	Status      int    `json:"status,omitempty"`
+	Location    string `json:"location,omitempty"`
+	ContentType string `json:"content_type,omitempty"`
+	Body        []byte `json:"body,omitempty"`
+	Page        *Page  `json:"page,omitempty"`
+}
+
+// Page mirrors ssr/internal/page.Model.
+type Page struct {
+	Template    string   `json:"template"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Canonical   string   `json:"canonical,omitempty"`
+	Robots      string   `json:"robots,omitempty"`
+	Data        PageData `json:"data"`
+}
+
+// PageData mirrors ssr/internal/page.Data.
+type PageData struct {
+	Items []PageItem `json:"items,omitempty"`
+	Prev  string     `json:"prev,omitempty"`
+	Next  string     `json:"next,omitempty"`
+}
+
+// PageItem mirrors ssr/internal/page.Item.
+type PageItem struct {
+	Title string `json:"title"`
+	URL   string `json:"url,omitempty"`
+}
+
+// Site is the publish-gated site context resolved from a request Host. A nil
+// *Site means "no site configured" (empty database): the endpoint then serves
+// the synthetic home instead of erroring, matching v11's rule that a domain
+// fallback is never a rejection.
+type Site struct {
+	// Domain is the normalized canonical domain ("" when site.url is unset).
+	Domain string
+	// Published is the site publish gate (v11 site-publish). false -> reject.
+	Published bool
+	// Template is the active template pack; the endpoint currently only
+	// emits "page.html", so it is accepted for future theme dispatch.
+	Template string
+	// Langs are the enabled language tags. Empty means the single default
+	// language zh-Hans.
+	Langs []string
+}
+
+// SiteResolver resolves a normalized domain to its Site. It is the dependency
+// boundary for the site table + ConfigService (publish state, enabled
+// languages, template pack). Returning (nil, nil) means "no site configured"
+// (empty database); a non-nil error is surfaced, never silently degraded.
+type SiteResolver interface {
+	Resolve(ctx context.Context, domain string) (*Site, error)
+}
+
+// Result is the content-level verdict returned by ContentResolver after the
+// service's site/publish/language/route gates have all passed.
+type Result struct {
+	Kind        string
+	Status      int
+	Location    string
+	ContentType string
+	Body        []byte
+	Page        *Page
+}
+
+// ContentResolver resolves a matched, permitted route to its content: a cache
+// hit (Kind=hit + Body), a page model (Kind=miss + Page), a redirect
+// (Kind=redirect + Location) or a rejection (Kind=reject + Status, e.g. a
+// password-protected object). A miss with a nil Page means "no business data";
+// the service turns that into the synthetic home on the home route or a 404
+// reject on any other route.
+type ContentResolver interface {
+	Resolve(ctx context.Context, site *Site, r Route, req Request) (Result, error)
+}
+
+// Service is the resolve endpoint. It owns the decision order
+// (method -> site -> publish -> language -> route -> permission/content) and
+// the synthetic-home fallback; the site and content reads stay behind the two
+// provider boundaries so the whole order is testable without a database.
+type Service struct {
+	sites   SiteResolver
+	content ContentResolver
+}
+
+// New returns a Service. A nil provider is treated as its safe default: a nil
+// SiteResolver means "no site configured" (empty database), and a nil
+// ContentResolver means "no business data" — both resolve to the synthetic
+// home on the home route, never a panic or a hard error.
+func New(sites SiteResolver, content ContentResolver) *Service {
+	return &Service{sites: sites, content: content}
+}
+
+// Resolve judges one page request and returns the verdict. It never returns a
+// 5xx for a bad input: every input-shaped problem is a reject (4xx), and only
+// a provider error is returned as a real error for the caller to map to a
+// controlled 502/503 at the HTTP boundary.
+func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
+	// 1. method gate: the resolve endpoint serves page GETs/HEADs only.
+	if !isPageMethod(req.Method) {
+		return Response{Kind: KindReject, Status: http.StatusMethodNotAllowed}, nil
+	}
+
+	// 2. site gate: normalize the raw Host once and resolve the site state.
+	// An illegal/absent host normalizes to "" (the v11 fallback), which the
+	// site resolver may map to the default site or to "no site configured".
+	var site *Site
+	if s.sites != nil {
+		domain := normalizeHost(req.Host)
+		var err error
+		site, err = s.sites.Resolve(ctx, domain)
+		if err != nil {
+			return Response{}, err
+		}
+	}
+
+	// 3. publish gate (skipped when no site is configured = empty database).
+	if site != nil && !site.Published {
+		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
+	}
+
+	// 4. language gate: a leading language prefix that is not enabled is a
+	// route that does not exist -> 404, never a silent fallback.
+	lang, rest, hasPrefix := splitLang(req.Path)
+	if hasPrefix && !langEnabled(site, lang) {
+		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
+	}
+
+	// 5. route gate: unknown paths 404; a bare detail path (no .html suffix)
+	// is redirected to its canonical form before any content is read.
+	r, redirect, ok := matchRoute(rest)
+	if !ok {
+		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
+	}
+	if redirect != "" {
+		return Response{Kind: KindRedirect, Status: http.StatusMovedPermanently, Location: redirect}, nil
+	}
+
+	// 6. permission + content: the content resolver is reached only after the
+	// structural gates pass; it may still reject (permission), redirect, hit
+	// or miss.
+	if s.content == nil {
+		return s.missOrSynthetic(r, req, nil), nil
+	}
+	res, err := s.content.Resolve(ctx, site, r, req)
+	if err != nil {
+		return Response{}, err
+	}
+
+	switch res.Kind {
+	case KindRedirect:
+		return Response{Kind: KindRedirect, Status: statusOr(res.Status, http.StatusFound), Location: res.Location}, nil
+	case KindHit:
+		return Response{
+			Kind:        KindHit,
+			Status:      statusOr(res.Status, http.StatusOK),
+			ContentType: contentTypeOr(res.ContentType),
+			Body:        res.Body,
+		}, nil
+	case KindReject:
+		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil
+	case KindMiss:
+		return s.missOrSynthetic(r, req, res.Page), nil
+	default:
+		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
+	}
+}
+
+// missOrSynthetic turns a miss into the final response: a miss with a page
+// model is returned as-is; a miss with no data becomes the synthetic home on
+// the home route or a 404 reject anywhere else (no fabricated content for a
+// route that has no data).
+func (s *Service) missOrSynthetic(r Route, req Request, p *Page) Response {
+	if p != nil {
+		return Response{Kind: KindMiss, Page: p}
+	}
+	if r.Kind == RouteHome {
+		return Response{Kind: KindMiss, Page: SyntheticHome(req.Path, pageFromQuery(req))}
+	}
+	return Response{Kind: KindReject, Status: http.StatusNotFound}
+}
+
+func statusOr(status, fallback int) int {
+	if status == 0 {
+		return fallback
+	}
+	return status
+}
+
+func contentTypeOr(ct string) string {
+	if ct == "" {
+		return "text/html; charset=utf-8"
+	}
+	return ct
+}
