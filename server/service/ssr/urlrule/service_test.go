@@ -241,6 +241,28 @@ func TestParseAliasReverseIDMode1(t *testing.T) {
 	}
 }
 
+// TestBuildAliasIDMode1MissingRowDegradesToNumeric pins v11 presentedAlias():
+// id_mode=1 with a template carrying {en} reads the row's en column; a missing
+// row (Db::value returns null) degrades to the numeric id instead of failing
+// Build.
+func TestBuildAliasIDMode1MissingRowDegradesToNumeric(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Templates[KindVod] = "/vod/{en}.html"
+	cfg.IDModes[KindVod] = 1
+	store := &memStore{rows: map[Kind][]memRow{
+		KindVod: {{id: 5, en: "inception", visible: true}},
+	}}
+	svc := New(cfg, store)
+
+	got, err := svc.Build(context.Background(), KindVod, Params{"id": 42})
+	if err != nil {
+		t.Fatalf("Build(vod,{id:42}) with missing alias row: %v", err)
+	}
+	if got != "/vod/42.html" {
+		t.Fatalf("Build(vod,{id:42}) missing alias = %q, want /vod/42.html", got)
+	}
+}
+
 // TestParseAliasReverseIDMode2 pins id_mode=2 reverse resolution (IdCodec).
 func TestParseAliasReverseIDMode2(t *testing.T) {
 	cfg := DefaultConfig()
@@ -292,4 +314,24 @@ func TestTypeIDMode0NumericReverse(t *testing.T) {
 	if _, err := svc.Parse(context.Background(), "/type/6.html"); !errors.Is(err, ErrMiss) {
 		t.Fatalf("Parse(/type/6.html) = %v, want ErrMiss (not visible)", err)
 	}
+}
+
+// TestD05 is the D05 domain entry for the URL-rule slice. It aggregates the
+// task acceptance assertions (factory Build/Parse, suffix equivalence, miss,
+// all 12 kinds, all id_mode degradations and alias reverse resolution); the
+// pageseo G06 sitemap/canonical address consistency entry lives in
+// integration/pageseo and is run alongside this package.
+func TestD05(t *testing.T) {
+	t.Run("G06", func(t *testing.T) {
+		t.Run("BuildVodID", TestBuildVodID)
+		t.Run("ParseSuffixEquivalence", TestParseSuffixEquivalence)
+		t.Run("ParseMiss", TestParseMiss)
+		t.Run("BuildAllTwelveKindsRoundTrip", TestBuildAllTwelveKindsRoundTrip)
+		t.Run("ResolveAliasModes", TestResolveAliasModes)
+		t.Run("ParseAliasReverseIDMode1", TestParseAliasReverseIDMode1)
+		t.Run("BuildAliasIDMode1MissingRowDegradesToNumeric", TestBuildAliasIDMode1MissingRowDegradesToNumeric)
+		t.Run("ParseAliasReverseIDMode2", TestParseAliasReverseIDMode2)
+		t.Run("TypeIDMode0NumericReverse", TestTypeIDMode0NumericReverse)
+		t.Run("BuildUnknownKind", TestBuildUnknownKind)
+	})
 }

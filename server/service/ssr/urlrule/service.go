@@ -347,9 +347,15 @@ func (s *Service) presentedAlias(ctx context.Context, kind Kind, id int64) (stri
 	if s.cfg.IDModes[aliasKind] == 1 {
 		en, err := s.enByID(ctx, aliasKind, id)
 		if err != nil {
-			return "", err
+			// v11 presentedAlias() reads Db::value('en') and passes null to
+			// resolveAlias(), which degrades a missing/empty alias back to the
+			// numeric id. Only a genuine store error propagates.
+			if !errors.Is(err, ErrNotFound) {
+				return "", err
+			}
+		} else {
+			rawAlias = en
 		}
-		rawAlias = en
 	}
 	return s.aliasValue(aliasKind, id, rawAlias)
 }
