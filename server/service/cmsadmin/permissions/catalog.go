@@ -138,11 +138,16 @@ func (c *Catalog) MenusFor(actions *Set) []string {
 }
 
 // DefaultCatalog returns the D01 baseline permission-point mapping (admin
-// account CRUD, config read/update and theme-display). It is the canonical
-// seed the wiring phase registers once the D01 routes are mounted; the exact
-// path/method pairs are finalized against the mounted router by the
-// integrator. Dynamic `config_scope.<scope>` points are produced with
-// ConfigScopePoint rather than enumerated here.
+// account CRUD, config read/update, theme-display and D17 open-app credential
+// management). It is the canonical seed the wiring phase registers once the
+// D01/D17 routes are mounted; the exact path/method pairs are finalized
+// against the mounted router by the integrator. Dynamic `config_scope.<scope>`
+// points are produced with ConfigScopePoint rather than enumerated here.
+//
+// Registering a point here only declares the name→(menu, actions) mapping — it
+// is a catalog, not a grant. No ordinary role is authorized by virtue of a
+// point existing: grants are made explicitly through the cmsgrant/subset rules
+// and a role holding no matching actions authorizes none of these requests.
 func DefaultCatalog() (*Catalog, error) {
 	return NewCatalog(
 		Point{
@@ -200,6 +205,39 @@ func DefaultCatalog() (*Catalog, error) {
 			Menu:  "configDisplay",
 			Actions: []Action{
 				{Path: "/admin/config-display/theme", Method: "PUT"},
+			},
+		},
+		// D17 open-app credential management (17-open.md §A1; v11
+		// app/admin/route/route.php:1424–1441). v11 folds every write action
+		// (create/update/reset-secret/update-status) into the single
+		// open_app.update point and delete into open_app.delete; read covers
+		// list/detail/usage. Menu is left empty: the GVA menu that gates the
+		// open-apps admin page is not seeded yet, so these points grant API
+		// actions without controlling a menu until wiring lands.
+		Point{
+			Name:  "open_app.read",
+			Group: "open_app",
+			Actions: []Action{
+				{Path: "/admin/open-apps", Method: "GET"},
+				{Path: "/admin/open-apps/:id", Method: "GET"},
+				{Path: "/admin/open-apps/:id/usage", Method: "GET"},
+			},
+		},
+		Point{
+			Name:  "open_app.update",
+			Group: "open_app",
+			Actions: []Action{
+				{Path: "/admin/open-apps", Method: "POST"},
+				{Path: "/admin/open-apps/:id", Method: "PUT"},
+				{Path: "/admin/open-apps/:id/reset-secret", Method: "POST"},
+				{Path: "/admin/open-apps/:id/status", Method: "PUT"},
+			},
+		},
+		Point{
+			Name:  "open_app.delete",
+			Group: "open_app",
+			Actions: []Action{
+				{Path: "/admin/open-apps/:id", Method: "DELETE"},
 			},
 		},
 	)

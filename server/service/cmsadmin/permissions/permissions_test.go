@@ -455,6 +455,7 @@ func TestDefaultCatalogAndScopePoint(t *testing.T) {
 	wantNames := []string{
 		"admin.delete", "admin.read", "admin.update",
 		"config.read", "config.update",
+		"open_app.delete", "open_app.read", "open_app.update",
 		"theme_display.read", "theme_display.update",
 	}
 	if !reflect.DeepEqual(names, wantNames) {
@@ -635,4 +636,270 @@ func TestCasbinBridge(t *testing.T) {
 	if !reflect.DeepEqual(rules, wantRules) {
 		t.Fatalf("ToCasbinRules() = %v, want %v", rules, wantRules)
 	}
+}
+
+// openAppReadActions / openAppUpdateActions / openAppDeleteActions mirror the
+// v11 open-apps admin route family (app/admin/route/route.php:1424–1441):
+// read = list/detail/usage GET, update = create/update/reset-secret/status
+// (POST/PUT), delete = destroy. Kept as functions so the registered catalog
+// points and the grant/rejection expectations can never drift apart.
+func openAppReadActions() []Action {
+	return []Action{
+		act("/admin/open-apps", "GET"),
+		act("/admin/open-apps/:id", "GET"),
+		act("/admin/open-apps/:id/usage", "GET"),
+	}
+}
+
+func openAppUpdateActions() []Action {
+	return []Action{
+		act("/admin/open-apps", "POST"),
+		act("/admin/open-apps/:id", "PUT"),
+		act("/admin/open-apps/:id/reset-secret", "POST"),
+		act("/admin/open-apps/:id/status", "PUT"),
+	}
+}
+
+func openAppDeleteActions() []Action {
+	return []Action{
+		act("/admin/open-apps/:id", "DELETE"),
+	}
+}
+
+func TestDefaultCatalogOpenAppPoints(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("read point registered with list/detail/usage", func(t *testing.T) {
+		p, ok := cat.Point("open_app.read")
+		if !ok {
+			t.Fatal("open_app.read not registered")
+		}
+		if p.Group != "open_app" {
+			t.Fatalf("open_app.read group = %q, want %q", p.Group, "open_app")
+		}
+		want := NewSet(openAppReadActions()...)
+		got := NewSet(p.Actions...)
+		if !got.Equal(want) {
+			t.Fatalf("open_app.read actions = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+
+	t.Run("update point registered with all four write routes", func(t *testing.T) {
+		p, ok := cat.Point("open_app.update")
+		if !ok {
+			t.Fatal("open_app.update not registered")
+		}
+		want := NewSet(openAppUpdateActions()...)
+		got := NewSet(p.Actions...)
+		if !got.Equal(want) {
+			t.Fatalf("open_app.update actions = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+
+	t.Run("delete point registered with the destroy route", func(t *testing.T) {
+		p, ok := cat.Point("open_app.delete")
+		if !ok {
+			t.Fatal("open_app.delete not registered")
+		}
+		want := NewSet(openAppDeleteActions()...)
+		got := NewSet(p.Actions...)
+		if !got.Equal(want) {
+			t.Fatalf("open_app.delete actions = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+
+	t.Run("resolve read only yields read actions", func(t *testing.T) {
+		got, err := cat.Resolve([]string{"open_app.read"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := NewSet(openAppReadActions()...)
+		if !got.Equal(want) {
+			t.Fatalf("Resolve(open_app.read) = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+}
+
+func TestOpenAppRestrictedGrant(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var svc Service
+
+	// An ordinary admin holding exactly the open_app.read point.
+	readOnly := NewSet(openAppReadActions()...)
+
+	t.Run("read holder can grant read", func(t *testing.T) {
+		if err := svc.ValidateGrantPoints(cat, readOnly, []string{"open_app.read"}); err != nil {
+			t.Fatalf("ValidateGrantPoints(read->read) = %v, want nil", err)
+		}
+	})
+
+	t.Run("read holder cannot grant update", func(t *testing.T) {
+		err := svc.ValidateGrantPoints(cat, readOnly, []string{"open_app.update"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+		var v *Violation
+		if !errors.As(err, &v) {
+			t.Fatalf("error is not *Violation: %T", err)
+		}
+		want := NewSet(openAppUpdateActions()...).Actions()
+		if !reflect.DeepEqual(v.Actions, want) {
+			t.Fatalf("Violation.Actions = %v, want %v", v.Actions, want)
+		}
+	})
+
+	t.Run("read holder cannot grant delete", func(t *testing.T) {
+		err := svc.ValidateGrantPoints(cat, readOnly, []string{"open_app.delete"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+		var v *Violation
+		if !errors.As(err, &v) {
+			t.Fatalf("error is not *Violation: %T", err)
+		}
+		want := NewSet(openAppDeleteActions()...).Actions()
+		if !reflect.DeepEqual(v.Actions, want) {
+			t.Fatalf("Violation.Actions = %v, want %v", v.Actions, want)
+		}
+	})
+
+	t.Run("update holder cannot grant delete (asymmetric)", func(t *testing.T) {
+		updateOnly := NewSet(openAppUpdateActions()...)
+		if err := svc.ValidateGrantPoints(cat, updateOnly, []string{"open_app.update"}); err != nil {
+			t.Fatalf("ValidateGrantPoints(update->update) = %v, want nil", err)
+		}
+		err := svc.ValidateGrantPoints(cat, updateOnly, []string{"open_app.delete"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+	})
+
+	t.Run("super admin can grant the full set", func(t *testing.T) {
+		super := NewSet(Wildcard)
+		if err := svc.ValidateGrantPoints(cat, super, []string{"open_app.read", "open_app.update", "open_app.delete"}); err != nil {
+			t.Fatalf("ValidateGrantPoints(super->all) = %v, want nil", err)
+		}
+	})
+}
+
+func TestOpenAppGrantRejectionCases(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var svc Service
+
+	t.Run("role with no open_app points cannot grant any", func(t *testing.T) {
+		// A role that holds unrelated points (config.read) but no open_app.*.
+		unrelated := NewSet(act("/admin/config/:scope", "GET"))
+		err := svc.ValidateGrantPoints(cat, unrelated, []string{"open_app.read"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+		var v *Violation
+		if !errors.As(err, &v) {
+			t.Fatalf("error is not *Violation: %T", err)
+		}
+		want := NewSet(openAppReadActions()...).Actions()
+		if !reflect.DeepEqual(v.Actions, want) {
+			t.Fatalf("Violation.Actions = %v, want %v", v.Actions, want)
+		}
+	})
+
+	t.Run("empty role cannot grant any", func(t *testing.T) {
+		err := svc.ValidateGrantPoints(cat, NewSet(), []string{"open_app.delete"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+	})
+
+	t.Run("multi-point grant lists every offender deterministically", func(t *testing.T) {
+		err := svc.ValidateGrantPoints(cat, NewSet(), []string{"open_app.update", "open_app.delete"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+		var v *Violation
+		if !errors.As(err, &v) {
+			t.Fatalf("error is not *Violation: %T", err)
+		}
+		want := NewSet(
+			append(openAppUpdateActions(), openAppDeleteActions()...)...,
+		).Actions()
+		if !reflect.DeepEqual(v.Actions, want) {
+			t.Fatalf("Violation.Actions = %v, want %v", v.Actions, want)
+		}
+	})
+}
+
+func TestOpenAppNoDefaultAuthorization(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The catalog is a registry, not a grant. Registering open_app.* must not
+	// authorize any ordinary role: an empty role and an unrelated role both
+	// deny every open-apps request at runtime (AllowsRequest uses keyMatch2 so
+	// :id matches a concrete segment).
+	readRequests := []Action{
+		act("/admin/open-apps", "GET"),
+		act("/admin/open-apps/42", "GET"),
+		act("/admin/open-apps/42/usage", "GET"),
+	}
+	writeRequests := []Action{
+		act("/admin/open-apps", "POST"),
+		act("/admin/open-apps/42", "PUT"),
+		act("/admin/open-apps/42/reset-secret", "POST"),
+		act("/admin/open-apps/42/status", "PUT"),
+		act("/admin/open-apps/42", "DELETE"),
+	}
+
+	t.Run("empty role authorizes no open-apps request", func(t *testing.T) {
+		empty := NewSet()
+		for _, r := range append(readRequests, writeRequests...) {
+			if empty.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("empty role must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
+
+	t.Run("unrelated role authorizes no open-apps request", func(t *testing.T) {
+		unrelated := NewSet(act("/admin/config/:scope", "GET"))
+		for _, r := range append(readRequests, writeRequests...) {
+			if unrelated.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("config-only role must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
+
+	t.Run("reverse mapping shows no implicit grant", func(t *testing.T) {
+		// PointsFor(empty) must not report open_app.* — the catalog does not
+		// confer anything just by containing the points.
+		if got := cat.PointsFor(NewSet()); len(got) != 0 {
+			t.Fatalf("PointsFor(empty) = %v, want empty (no default grant)", got)
+		}
+	})
+
+	t.Run("explicit read grant authorizes only read requests", func(t *testing.T) {
+		read, err := cat.Resolve([]string{"open_app.read"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range readRequests {
+			if !read.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("read grant must authorize %s %s", r.Method, r.Path)
+			}
+		}
+		for _, r := range writeRequests {
+			if read.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("read grant must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
 }
