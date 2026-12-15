@@ -94,9 +94,9 @@ func testG01ConcurrentTriggerDedup(t *testing.T) {
 	const payload = `{"key":"buffer_flush"}`
 
 	type result struct {
-		taskID  uint64
-		outcome ClaimOutcome
-		err     error
+		taskID uint64
+		status Status
+		err    error
 	}
 	results := make(chan result, 2)
 	start := make(chan struct{})
@@ -106,44 +106,46 @@ func testG01ConcurrentTriggerDedup(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			tk, err := s.Enqueue(ctx(), EnqueueSpec{Key: key, Queue: "schedule.run", Payload: payload})
-			if err != nil {
-				results <- result{err: err}
-				return
-			}
-			outcome, _, err := s.ClaimExclusive(ctx(), tk.ID, 1800*time.Second)
-			results <- result{taskID: tk.ID, outcome: outcome, err: err}
+			tk, err := s.Trigger(ctx(), EnqueueSpec{Key: key, Queue: "schedule.run", Payload: payload}, 1800*time.Second)
+			results <- result{taskID: tk.ID, status: tk.Status, err: err}
 		}()
 	}
 	close(start)
 	wg.Wait()
 	close(results)
 
-	fresh, running := 0, 0
+	running, rejected := 0, 0
 	var ids []uint64
 	for r := range results {
 		if r.err != nil {
-			t.Fatalf("goroutine error: %v", r.err)
+			if !errors.Is(r.err, ErrScheduleAlreadyRunning) {
+				t.Fatalf("unexpected trigger error: %v", r.err)
+			}
+			if Code(r.err) != CodeScheduleAlreadyRunning || HTTPStatus(r.err) != 422 {
+				t.Fatalf("trigger rejection = code %q status %d, want schedule_already_running/422", Code(r.err), HTTPStatus(r.err))
+			}
+			rejected++
+			continue
 		}
+		if r.status != StatusRunning {
+			t.Fatalf("successful trigger status = %s, want running", r.status)
+		}
+		running++
 		ids = append(ids, r.taskID)
-		switch r.outcome {
-		case ClaimedFresh:
-			fresh++
-		case ClaimedRunning:
-			running++
-		default:
-			t.Fatalf("unexpected claim outcome %v", r.outcome)
-		}
 	}
 
-	if fresh != 1 || running != 1 {
-		t.Fatalf("want exactly 1 running + 1 already-running, got fresh=%d running=%d", fresh, running)
-	}
-	if len(ids) != 2 || ids[0] != ids[1] {
-		t.Fatalf("Enqueue was not idempotent: ids = %v", ids)
+	if running != 1 || rejected != 1 {
+		t.Fatalf("want exactly 1 running trigger + 1 422 schedule_already_running, got running=%d rejected=%d", running, rejected)
 	}
 	if n := rowCount(t, s, key); n != 1 {
 		t.Fatalf("schedule_run equivalent: want exactly 1 row, got %d", n)
+	}
+	var persisted Task
+	if err := s.db.Table("jobs_task").Where("`key` = ?", key).First(&persisted).Error; err != nil {
+		t.Fatalf("read persisted schedule row: %v", err)
+	}
+	if len(ids) != 1 || ids[0] != persisted.ID || persisted.Status != StatusRunning {
+		t.Fatalf("running task id=%v persisted=%d status=%s", ids, persisted.ID, persisted.Status)
 	}
 }
 
