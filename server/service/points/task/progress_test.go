@@ -305,37 +305,66 @@ func TestIncrementSwallowsStoreErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("bump error continues with other tasks", func(t *testing.T) {
+	t.Run("bump error swallows and aborts remaining loop", func(t *testing.T) {
 		store := newMemProgressStore()
-		// Two matching tasks; the second bump fails. The first must still land.
+		// Three matching tasks; the second bump fails. Mirroring v11's single
+		// try/catch around select+foreach: task 1 stays committed, task 2's
+		// error is logged/swallowed, and task 3 is not attempted.
 		store.addTask(Task{ID: 1, Type: TypeDaily, Name: "A", Action: "comment", Points: 10, Target: 5})
 		store.addTask(Task{ID: 2, Type: TypeDaily, Name: "B", Action: "comment", Points: 10, Target: 5})
+		store.addTask(Task{ID: 3, Type: TypeDaily, Name: "C", Action: "comment", Points: 10, Target: 5})
 		svc := NewProgressService(store)
 		svc.now = fixedClock(2026, 12, 15, 10, 0)
+		var logged int
+		svc.logf = func(string, ...any) { logged++ }
 
-		// Fail the bump of task 2 only, after its first call succeeds.
 		svc.store = &failingSecondBump{memProgressStore: store}
 		if err := svc.Increment(context.Background(), 1, "comment", 1); err != nil {
 			t.Fatalf("Increment error = %v, want nil (swallowed)", err)
 		}
+		if logged != 1 {
+			t.Fatalf("logged failures = %d, want 1", logged)
+		}
 		if _, ok := store.row(1, 1, "2026-12-15"); !ok {
-			t.Fatalf("task 1 must still be bumped when task 2 fails")
+			t.Fatalf("task 1 must stay committed when task 2 fails")
+		}
+		if _, ok := store.row(1, 3, "2026-12-15"); ok {
+			t.Fatalf("task 3 must not be bumped after task 2 fails (v11 aborts remaining loop)")
 		}
 	})
 }
 
-// failingSecondBump delegates to memProgressStore but errors on the second
-// BumpProgress call, simulating a DB failure mid-loop.
+// failingSecondBump delegates to memProgressStore but errors on exactly the
+// second BumpProgress call, simulating a DB failure mid-loop.
 type failingSecondBump struct {
 	*memProgressStore
+	calls int
 }
 
 func (f *failingSecondBump) BumpProgress(ctx context.Context, userID, taskID int64, action, logDate string, target int64, step int) (int64, Status, error) {
-	f.memProgressStore.mu.Lock()
-	calls := f.memProgressStore.bumpCalls
-	f.memProgressStore.mu.Unlock()
-	if calls >= 1 {
+	f.calls++
+	if f.calls == 2 {
 		return 0, 0, errors.New("injected bump failure")
 	}
 	return f.memProgressStore.BumpProgress(ctx, userID, taskID, action, logDate, target, step)
+}
+
+// TestD18 is the D18 domain entry for the task progress + claim slice. The
+// A4 acceptance assertions (server-side increment, concurrent same-key no
+// double count, target→status 1, onboarding sentinel date, claim 1→2 mutual
+// exclusion) are aggregated here so `go test -run '^TestD18$'` never succeeds
+// vacuously.
+func TestD18(t *testing.T) {
+	t.Run("A4", func(t *testing.T) {
+		t.Run("ResolveLogDate", TestResolveLogDate)
+		t.Run("StepBelowOneNoop", TestIncrementStepBelowOneNoop)
+		t.Run("ReachTargetSetsClaimable", TestIncrementReachTargetSetsClaimable)
+		t.Run("OnboardingSingleRow", TestIncrementOnboardingSingleRow)
+		t.Run("BumpsAllMatchingTasks", TestIncrementBumpsAllMatchingTasks)
+		t.Run("ConcurrentSameKeyNoDoubleCount", TestIncrementConcurrentSameKeyNoDoubleCount)
+		t.Run("SwallowsStoreErrors", TestIncrementSwallowsStoreErrors)
+		t.Run("ClaimFresh", TestClaimFresh)
+		t.Run("ClaimRacedLoser", TestClaimRacedLoser)
+		t.Run("ClaimConcurrentMutualExclusion", TestClaimConcurrentMutualExclusion)
+	})
 }

@@ -88,7 +88,8 @@ func NewProgressService(store ProgressStore) *TaskProgressService {
 //     target flips status 0→1 (claimable);
 //  3. every repository error is swallowed (logged, then nil) — task progress
 //     is a bypass degradation point and must never fail the caller's real
-//     side effect (v11 11B P1-1).
+//     side effect (v11 11B P1-1); mirroring v11's single try/catch around the
+//     select+foreach, a bump error ends the remaining loop after logging.
 //
 // The error return is part of the spec'd signature; in this implementation it
 // is always nil (the method never propagates), so callers invoke Increment
@@ -109,8 +110,10 @@ func (s *TaskProgressService) Increment(ctx context.Context, uid int64, action s
 		logDate := ResolveLogDate(t.Type, now)
 		if _, _, err := s.store.BumpProgress(ctx, uid, t.ID, t.Action, logDate, t.Target, step); err != nil {
 			s.logf("task progress bump failed user_id=%d action=%s task_id=%d: %v", uid, action, t.ID, err)
-			// Continue with the remaining tasks; one task's failure must not
-			// abort the others (v11 11B P1-1).
+			// v11 wraps the whole select+foreach in one try/catch: the failed
+			// task aborts the remaining loop, earlier bumps stay committed, and
+			// the error is swallowed (11B P1-1).
+			return nil
 		}
 	}
 	return nil
