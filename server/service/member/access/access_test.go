@@ -304,6 +304,33 @@ func TestServiceNoMappingFallsBackToGroup2(t *testing.T) {
 	}
 }
 
+func TestServiceIsAllowedFourArgContract(t *testing.T) {
+	// domains/08-member.md §F contract signature omits the clock; the variadic
+	// form accepts both four-argument callers (wall clock) and explicit-now ones.
+	ctx := context.Background()
+	store := groups.NewMemoryStore()
+	store.SetMapping(9, []uint16{vip.DefaultGroupID, 3})
+	store.SetVipEndAt(9, ts("2099-01-01 00:00:00"))
+	svc := New(tightenedGroups(), groups.New(store))
+
+	got, err := svc.IsAllowed(ctx, 9, 100, ActionPlay)
+	if err != nil {
+		t.Fatalf("IsAllowed(4-arg, active vip) err = %v", err)
+	}
+	if !got {
+		t.Fatal("IsAllowed(4-arg, active vip, 100, play) = false, want true")
+	}
+
+	store.SetVipEndAt(9, ts("2000-01-01 00:00:00"))
+	got, err = svc.IsAllowed(ctx, 9, 100, ActionPlay)
+	if err != nil {
+		t.Fatalf("IsAllowed(4-arg, expired vip) err = %v", err)
+	}
+	if got {
+		t.Fatal("IsAllowed(4-arg, expired vip, 100, play) = true, want false")
+	}
+}
+
 func TestServiceUnknownActionSkipsSources(t *testing.T) {
 	// v11 throws InvalidArgumentException before any DB/cache read. The slice
 	// must validate the action before touching either source — prove it with

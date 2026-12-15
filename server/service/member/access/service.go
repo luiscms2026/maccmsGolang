@@ -52,12 +52,19 @@ func New(defs Definitions, groups EffectiveGroupProvider) *Service {
 //
 // now is the instant at which paid-group VIP expiry is evaluated; it is passed
 // through to the EffectiveGroupProvider (see member/vip.IsActive for the
-// second-precision, strictly-future boundary). The action is validated first,
-// before either source is touched, mirroring v11 throwing
+// second-precision, strictly-future boundary). Callers may omit it to evaluate
+// at the current wall clock, matching the four-argument contract signature in
+// domains/08-member.md §F while still allowing deterministic tests. The action
+// is validated first, before either source is touched, mirroring v11 throwing
 // InvalidArgumentException before any read.
-func (s *Service) IsAllowed(ctx context.Context, userID uint32, typeID int, action string, now time.Time) (bool, error) {
+func (s *Service) IsAllowed(ctx context.Context, userID uint32, typeID int, action string, at ...time.Time) (bool, error) {
 	if _, ok := actionColumn(action); !ok {
 		return false, ErrUnknownAction
+	}
+
+	now := time.Now()
+	if len(at) > 0 {
+		now = at[0]
 	}
 
 	ids, err := s.groups.EffectiveGroupIDs(ctx, userID, now)
