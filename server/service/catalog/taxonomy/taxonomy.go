@@ -1,12 +1,14 @@
-// Package taxonomy implements the D03 catalog type-create and type-move
-// slices: the `en` normalization rules (hand-filled values are trimmed and
-// lower-cased; an empty value falls back to a pinyin-generated alias and fails
-// with validation_failed when that is empty too), the global `en` uniqueness
-// check (type_en_duplicate), the parent/child legality and cycle rules
-// (type_parent_invalid) and the update/move path that reuses them (not_found
-// for a missing row). It mirrors v11 TypeService::create/update / resolveEn /
-// assertEnAvailable / assertParentValid
-// (app/common/service/TypeService.php:359,383,465,492,1070).
+// Package taxonomy implements the D03 catalog type-create, type-move and
+// type-delete slices: the `en` normalization rules (hand-filled values are
+// trimmed and lower-cased; an empty value falls back to a pinyin-generated
+// alias and fails with validation_failed when that is empty too), the global
+// `en` uniqueness check (type_en_duplicate), the parent/child legality and
+// cycle rules (type_parent_invalid), the update/move path that reuses them
+// (not_found for a missing row) and the delete path with its content guard
+// (type_has_content) and orphan promotion. It mirrors v11
+// TypeService::create/update/delete / resolveEn / assertEnAvailable /
+// assertParentValid
+// (app/common/service/TypeService.php:359,383,465,492,518,1070).
 //
 // The package is self-contained: persistence is expressed through the Store
 // interface so a later GORM adapter can plug the `type` table without touching
@@ -41,6 +43,7 @@ const (
 	CodeValidationFailed  = "validation_failed"
 	CodeTypeEnDuplicate   = "type_en_duplicate"
 	CodeTypeParentInvalid = "type_parent_invalid"
+	CodeTypeHasContent    = "type_has_content"
 	CodeNotFound          = "not_found"
 )
 
@@ -50,7 +53,14 @@ var (
 	ErrValidationFailed = errors.New("taxonomy: validation_failed")
 	ErrEnDuplicate      = errors.New("taxonomy: type_en_duplicate")
 	ErrParentInvalid    = errors.New("taxonomy: type_parent_invalid")
+	ErrTypeHasContent   = errors.New("taxonomy: type_has_content")
 	ErrNotFound         = errors.New("taxonomy: not_found")
+
+	// ErrDeleteUnsupported is returned by Service.Delete when the backing store
+	// does not implement Deleter (the transaction/row-lock delete slice is not
+	// yet wired for that adapter — 待联调). It is a Go-side capability gap, not
+	// a v11 machine code.
+	ErrDeleteUnsupported = errors.New("taxonomy: store does not support delete")
 )
 
 // Code returns the v11 machine code for err, or "" when err is not one of this
@@ -64,6 +74,8 @@ func Code(err error) string {
 		return CodeTypeEnDuplicate
 	case errors.Is(err, ErrParentInvalid):
 		return CodeTypeParentInvalid
+	case errors.Is(err, ErrTypeHasContent):
+		return CodeTypeHasContent
 	case errors.Is(err, ErrNotFound):
 		return CodeNotFound
 	default:
@@ -233,6 +245,70 @@ func (s *Service) Update(ctx context.Context, id int32, in TypeUpdateInput) (*Ty
 		}
 	}
 	return updated, nil
+}
+
+// Deleter is the store capability behind Service.Delete. It performs the whole
+// v11 TypeService::delete slice atomically — the row-locked read, the per-mid
+// content check (type_has_content), the orphan promotion (pid=0) with its
+// derived-parent reset (type_id_1=0) and the row removal — mirroring
+// TypeService.php:518's Db::transaction. It is a separate interface from Store
+// so adapters that have not wired the transaction/row-lock delete (the
+// catalogtree GormStore, 待联调) keep compiling; Service.Delete reports that
+// gap explicitly.
+type Deleter interface {
+	// Delete removes the types identified by ids. ids must already be
+	// normalized (non-empty, positive, de-duplicated) by Service.Delete. It
+	// returns ErrNotFound when any id is missing, ErrTypeHasContent when any
+	// type has a content row (type_id or type_id_1 equals it) in the table
+	// mapped by its mid, and otherwise performs the deletion plus orphan
+	// promotion atomically.
+	Delete(ctx context.Context, ids []int32) error
+}
+
+// Delete removes the types identified by ids, mirroring v11 TypeService::delete
+// (TypeService.php:518). ids are normalized first: an empty list or a
+// non-positive id fails with ErrValidationFailed, and duplicates are collapsed.
+// The store then performs the whole deletion atomically in one transaction (via
+// Deleter): every id must exist (else ErrNotFound), any type whose mid maps to a
+// content table and has content rows with type_id or type_id_1 equal to it fails
+// with ErrTypeHasContent, the remaining children of the deleted set are promoted
+// to top-level (pid=0) with their content rows' derived parent reset to 0, and
+// the rows are removed.
+//
+// A store that does not implement Deleter returns ErrDeleteUnsupported.
+func (s *Service) Delete(ctx context.Context, ids []int32) error {
+	ids, err := normalizeDeleteIDs(ids)
+	if err != nil {
+		return err
+	}
+	d, ok := s.store.(Deleter)
+	if !ok {
+		return ErrDeleteUnsupported
+	}
+	return d.Delete(ctx, ids)
+}
+
+// normalizeDeleteIDs mirrors TypeService::normalizeIds for the delete path: an
+// empty list or any non-positive id is ErrValidationFailed, and the result is
+// de-duplicated preserving order. (The v11 `> 65535` cap is a PHP-layer guard
+// tied to its id column width and is not reproduced for Go's int32 ids.)
+func normalizeDeleteIDs(ids []int32) ([]int32, error) {
+	if len(ids) == 0 {
+		return nil, ErrValidationFailed
+	}
+	seen := make(map[int32]struct{}, len(ids))
+	out := make([]int32, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, ErrValidationFailed
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 // ValidateParent checks the parent/child legality rules shared by create and
