@@ -37,6 +37,17 @@ def seed(plans):
     return dict(jobs=jobs, head='', snapshots=[], holds={}, surveys={}, run=0)
 
 
+def survey_output(text, card):
+    # Accept one fenced JSON object with narrative, never multiple conflicting plans.
+    blocks = re.findall(r'(?ms)^```json\s*\n(.*?)^```\s*$', text)
+    data = json.loads(blocks[0] if len(blocks)==1 else text)
+    if (not isinstance(data,dict) or data.get('card')!=card or not data.get('coverage')
+            or not isinstance(data.get('tasks'),list) or len(data['tasks'])>12
+            or not isinstance(data.get('blocked'),list)):
+        raise ValueError('invalid card')
+    return data
+
+
 def proposal(raw, jobs):
     g, path, goal, evidence, needs = (raw[k] for k in ('group','path','goal','evidence','needs'))
     prefixes = {'A':'server/service/', 'B':'server/(service|api/v1)/', 'C':'web/src/view/cmsadmin/',
@@ -45,13 +56,15 @@ def proposal(raw, jobs):
         prefixes[group]='ssr/internal/render/templates/'+theme+'/'
     if not re.fullmatch(prefixes[g]+r'[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+){0,3}',path):
         raise ValueError('path')
+    if g in 'AB' and path.startswith(('server/service/builder/','server/service/cmsplugin/')):
+        raise ValueError('wrong owner')
     if g in 'AB' and len(path.split('/')) < (5 if path.startswith('server/api/') else 4):
         raise ValueError('shared parent')
     if any(overlaps(path,t['path']) for t in jobs.values()):
         raise ValueError('overlap')
     if not isinstance(needs,list) or any(k not in jobs for k in needs):
         raise ValueError('unknown dependency')
-    if not re.search(r':\d+',evidence) or len(goal)<10 or len(goal+evidence)>1800 or '\x00' in goal+evidence:
+    if not isinstance(evidence,str) or not isinstance(goal,str) or not re.search(r':\d+',evidence) or len(goal)<10 or len(goal+evidence)>1800 or '\x00' in goal+evidence:
         raise ValueError('missing or malformed evidence')
     return task(g,path,goal+'；证据：'+evidence,12,needs)
 
@@ -85,7 +98,7 @@ def ready(jobs, key, phase):
     if job['status']!='queued':return False
     if job['wave']==11 and any(x['wave']==10 and x['status']!='integrated' for x in jobs.values()):return False
     if any(jobs[d]['status']!='integrated' for d in job['needs']):return False
-    return not any(x['status'] in ACTIVE and overlaps(job['path'],x['path']) for x in jobs.values())
+    return not any(x is not job and x['status'] in ACTIVE|{'review','accepted'} and overlaps(job['path'],x['path']) for x in jobs.values())
 
 
 def choose(jobs, phase, max_slots):
@@ -105,6 +118,8 @@ def progress(state):
     return dict(head=state['head'], totals=dict(Counter(t['status'] for t in jobs.values())),
                 groups={g:dict(Counter(t['status'] for t in jobs.values() if t['group']==g)) for g in DEV},
                 snapshots=len(state['snapshots']), cards=len(state['surveys']),
+                integrated_slices=sum(t['status']=='integrated' for t in jobs.values()),
+                blocked_by_wave10=[k for k,t in jobs.items() if t['wave']==10 and t['status']!='integrated'],
                 blocked={k:t['note'] for k,t in jobs.items() if t['status']=='hold'},
                 dependencies={k:[d for d in t['needs'] if jobs[d]['status']!='integrated']
                               for k,t in jobs.items() if any(jobs[d]['status']!='integrated' for d in t['needs'])},
