@@ -72,18 +72,28 @@ type License struct {
 	// rejects an empty value). The StateChecker re-checks that it is still a
 	// currently published site (站点复核).
 	Domain string
-	// Lang, Route, Query, AllowedKeys and TemplatePack are the remaining key
-	// dimensions. Query holds the raw query; only AllowedKeys survive into the
-	// key (pagekey.NormalizeQuery drops everything else).
+	// Lang, Route, Query, AllowedKeys, TemplatePack, HTMLDir and AdsVariant are
+	// the remaining key dimensions. Query holds the raw query; only AllowedKeys
+	// survive into the key (pagekey.NormalizeQuery drops everything else).
+	// HTMLDir and AdsVariant are folded into the sixth template key component
+	// exactly like v11 templateKeyComponent(pack, html_dir, adsVariant).
 	Lang         string
 	Route        string
 	Query        map[string]any
 	AllowedKeys  []string
 	TemplatePack string
+	HTMLDir      string
+	AdsVariant   string
 
 	// Req is the request state resolve saw. It feeds both the key's single
 	// authenticated bit (auth0/auth1) and the eligibility re-check.
 	Req cachepolicy.Request
+
+	// Tags are the content tags (cache.md §5, e.g. content:vod:42,
+	// category:vod:3, home) granted by resolve for this page. The server adds
+	// the mandatory domain:{domain} tag itself; the production Store adapter
+	// registers these tags with the key for invalidation.
+	Tags []string
 
 	// PageType selects the TTL (cachepolicy.Policy.TTLFor).
 	PageType cachepolicy.PageType
@@ -115,6 +125,9 @@ type Request struct {
 type Payload struct {
 	Body         []byte
 	ResponseType string
+	// Tags are the cache tags to register alongside the key (cache.md §5:
+	// domain:{domain} is always included, plus the licensed content tags).
+	Tags []string
 }
 
 // Reason is the write decision, reported in Outcome so the HTTP layer can
@@ -278,14 +291,19 @@ func (s *Service) Write(ctx context.Context, req Request) Outcome {
 		out.Reason = ReasonOffline
 		return out
 	}
-	if req.License.Version < state.Version {
+	// A licence is only valid for the exact tag version the server currently
+	// holds: an older version is a stale backfill, and a future version is a
+	// forged/mismatched licence. Both are version mismatches and must be
+	// discarded without touching the cache key.
+	if req.License.Version != state.Version {
 		out.Reason = ReasonVersionStale
 		return out
 	}
 	// 7. Derive the cache key from the trusted licence fields. The caller has
 	// no key input, so it can never choose an arbitrary key; a non-whitelisted
 	// query key or a forged Host never enters the key (pagekey).
-	key, err := pagekey.KeyFromDomain(req.License.Domain, req.License.Lang, req.License.Route, req.License.Query, req.License.AllowedKeys, req.License.Req.Authenticated, req.License.TemplatePack)
+	templateKey := pagekey.TemplateKeyComponent(req.License.TemplatePack, req.License.HTMLDir, req.License.AdsVariant)
+	key, err := pagekey.KeyFromDomain(req.License.Domain, req.License.Lang, req.License.Route, req.License.Query, req.License.AllowedKeys, req.License.Req.Authenticated, templateKey)
 	if err != nil {
 		out.Reason = ReasonInvalidDomain
 		return out
@@ -296,7 +314,12 @@ func (s *Service) Write(ctx context.Context, req Request) Outcome {
 		return out
 	}
 	ttl := time.Duration(s.policy.TTLFor(req.License.PageType)) * time.Second
-	written, err := s.store.Put(ctx, key, req.License.Version, Payload{Body: req.Body, ResponseType: responseType(req.ContentType)}, ttl)
+	payload := Payload{
+		Body:         req.Body,
+		ResponseType: responseType(req.ContentType),
+		Tags:         pageTags(req.License.Domain, req.License.Tags),
+	}
+	written, err := s.store.Put(ctx, key, req.License.Version, payload, ttl)
 	if err != nil {
 		out.Reason = ReasonStoreFailure
 		return out
@@ -307,6 +330,27 @@ func (s *Service) Write(ctx context.Context, req Request) Outcome {
 	}
 	out.Written = true
 	return out
+}
+
+// pageTags returns the cache tags registered with a page write: the mandatory
+// domain tag (cache.md §5: every successful put tags domain:{domain}) followed
+// by the unique non-empty licensed tags in order. The caller cannot omit the
+// domain tag.
+func pageTags(domain string, extra []string) []string {
+	tags := make([]string, 0, len(extra)+1)
+	seen := make(map[string]bool, len(extra)+1)
+	add := func(tag string) {
+		if tag == "" || seen[tag] {
+			return
+		}
+		seen[tag] = true
+		tags = append(tags, tag)
+	}
+	add("domain:" + domain)
+	for _, tag := range extra {
+		add(tag)
+	}
+	return tags
 }
 
 // responseType maps a Content-Type to v11's response_type (json|html),

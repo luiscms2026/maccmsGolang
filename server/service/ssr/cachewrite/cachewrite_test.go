@@ -48,7 +48,7 @@ func defaultRequest() Request {
 // (computed independently with pagekey, so the test does not just mirror the
 // implementation's own path).
 func expectedKey(lic License) (string, error) {
-	return pagekey.KeyFromDomain(lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys, lic.Req.Authenticated, lic.TemplatePack)
+	return pagekey.KeyFromDomain(lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys, lic.Req.Authenticated, pagekey.TemplateKeyComponent(lic.TemplatePack, lic.HTMLDir, lic.AdsVariant))
 }
 
 type stubState struct {
@@ -91,7 +91,7 @@ func newService(store Store, checker StateChecker, policy cachepolicy.Policy, ma
 // bytes and the v11 html response type.
 func TestWriteStoresRenderedResponse(t *testing.T) {
 	store := NewMemoryStore()
-	svc := newService(store, &stubState{state: State{Version: 3, Online: true}}, enabledPolicy(), 0)
+	svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
 
 	out := svc.Write(context.Background(), defaultRequest())
 	if !out.Written || out.Reason != ReasonWritten {
@@ -122,7 +122,7 @@ func TestWriteStoresRenderedResponse(t *testing.T) {
 // licence fields, and a non-whitelisted query key never enters it.
 func TestWriteDerivesKeyServerSide(t *testing.T) {
 	store := NewMemoryStore()
-	svc := newService(store, &stubState{state: State{Version: 3, Online: true}}, enabledPolicy(), 0)
+	svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
 
 	req := defaultRequest()
 	req.License.Query = map[string]any{"page": "2", "evil": "injected", "utm_campaign": "junk"}
@@ -175,6 +175,66 @@ func TestWriteDiscardsVersionMismatch(t *testing.T) {
 	}
 }
 
+// TestWriteDiscardsFutureVersionMismatch is the reverse version-mismatch
+// counter-example: a licence carrying a version newer than the authoritative
+// state is also a mismatch (not just a stale lower version) and must be
+// discarded, otherwise a forged/future version could poison the key and block
+// legitimate writes until the real version catches up.
+func TestWriteDiscardsFutureVersionMismatch(t *testing.T) {
+	store := NewMemoryStore()
+	svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
+
+	req := defaultRequest()
+	req.License.Version = 7 // newer than authoritative state version 5
+	out := svc.Write(context.Background(), req)
+
+	if out.Written || out.Reason != ReasonVersionStale {
+		t.Fatalf("Write() = written=%t reason=%q, want written=false reason=version_stale", out.Written, out.Reason)
+	}
+	if store.Len() != 0 {
+		t.Fatalf("store holds %d keys after a future-version write, want 0", store.Len())
+	}
+	if string(out.Body) != "<html>rendered</html>" {
+		t.Fatalf("discarded write must still return the generated response, got %q", out.Body)
+	}
+}
+
+// TestWriteKeySeparatesHTMLDirAndAdsVariant asserts the sixth key component
+// keeps the pack/html_dir/ads-variant dimensions distinct (cache.md §3,
+// templateKeyComponent): two renders of the same route with different carrier
+// html dir or ads variant must never share a cache key.
+func TestWriteKeySeparatesHTMLDirAndAdsVariant(t *testing.T) {
+	checker := &stubState{state: State{Version: 5, Online: true}}
+
+	base := defaultRequest()
+	base.License.TemplatePack = "default"
+	htmlVariant := defaultRequest()
+	htmlVariant.License.HTMLDir = "pc"
+	adsVariant := defaultRequest()
+	adsVariant.License.AdsVariant = "campaign"
+
+	keys := make([]string, 0, 3)
+	for _, req := range []Request{base, htmlVariant, adsVariant} {
+		store := NewMemoryStore()
+		svc := newService(store, checker, enabledPolicy(), 0)
+		out := svc.Write(context.Background(), req)
+		if !out.Written {
+			t.Fatalf("Write(%+v) = %+v, want written", req.License, out)
+		}
+		want, err := expectedKey(req.License)
+		if err != nil {
+			t.Fatalf("expectedKey: %v", err)
+		}
+		if !store.Has(want) {
+			t.Fatalf("store missing derived key %q for HTMLDir=%q AdsVariant=%q", want, req.License.HTMLDir, req.License.AdsVariant)
+		}
+		keys = append(keys, want)
+	}
+	if keys[0] == keys[1] || keys[0] == keys[2] || keys[1] == keys[2] {
+		t.Fatalf("template key variants collided: %v", keys)
+	}
+}
+
 // TestWriteDiscardsOfflineLicense asserts a 下架 (offline) licence is discarded
 // without polluting the cache.
 func TestWriteDiscardsOfflineLicense(t *testing.T) {
@@ -194,7 +254,7 @@ func TestWriteDiscardsOfflineLicense(t *testing.T) {
 // TestWriteDiscardsExpiredLicense asserts an expired licence is discarded.
 func TestWriteDiscardsExpiredLicense(t *testing.T) {
 	store := NewMemoryStore()
-	svc := newService(store, &stubState{state: State{Version: 3, Online: true}}, enabledPolicy(), 0)
+	svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
 
 	req := defaultRequest()
 	req.License.ExpiresAt = fixedNow.Add(-time.Second) // already past
@@ -218,7 +278,7 @@ func TestWriteDiscardsExpiredLicense(t *testing.T) {
 // TestWriteDiscardsOversizedResponse asserts the response-size ceiling.
 func TestWriteDiscardsOversizedResponse(t *testing.T) {
 	store := NewMemoryStore()
-	svc := newService(store, &stubState{state: State{Version: 3, Online: true}}, enabledPolicy(), 8)
+	svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 8)
 
 	req := defaultRequest()
 	req.Body = []byte("0123456789") // 10 bytes > 8
@@ -282,7 +342,7 @@ func TestWriteDiscardsIneligible(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := NewMemoryStore()
-			svc := newService(store, &stubState{state: State{Version: 3, Online: true}}, tc.policy, 0)
+			svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, tc.policy, 0)
 			req := defaultRequest()
 			if tc.mutate != nil {
 				tc.mutate(&req)
@@ -306,7 +366,7 @@ func TestWriteDiscardsIneligible(t *testing.T) {
 // an error the HTTP layer would surface as a 500.
 func TestWriteFailureReturnsGeneratedResponse(t *testing.T) {
 	boom := errors.New("valkey unavailable")
-	svc := newService(failingStore{err: boom}, &stubState{state: State{Version: 3, Online: true}}, enabledPolicy(), 0)
+	svc := newService(failingStore{err: boom}, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
 
 	req := defaultRequest()
 	out := svc.Write(context.Background(), req)
@@ -343,7 +403,7 @@ func TestWriteStateCheckFailureFailsClosed(t *testing.T) {
 // discarded without writing.
 func TestWriteInvalidDomain(t *testing.T) {
 	store := NewMemoryStore()
-	svc := newService(store, &stubState{state: State{Version: 3, Online: true}}, enabledPolicy(), 0)
+	svc := newService(store, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
 
 	req := defaultRequest()
 	req.License.Domain = ""
@@ -425,12 +485,40 @@ func TestStoreCompareAndSet(t *testing.T) {
 	}
 }
 
+// TestWriteCarriesDomainAndLicenseTags asserts the stored payload registers
+// the mandatory domain:{domain} tag plus the licensed content tags (deduped,
+// order preserved) so the write can be invalidated by tag per cache.md §5.
+func TestWriteCarriesDomainAndLicenseTags(t *testing.T) {
+	rec := &recordingStore{}
+	svc := newService(rec, &stubState{state: State{Version: 5, Online: true}}, enabledPolicy(), 0)
+
+	req := defaultRequest()
+	req.License.Tags = []string{"content:vod:42", "home", "content:vod:42", ""}
+	out := svc.Write(context.Background(), req)
+	if !out.Written {
+		t.Fatalf("Write() = %+v, want written", out)
+	}
+	if len(rec.calls) != 1 {
+		t.Fatalf("store called %d times, want 1", len(rec.calls))
+	}
+	got := rec.calls[0].payload.Tags
+	want := []string{"domain:example.com", "content:vod:42", "home"}
+	if len(got) != len(want) {
+		t.Fatalf("payload tags = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("payload tags = %v, want %v", got, want)
+		}
+	}
+}
+
 // TestWriteForwardsTTLAndResponseType asserts the write passes the policy TTL
 // and the v11 response_type derived from the content type to the store.
 func TestWriteForwardsTTLAndResponseType(t *testing.T) {
 	policy := cachepolicy.New(cachepolicy.Config{Enabled: true, TTLCategory: 300})
 	rec := &recordingStore{}
-	svc := newService(rec, &stubState{state: State{Version: 3, Online: true}}, policy, 0)
+	svc := newService(rec, &stubState{state: State{Version: 5, Online: true}}, policy, 0)
 
 	req := defaultRequest()
 	req.License.PageType = cachepolicy.PageCategory
