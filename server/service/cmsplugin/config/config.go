@@ -7,10 +7,11 @@
 // declaration and their `type` is restricted to the eight
 // PluginRegistry::CONFIG_FIELD_TYPES vocabulary (PluginRegistry.php:111).
 // Secret fields are masked on the admin read (a fixed placeholder that never
-// leaks the value or its length) and a submit carrying the placeholder — or the
-// empty string — is treated as "unchanged" so it never overwrites the real
-// value. Only the declared fields are written: a patch key outside the field
-// set is rejected before anything is persisted. A successful update invalidates
+// leaks the value or its length) and a submit carrying the placeholder is
+// treated as "unchanged" so it never overwrites the real value; the empty
+// string is a legitimate value that clears the secret. Only the declared
+// fields are written: a patch key outside the field set is rejected before
+// anything is persisted. A successful update invalidates
 // the whole default-site page cache afterwards (v11 Plugin.php:154 tail call to
 // TemplateCacheInvalidationService::invalidateDefaultSite).
 //
@@ -29,6 +30,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // SecretMask is the fixed placeholder returned for non-empty secret fields,
@@ -100,7 +102,9 @@ type Field struct {
 	Min *int64
 	Max *int64
 
-	// MaxLen is the max byte length for string and url fields.
+	// MaxLen is the max character length for string and url fields, measured
+	// in Unicode code points (v11 ConfigService::isValidString uses mb_strlen,
+	// not strlen, so a multibyte value counts its characters, not its bytes).
 	MaxLen int
 	// Options is the allowed-value whitelist for enum, and for string_list the
 	// optional per-item whitelist (v11 string_list + options: dedupe + each in
@@ -188,8 +192,8 @@ func validateField(f Field, raw any) (any, error) {
 		if f.Required && strings.TrimSpace(s) == "" {
 			return nil, fmt.Errorf("%w: required", ErrTypeMismatch)
 		}
-		if f.MaxLen > 0 && len(s) > f.MaxLen {
-			return nil, fmt.Errorf("%w: max %d bytes", ErrTooLong, f.MaxLen)
+		if f.MaxLen > 0 && utf8.RuneCountInString(s) > f.MaxLen {
+			return nil, fmt.Errorf("%w: max %d characters", ErrTooLong, f.MaxLen)
 		}
 		return s, nil
 	case TypeURL:
@@ -197,8 +201,8 @@ func validateField(f Field, raw any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: expected string", ErrTypeMismatch)
 		}
-		if f.MaxLen > 0 && len(s) > f.MaxLen {
-			return nil, fmt.Errorf("%w: max %d bytes", ErrTooLong, f.MaxLen)
+		if f.MaxLen > 0 && utf8.RuneCountInString(s) > f.MaxLen {
+			return nil, fmt.Errorf("%w: max %d characters", ErrTooLong, f.MaxLen)
 		}
 		if !isURLOrEmpty(s) {
 			return nil, fmt.Errorf("%w: %q", ErrInvalidURL, s)

@@ -130,13 +130,14 @@ func TestSecretMaskedOnReadAndPlaceholderDoesNotOverwrite(t *testing.T) {
 		t.Fatalf("title after submit = %v, want updated", raw)
 	}
 
-	// Empty string on a secret is also "unchanged".
+	// Empty string on a secret clears it (v11 SecretMask::isMask matches only
+	// the placeholder, so "" is written through and stored as "").
 	_, err = svc.UpdateConfig(ctx, "demo", map[string]any{"api_key": ""})
 	if err != nil {
 		t.Fatalf("UpdateConfig empty secret: %v", err)
 	}
-	if raw, _ := store.GetRaw(Scope("demo"), "api_key"); raw != "real-secret-123" {
-		t.Fatalf("api_key after empty submit = %v, want real-secret-123", raw)
+	if raw, _ := store.GetRaw(Scope("demo"), "api_key"); raw != "" {
+		t.Fatalf("api_key after empty submit = %v, want cleared (empty string)", raw)
 	}
 
 	// A literal non-placeholder value does overwrite the secret.
@@ -383,11 +384,78 @@ func TestMediaRowsDefaultsAndValidation(t *testing.T) {
 func TestD07(t *testing.T) {
 	t.Run("A2_unknown_type_422", TestUnknownFieldTypeRejected)
 	t.Run("A2_secret_mask_placeholder_not_overwrite", TestSecretMaskedOnReadAndPlaceholderDoesNotOverwrite)
+	t.Run("A2_secret_empty_string_clears", TestSecretEmptyStringClears)
+	t.Run("A2_string_url_maxlen_counts_characters", TestStringAndURLMaxLenCountsCharacters)
 	t.Run("A2_only_declared_fields", TestOnlyDeclaredFieldsUpdated)
 	t.Run("A2_cache_invalidation_after_put", TestUpdateInvalidatesDefaultSiteCache)
 	t.Run("A2_http_unknown_type_422", TestHTTPUnknownDeclaredType422)
 	t.Run("A2_http_endpoint_contract", TestHTTPConfigEndpointContract)
 	t.Run("A2_http_permission_default_deny", TestHTTPDefaultDenyAndPermissions)
+}
+
+// —— acceptance: empty string clears a secret, placeholder does not ——
+
+func TestSecretEmptyStringClears(t *testing.T) {
+	fields := []Field{{Key: "api_key", Type: TypeString, Secret: true, Default: ""}}
+	svc, store := newService(fields)
+	store.Seed(Scope("demo"), "api_key", "real-secret")
+	ctx := context.Background()
+
+	// Placeholder is "unchanged": the real secret survives.
+	if _, err := svc.UpdateConfig(ctx, "demo", map[string]any{"api_key": SecretMask}); err != nil {
+		t.Fatalf("placeholder submit: %v", err)
+	}
+	if raw, _ := store.GetRaw(Scope("demo"), "api_key"); raw != "real-secret" {
+		t.Fatalf("secret after placeholder = %v, want real-secret", raw)
+	}
+
+	// Empty string clears the secret (stored as "").
+	if _, err := svc.UpdateConfig(ctx, "demo", map[string]any{"api_key": ""}); err != nil {
+		t.Fatalf("empty-string submit: %v", err)
+	}
+	if raw, ok := store.GetRaw(Scope("demo"), "api_key"); !ok || raw != "" {
+		t.Fatalf("secret after empty submit = %v (ok=%v), want cleared empty string", raw, ok)
+	}
+
+	// The admin read must echo the cleared secret as empty (not a mask).
+	cfg, err := svc.GetConfig(ctx, "demo")
+	if err != nil {
+		t.Fatalf("GetConfig after clear: %v", err)
+	}
+	if got := cfg.Values["api_key"]; got != "" {
+		t.Fatalf("masked cleared secret = %v, want empty string", got)
+	}
+}
+
+// —— acceptance: string/url MaxLen is a character count, not a byte count ——
+
+func TestStringAndURLMaxLenCountsCharacters(t *testing.T) {
+	// "你好" is 2 characters but 6 UTF-8 bytes; with a byte limit of 3 it
+	// would be rejected, but v11 isValidString uses mb_strlen, so it must pass.
+	fields := []Field{
+		{Key: "title", Type: TypeString, MaxLen: 3, Default: ""},
+		{Key: "link", Type: TypeURL, MaxLen: 3, Default: ""},
+	}
+	svc, _ := newService(fields)
+	ctx := context.Background()
+
+	if _, err := svc.UpdateConfig(ctx, "demo", map[string]any{"title": "你好"}); err != nil {
+		t.Fatalf("2-char / 6-byte string within 3-char limit rejected: %v", err)
+	}
+	// "/你好" is 3 characters but 7 UTF-8 bytes; with a byte limit of 3 it
+	// would be rejected, but mb_strlen semantics must accept it.
+	if _, err := svc.UpdateConfig(ctx, "demo", map[string]any{"link": "/你好"}); err != nil {
+		t.Fatalf("url with multibyte path rejected: %v", err)
+	}
+
+	// Four characters exceeds the 3-character limit and must be rejected.
+	_, err := svc.UpdateConfig(ctx, "demo", map[string]any{"title": "你好世界"})
+	if !errors.Is(err, ErrTooLong) {
+		t.Fatalf("4-char string err = %v, want ErrTooLong", err)
+	}
+	if got := Code(err); got != CodeValidation {
+		t.Fatalf("machine code = %q, want %q", got, CodeValidation)
+	}
 }
 
 func TestSecretIsNotMaskedInStore(t *testing.T) {
