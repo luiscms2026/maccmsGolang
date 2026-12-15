@@ -390,6 +390,89 @@ func TestPruneKeepsRowWhenObjectDeleteFails(t *testing.T) {
 	}
 }
 
+// TestPruneWatermarkExemption verifies the v11 AnnexService::prune watermark
+// exemption: an unreferenced row whose id equals the configured
+// watermark.image_annex_id is never pruned, while other unreferenced old rows
+// are still cleaned.
+func TestPruneWatermarkExemption(t *testing.T) {
+	store, objects, _ := newTestService()
+	old := fixedNow.Add(-3 * 24 * time.Hour)
+
+	watermark := seedRecord(store, Record{
+		Disk: "s3", Path: "uploads/watermark.png", Hash: "h1", Size: 1, MIME: "image/png", Ext: "png", CreatedAt: old,
+	})
+	unrefOld := seedRecord(store, Record{
+		Disk: "s3", Path: "uploads/uold.txt", Hash: "h2", Size: 1, MIME: "text/plain", Ext: "txt", CreatedAt: old,
+	})
+	for _, rec := range []*Record{watermark, unrefOld} {
+		if err := objects.Put(testCtx(), rec.Path, []byte(rec.Path), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	svc := New(store, objects,
+		WithNow(func() time.Time { return fixedNow }),
+		WithDiskBaseURL(fixedURL),
+		WithWatermarkAnnexID(func() (int64, bool) { return watermark.ID, true }),
+	)
+
+	count, err := svc.Prune(testCtx(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("prune count = %d, want 1 (watermark exempted, other unreferenced old row removed)", count)
+	}
+
+	// The watermark row and object survive; the other unreferenced old row/object are gone.
+	if r, err := store.FindByID(testCtx(), watermark.ID); err != nil || r == nil {
+		t.Fatalf("watermark row was pruned: (%v, %v)", r, err)
+	}
+	if !objects.Has(watermark.Path) {
+		t.Fatalf("watermark object %q was pruned", watermark.Path)
+	}
+	if r, err := store.FindByID(testCtx(), unrefOld.ID); err != nil || r != nil {
+		t.Fatalf("unreferenced old row should be pruned: (%v, %v)", r, err)
+	}
+	if objects.Has(unrefOld.Path) {
+		t.Fatalf("unreferenced old object %q should be pruned", unrefOld.Path)
+	}
+}
+
+// TestPruneWatermarkExemptionOnlyWhenConfigured verifies that no row is
+// exempted when the watermark resolver reports ok=false (the default wiring
+// and any "config unset" path).
+func TestPruneWatermarkExemptionOnlyWhenConfigured(t *testing.T) {
+	store, objects, _ := newTestService()
+	old := fixedNow.Add(-3 * 24 * time.Hour)
+
+	rec := seedRecord(store, Record{
+		Disk: "s3", Path: "uploads/uold.txt", Hash: "h", Size: 1, MIME: "text/plain", Ext: "txt", CreatedAt: old,
+	})
+	if err := objects.Put(testCtx(), rec.Path, []byte("a"), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := New(store, objects,
+		WithNow(func() time.Time { return fixedNow }),
+		WithWatermarkAnnexID(func() (int64, bool) { return rec.ID, false }), // config unset
+	)
+
+	count, err := svc.Prune(testCtx(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("prune count = %d, want 1 (no watermark configured, row pruned)", count)
+	}
+	if r, err := store.FindByID(testCtx(), rec.ID); err != nil || r != nil {
+		t.Fatalf("row should be pruned when no watermark is configured: (%v, %v)", r, err)
+	}
+	if objects.Has(rec.Path) {
+		t.Fatalf("object should be pruned when no watermark is configured")
+	}
+}
+
 func TestHasRealReference(t *testing.T) {
 	cases := []struct {
 		mid  int32

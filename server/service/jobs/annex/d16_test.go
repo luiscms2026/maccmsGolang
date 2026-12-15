@@ -17,6 +17,8 @@ func TestD16(t *testing.T) {
 	})
 	t.Run("prune_no_false_delete_and_force_delete_clears_object_and_row", func(t *testing.T) {
 		TestPruneOnlyRemovesUnreferencedOldRows(t)
+		TestPruneWatermarkExemption(t)
+		TestPruneWatermarkExemptionOnlyWhenConfigured(t)
 		TestDeleteRealReferenceRequiresForce(t)
 	})
 	t.Run("isolated_bucket_read_write", func(t *testing.T) {

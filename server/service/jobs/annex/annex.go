@@ -24,7 +24,9 @@
 //     (v11 deleteRow ordering, so a crash leaves an observable "object still
 //     present, ledger gone" soft state rather than a dead link).
 //   - prune: only unreferenced (mid==0) rows older than the threshold are
-//     removed; any referenced object (including LegacyUpload) is never touched.
+//     removed; any referenced object (including LegacyUpload) is never touched,
+//     and the configured watermark image (config scope "watermark", name
+//     "image_annex_id") is exempted even when its row is unreferenced.
 //   - ResolveURL: a missing row reports found=false (never an error), matching
 //     v11 AnnexService::find returning null for the adminloginbg skip path.
 package annex
