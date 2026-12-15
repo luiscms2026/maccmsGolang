@@ -33,6 +33,24 @@ func wantValidation(t *testing.T, raw map[string]string) {
 	}
 }
 
+// TestD13 is the D13 domain entry point (live public read slice). It groups
+// the acceptance assertions under the spec G4/G6 labels so checkgojson can
+// verify non-empty run/pass events for this domain.
+func TestD13(t *testing.T) {
+	t.Run("G04", func(t *testing.T) {
+		t.Run("detail_disabled_404", TestDetailDisabledIsNotFound)
+		t.Run("cate_id_zero_visible", TestDetailCateIDZeroStillVisible)
+		t.Run("urls_sort_asc_preserve_gap", TestDetailURLsSortAscPreservesGap)
+		t.Run("per_page_zero_422", TestNormalizeListQueryPerPageBounds)
+		t.Run("list_visibility", TestListFiltersDisabledAndKeepsUncategorized)
+	})
+	t.Run("G06", func(t *testing.T) {
+		t.Run("detail_contract_fields", TestDetailContentAssembled)
+		t.Run("web_detail_invisible_nil", TestWebDetailNilOnInvisible)
+		t.Run("store_error_propagation", TestServicePropagatesStoreErrors)
+	})
+}
+
 func TestNormalizeListQueryDefaults(t *testing.T) {
 	q := normalize(t, nil)
 	if q.CateID != nil {
