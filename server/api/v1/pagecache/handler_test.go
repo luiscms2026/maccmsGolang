@@ -108,6 +108,28 @@ func post(t *testing.T, h *Handler, req Request) *httptest.ResponseRecorder {
 	return rec
 }
 
+// assertErrorEnvelope asserts the plain-JSON {"error": code} envelope shared
+// with the internal resolve endpoint, together with its Content-Type. The SSR
+// client maps every non-2xx of both internal endpoints through this one
+// machine code, so the body and content type are part of the client contract
+// (错误响应与客户端一致).
+func assertErrorEnvelope(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
+	t.Helper()
+	if rec.Code != status {
+		t.Fatalf("status = %d, want %d", rec.Code, status)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json; charset=utf-8" {
+		t.Fatalf("content-type = %q, want application/json; charset=utf-8", ct)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("error body is not JSON: %v (body %q)", err, rec.Body.String())
+	}
+	if body["error"] != code {
+		t.Fatalf("error code = %q, want %q (body %q)", body["error"], code, rec.Body.String())
+	}
+}
+
 // TestHandlerStoresCacheableResponse drives the happy path end-to-end: a
 // cacheable 200 render of a public page is written under the server-derived
 // key and the generated response is replayed verbatim.
@@ -267,6 +289,15 @@ func TestHandlerMethodNotAllowed(t *testing.T) {
 	if rec.Header().Get("Allow") != http.MethodPost {
 		t.Fatalf("Allow = %q, want POST", rec.Header().Get("Allow"))
 	}
+	// 405 is a plain-text http.Error, exactly like the resolve endpoint's
+	// POST-only guard, so the SSR client's uniform non-2xx handling covers
+	// both internal endpoints (客户端一致).
+	if ct := rec.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Fatalf("GET content-type = %q, want text/plain; charset=utf-8 (resolve-consistent)", ct)
+	}
+	if rec.Body.String() != "method not allowed\n" {
+		t.Fatalf("GET body = %q, want the resolve-consistent method-not-allowed text", rec.Body.String())
+	}
 }
 
 // TestHandlerWrongPath asserts the handler answers only its own path.
@@ -278,6 +309,15 @@ func TestHandlerWrongPath(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("wrong-path status = %d, want 404", rec.Code)
 	}
+	// 404 is the same plain-text http.NotFound body the resolve endpoint
+	// emits, so the SSR client's uniform non-2xx handling is consistent
+	// across both internal endpoints.
+	if ct := rec.Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Fatalf("wrong-path content-type = %q, want text/plain; charset=utf-8 (resolve-consistent)", ct)
+	}
+	if rec.Body.String() != "404 page not found\n" {
+		t.Fatalf("wrong-path body = %q, want the resolve-consistent not-found text", rec.Body.String())
+	}
 }
 
 // TestHandlerBadJSON asserts malformed input is a controlled 400 in the same
@@ -288,16 +328,7 @@ func TestHandlerBadJSON(t *testing.T) {
 	httpReq := httptest.NewRequest(http.MethodPost, InternalCachePath, bytes.NewReader([]byte("{")))
 	h.ServeHTTP(rec, httpReq)
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("malformed status = %d, want 400", rec.Code)
-	}
-	var body map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("error body is not JSON: %v", err)
-	}
-	if body["error"] != "invalid_request" {
-		t.Fatalf("error code = %q, want invalid_request", body["error"])
-	}
+	assertErrorEnvelope(t, rec, http.StatusBadRequest, "invalid_request")
 }
 
 // TestHandlerNilBodyRejected asserts an empty body is a controlled 400, not a
@@ -307,9 +338,7 @@ func TestHandlerNilBodyRejected(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, InternalCachePath, nil))
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("nil-body status = %d, want 400", rec.Code)
-	}
+	assertErrorEnvelope(t, rec, http.StatusBadRequest, "invalid_request")
 }
 
 // TestHandlerOversizedRequestRejected asserts a body larger than the request
@@ -320,9 +349,7 @@ func TestHandlerOversizedRequestRejected(t *testing.T) {
 	req.Body = make([]byte, maxRequestBodyBytes+1) // > request ceiling
 	rec := post(t, h, req)
 
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("oversized status = %d, want 400", rec.Code)
-	}
+	assertErrorEnvelope(t, rec, http.StatusBadRequest, "invalid_request")
 	if store.Len() != 0 {
 		t.Fatalf("store holds %d keys after an oversized request, want 0", store.Len())
 	}
