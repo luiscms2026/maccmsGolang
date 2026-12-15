@@ -385,6 +385,9 @@ func TestD07(t *testing.T) {
 	t.Run("A2_secret_mask_placeholder_not_overwrite", TestSecretMaskedOnReadAndPlaceholderDoesNotOverwrite)
 	t.Run("A2_only_declared_fields", TestOnlyDeclaredFieldsUpdated)
 	t.Run("A2_cache_invalidation_after_put", TestUpdateInvalidatesDefaultSiteCache)
+	t.Run("A2_http_unknown_type_422", TestHTTPUnknownDeclaredType422)
+	t.Run("A2_http_endpoint_contract", TestHTTPConfigEndpointContract)
+	t.Run("A2_http_permission_default_deny", TestHTTPDefaultDenyAndPermissions)
 }
 
 func TestSecretIsNotMaskedInStore(t *testing.T) {
