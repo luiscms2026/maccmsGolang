@@ -345,6 +345,8 @@ func TestD01(t *testing.T) {
 		t.Run("no_permission_403_and_no_read", testD01ConfigNoPermission)
 		t.Run("authorized_reads", testD01ConfigAuthorizedReads)
 		t.Run("scope_specific", testD01ConfigScopeSpecific)
+		t.Run("disabled_admin_401_and_no_read", testD01ConfigDisabledAdmin)
+		t.Run("deleted_admin_401_and_no_read", testD01ConfigDeletedAdmin)
 	})
 }
 
@@ -462,6 +464,58 @@ func testD01ConfigAuthorizedReads(t *testing.T) {
 	}
 	if n := f.spy.reads.Load(); n != 1 {
 		t.Fatalf("authorized config request reads = %d, want 1", n)
+	}
+}
+
+func testD01ConfigDisabledAdmin(t *testing.T) {
+	f := newFixture(t)
+	f.setupGlobals(t)
+	f.seedRole(t, configReadAuthorityID, "config.read")
+	actorID := f.seedAdmin(t, "disabled", superadmin.EnableFrozen, configReadAuthorityID)
+
+	// A disabled admin's still-valid token must be refused 401 before the
+	// settings service is reached (01-admin.md C: disable does not proactively
+	// revoke tokens; every request re-reads enable).
+	token := issueToken(t, actorID, configReadAuthorityID, "disabled")
+	w, env := do(t, f.engine, http.MethodGet, "/admin/config/pay", token, "")
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("disabled GET /admin/config/pay = %d, want 401 (body %s)", w.Code, w.Body.String())
+	}
+	if code, _ := env.Data["error"].(string); code != "unauthorized" {
+		t.Fatalf("disabled GET error code = %q, want unauthorized", code)
+	}
+	if n := f.spy.reads.Load(); n != 0 {
+		t.Fatalf("disabled config request read the scope %d time(s), want 0", n)
+	}
+
+	// The write path must be refused the same way, with no settings write.
+	w, _ = do(t, f.engine, http.MethodPut, "/admin/config/pay", token, `{}`)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("disabled PUT /admin/config/pay = %d, want 401 (body %s)", w.Code, w.Body.String())
+	}
+	if n := f.spy.writes.Load(); n != 0 {
+		t.Fatalf("disabled config request wrote the scope %d time(s), want 0", n)
+	}
+}
+
+func testD01ConfigDeletedAdmin(t *testing.T) {
+	f := newFixture(t)
+	f.setupGlobals(t)
+	f.seedRole(t, configReadAuthorityID, "config.read")
+
+	// A token issued for an admin id that no longer exists in sys_users
+	// (deleted) must be refused 401 (identity.ErrUserNotFound) before the
+	// settings service is reached.
+	token := issueToken(t, 9999, configReadAuthorityID, "ghost")
+	w, env := do(t, f.engine, http.MethodGet, "/admin/config/pay", token, "")
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("deleted GET /admin/config/pay = %d, want 401 (body %s)", w.Code, w.Body.String())
+	}
+	if code, _ := env.Data["error"].(string); code != "unauthorized" {
+		t.Fatalf("deleted GET error code = %q, want unauthorized", code)
+	}
+	if n := f.spy.reads.Load(); n != 0 {
+		t.Fatalf("deleted config request read the scope %d time(s), want 0", n)
 	}
 }
 
