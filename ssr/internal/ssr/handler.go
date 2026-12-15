@@ -65,7 +65,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "hit":
 		h.replay(w, resp)
 	case "miss":
-		h.renderMiss(w, resp)
+		h.renderMiss(ctx, w, resp)
 	case "reject":
 		status := resp.Status
 		if !validErrorStatus(status) {
@@ -115,7 +115,7 @@ func validErrorStatus(code int) bool {
 	return code >= 400 && code <= 599
 }
 
-func (h *Handler) renderMiss(w http.ResponseWriter, resp *pageapi.ResolveResponse) {
+func (h *Handler) renderMiss(ctx context.Context, w http.ResponseWriter, resp *pageapi.ResolveResponse) {
 	if resp.Page == nil {
 		h.controlledError(w, http.StatusBadGateway, "页面数据不完整")
 		return
@@ -133,6 +133,9 @@ func (h *Handler) renderMiss(w http.ResponseWriter, resp *pageapi.ResolveRespons
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := h.api.Cache(ctx, resp.License, buf.Bytes()); err != nil {
+		h.logger.Warn("page cache write failed")
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buf.Bytes())
 }

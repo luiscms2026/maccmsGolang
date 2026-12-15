@@ -72,6 +72,7 @@ func startSSRProcess(t *testing.T, bin, apiBase string) *ssrProcess {
 		"-api-timeout", "5s",
 		"-shutdown-timeout", "5s",
 	)
+	cmd.Env = append(os.Environ(), "SSR_INTERNAL_SERVICE_TOKEN="+strings.Repeat("ab", 32))
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		t.Fatalf("stderr pipe: %v", err)

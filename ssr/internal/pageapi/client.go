@@ -7,10 +7,13 @@ package pageapi
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -29,8 +32,9 @@ const DefaultTimeout = 3 * time.Second
 
 // Client talks to the frontend internal page API over HTTP.
 type Client struct {
-	baseURL string
-	http    *http.Client
+	baseURL      string
+	serviceToken string
+	http         *http.Client
 }
 
 // New returns a Client for baseURL (scheme + host, optional trailing slash).
@@ -53,6 +57,20 @@ func New(baseURL string, timeout time.Duration) *Client {
 	}
 }
 
+// NewAuthenticated binds the SSR identity only to the configured origin.
+func NewAuthenticated(baseURL string, timeout time.Duration, token string) (*Client, error) {
+	u, err := url.Parse(baseURL)
+	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && net.ParseIP(u.Hostname()).IsLoopback())) {
+		return nil, fmt.Errorf("page api: require HTTPS or loopback HTTP")
+	}
+	if key, err := hex.DecodeString(token); err != nil || len(key) != 32 {
+		return nil, fmt.Errorf("page api: invalid service configuration")
+	}
+	c := New(baseURL, timeout)
+	c.serviceToken = token
+	return c, nil
+}
+
 // ResolveRequest is the input to the internal page resolve endpoint.
 type ResolveRequest struct {
 	Method  string              `json:"method"`
@@ -64,45 +82,65 @@ type ResolveRequest struct {
 
 // ResolveResponse is the result of the internal page resolve endpoint.
 type ResolveResponse struct {
-	Kind        string      `json:"kind"`
-	Status      int         `json:"status,omitempty"`
-	Location    string      `json:"location,omitempty"`
-	ContentType string      `json:"content_type,omitempty"`
-	Body        []byte      `json:"body,omitempty"`
-	Page        *page.Model `json:"page,omitempty"`
+	Kind        string          `json:"kind"`
+	Status      int             `json:"status,omitempty"`
+	Location    string          `json:"location,omitempty"`
+	ContentType string          `json:"content_type,omitempty"`
+	Body        []byte          `json:"body,omitempty"`
+	Page        *page.Model     `json:"page,omitempty"`
+	License     json.RawMessage `json:"license,omitempty"`
 }
 
 // Resolve asks the internal API to resolve a page. On non-2xx or transport
 // errors it returns an error and never surfaces the raw upstream body, so the
 // caller can render a controlled failure without leaking upstream internals.
 func (c *Client) Resolve(ctx context.Context, req ResolveRequest) (*ResolveResponse, error) {
-	payload, err := json.Marshal(req)
-	if err != nil {
+	var out ResolveResponse
+	if err := c.post(ctx, resolvePath, req, &out); err != nil {
 		return nil, err
 	}
+	return &out, nil
+}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+resolvePath, bytes.NewReader(payload))
+// Cache echoes a server-issued licence, never a key derived by the renderer.
+func (c *Client) Cache(ctx context.Context, license json.RawMessage, body []byte) error {
+	if len(license) == 0 || bytes.Equal(license, []byte("null")) {
+		return nil
+	}
+	return c.post(ctx, "/internal/v1/pages/cache", map[string]any{"license": license, "body": body, "content_type": "text/html; charset=utf-8", "status": 200, "cacheable": true}, nil)
+}
+
+func (c *Client) post(ctx context.Context, path string, req any, out any) error {
+	payload, err := json.Marshal(req)
 	if err != nil {
-		return nil, err
+		return err
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	if c.serviceToken != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+c.serviceToken)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 
 	resp, err := c.http.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		// Discard (do not surface) the raw upstream body to keep failures controlled.
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("page api: status %d", resp.StatusCode)
+		return fmt.Errorf("page api: status %d", resp.StatusCode)
 	}
-
-	var out ResolveResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("page api: decode: %w", err)
+	if out == nil {
+		return nil
 	}
-	return &out, nil
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(out); err != nil {
+		return fmt.Errorf("page api: decode: %w", err)
+	}
+	return nil
 }

@@ -39,7 +39,11 @@ func main() {
 	}
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	client := pageapi.New(*apiBase, *apiTimeout)
+	client, err := pageapi.NewAuthenticated(*apiBase, *apiTimeout, os.Getenv("SSR_INTERNAL_SERVICE_TOKEN"))
+	if err != nil {
+		logger.Error("invalid page service configuration", "err", err)
+		os.Exit(2)
+	}
 	handler := ssr.NewHandler(client, logger, *apiTimeout)
 
 	ln, err := net.Listen("tcp", *addr)

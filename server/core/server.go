@@ -2,7 +2,12 @@ package core
 
 import (
 	"fmt"
+	"net/http"
+	"os"
 	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
@@ -29,6 +34,21 @@ func RunServer() {
 		system.LoadAll()
 	}
 
+	// The internal listener is opt-in and never shares the admin/public engine.
+	if token, enabled := os.LookupEnv("SSR_INTERNAL_SERVICE_TOKEN"); enabled {
+		pages, err := internalpage.New(token, nil, cachewrite.New(cachewrite.Config{}))
+		if err != nil {
+			zap.L().Fatal("invalid internal page configuration")
+			return
+		}
+		internal := &http.Server{Addr: "127.0.0.1:8081", Handler: pages, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second}
+		go func() {
+			if err := internal.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				zap.L().Fatal("internal page listener failed", zap.Error(err))
+			}
+		}()
+		defer internal.Close()
+	}
 	Router := initialize.Routers()
 	address := fmt.Sprintf(":%d", global.GVA_CONFIG.System.Addr)
 	mcpBaseURL := mcpTool.ResolveMCPServiceURL()
