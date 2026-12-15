@@ -162,6 +162,24 @@ func (e *env) counters(id uint32) (h, d, w, m uint32) {
 	return row.Hits, row.HitsDay, row.HitsWeek, row.HitsMonth
 }
 
+// TestD13 is the D13 domain entry point for the live hit-counter wiring. It
+// groups the G4 acceptance assertions (and the R16 wiring locks) so checkgojson
+// can verify non-empty run/pass events for this domain.
+func TestD13(t *testing.T) {
+	t.Run("G04", func(t *testing.T) {
+		t.Run("hit_30_flush_adds_30", TestHit30TimesFlushAdds30)
+		t.Run("flush_non_rolling_40_day_old", TestFlushNonRolling40DayOldChannel)
+		t.Run("hit_disabled_or_missing_404", TestHitDisabledOrMissingNotFound)
+		t.Run("hit_visible_cache_300s", TestHitVisibleCache300s)
+		t.Run("hit_visible_cache_caches_false", TestHitVisibleCacheCachesFalse)
+	})
+	t.Run("R16", func(t *testing.T) {
+		t.Run("peek_before_incr_order", TestHitPeekBeforeIncrOrder)
+		t.Run("flush_drops_deleted_channel", TestFlushDropsDeletedChannel)
+		t.Run("flush_empty_and_zero_noop", TestFlushEmptyAndZeroChunkIsNoop)
+	})
+}
+
 // --- acceptance (spec 13-live.md G4) ------------------------------------------
 
 // TestHit30TimesFlushAdds30 is the first G4 acceptance: a status=1 channel hit
