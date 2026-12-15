@@ -204,6 +204,39 @@ func TestEmptyDBUpTwiceNoUnexpectedChange(t *testing.T) {
 	}
 }
 
+// TestPluginTableHasV11MarketColumns asserts the plugin main table model covers
+// the full v11 schema described in 07-plugin.md section B: the six market
+// columns plus routes_snapshot/intro/image. Built-in lifecycle rows fill the
+// builtin defaults while preserving market columns on conflict updates.
+func TestPluginTableHasV11MarketColumns(t *testing.T) {
+	db := openDB(t, "plugin-columns.db")
+	if err := store.EnsureCoreSchema(db); err != nil {
+		t.Fatalf("EnsureCoreSchema: %v", err)
+	}
+	for _, col := range []string{
+		"source", "market_version", "package_hash", "entry_class",
+		"signature_verified", "catalog_item_id", "routes_snapshot", "intro", "image",
+	} {
+		if !db.Migrator().HasColumn("plugin", col) {
+			t.Errorf("plugin table missing v11 column %q", col)
+		}
+	}
+	if _, err := store.NewGormStore(db).Save(context.Background(), &lifecycle.Row{
+		Slug: "mpt", Name: "mpt", Version: "1.0.0", Author: "cmsai",
+		Status: lifecycle.StatusInstalled, HooksJSON: "[]",
+	}); err != nil {
+		t.Fatalf("Save builtin row: %v", err)
+	}
+	var source string
+	var verified bool
+	if err := db.Table("plugin").Select("source, signature_verified").Where("slug = ?", "mpt").Row().Scan(&source, &verified); err != nil {
+		t.Fatalf("read builtin defaults: %v", err)
+	}
+	if source != "builtin" || !verified {
+		t.Fatalf("builtin defaults = (%q, %v), want (builtin, true)", source, verified)
+	}
+}
+
 // TestInstallSurvivesRestart: status written by install is re-read from disk by
 // a fresh store over the same database file (process-restart persistence).
 func TestInstallSurvivesRestart(t *testing.T) {

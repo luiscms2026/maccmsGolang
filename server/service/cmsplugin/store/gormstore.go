@@ -89,14 +89,16 @@ func (s *GormStore) SaveIfStatus(ctx context.Context, row *lifecycle.Row, expect
 // zero: Save resolves identity by slug, and SaveIfStatus keys on slug+status.
 func pluginModelFromRow(r *lifecycle.Row) *PluginModel {
 	return &PluginModel{
-		Slug:        r.Slug,
-		Name:        r.Name,
-		Version:     r.Version,
-		Author:      r.Author,
-		Status:      int8(r.Status),
-		HooksJSON:   r.HooksJSON,
-		InstalledAt: r.InstalledAt,
-		UpdatedAt:   r.UpdatedAt,
+		Slug:              r.Slug,
+		Name:              r.Name,
+		Version:           r.Version,
+		Author:            r.Author,
+		Status:            int8(r.Status),
+		HooksJSON:         r.HooksJSON,
+		InstalledAt:       r.InstalledAt,
+		UpdatedAt:         r.UpdatedAt,
+		Source:            "builtin",
+		SignatureVerified: true,
 	}
 }
 

@@ -32,15 +32,24 @@ import "time"
 // (database/migrations/20260922000101_create_plugin_table.php:34).
 // id PK, slug UK, no soft delete.
 type PluginModel struct {
-	ID          int64      `gorm:"column:id;primaryKey;autoIncrement"`
-	Slug        string     `gorm:"column:slug;type:varchar(64);not null;uniqueIndex:uk_plugin_slug"`
-	Name        string     `gorm:"column:name;type:varchar(100);not null;default:''"`
-	Version     string     `gorm:"column:version;type:varchar(20);not null;default:''"`
-	Author      string     `gorm:"column:author;type:varchar(100);not null;default:''"`
-	Status      int8       `gorm:"column:status;type:tinyint;not null;default:0"`
-	HooksJSON   string     `gorm:"column:hooks_snapshot;type:text;not null"`
-	InstalledAt *time.Time `gorm:"column:installed_at;type:datetime"`
-	UpdatedAt   *time.Time `gorm:"column:updated_at;type:datetime"`
+	ID                int64      `gorm:"column:id;primaryKey;autoIncrement"`
+	Slug              string     `gorm:"column:slug;type:varchar(64);not null;uniqueIndex:uk_plugin_slug"`
+	Name              string     `gorm:"column:name;type:varchar(100);not null;default:''"`
+	Version           string     `gorm:"column:version;type:varchar(20);not null;default:''"`
+	Author            string     `gorm:"column:author;type:varchar(100);not null;default:''"`
+	Intro             string     `gorm:"column:intro;type:varchar(500);not null;default:''"`
+	Image             string     `gorm:"column:image;type:varchar(500);not null;default:''"`
+	Status            int8       `gorm:"column:status;type:tinyint;not null;default:0"`
+	HooksJSON         string     `gorm:"column:hooks_snapshot;type:text;not null"`
+	RoutesSnapshot    *string    `gorm:"column:routes_snapshot;type:text"`
+	InstalledAt       *time.Time `gorm:"column:installed_at;type:datetime"`
+	UpdatedAt         *time.Time `gorm:"column:updated_at;type:datetime"`
+	Source            string     `gorm:"column:source;type:varchar(16);not null;default:'builtin'"`
+	MarketVersion     *string    `gorm:"column:market_version;type:varchar(20)"`
+	PackageHash       *string    `gorm:"column:package_hash;type:varchar(71)"`
+	EntryClass        *string    `gorm:"column:entry_class;type:varchar(191)"`
+	SignatureVerified bool       `gorm:"column:signature_verified;not null;default:true"`
+	CatalogItemID     *string    `gorm:"column:catalog_item_id;type:varchar(64)"`
 }
 
 // TableName implements gorm.Tabler.
