@@ -199,10 +199,15 @@ func (g *MeiliGateway) safeRecordFailure(ctx context.Context) {
 
 // mapResponse converts a Meili response into the ordered {mid,id} recall,
 // mapping the document's `rid` field to `id` and preserving Meili relevance
-// order (v11 mapResponse).
+// order (v11 mapResponse). Hits missing mid/rid are skipped, matching v11's
+// `isset($hit['mid'], $hit['rid'])` guard; a decoded Go zero value means the
+// field was absent (valid content mids/ids are positive).
 func mapResponse(resp SearchResponse) *MeiliHits {
 	items := make([]Hit, 0, len(resp.Hits))
 	for _, h := range resp.Hits {
+		if h.Mid <= 0 || h.Rid <= 0 {
+			continue
+		}
 		items = append(items, Hit{Mid: h.Mid, ID: h.Rid})
 	}
 	total := len(items)

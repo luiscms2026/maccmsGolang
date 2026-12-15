@@ -266,6 +266,29 @@ func TestBuildFilter(t *testing.T) {
 	}
 }
 
+func TestMapResponseSkipsHitsMissingMidOrRid(t *testing.T) {
+	resp := SearchResponse{Hits: []RawHit{
+		{Mid: MidVod, Rid: 3},
+		{Mid: 0, Rid: 4},      // missing/invalid mid
+		{Mid: MidArt, Rid: 0}, // missing/invalid rid
+		{Mid: -1, Rid: -2},    // invalid negatives
+		{Mid: MidManga, Rid: 9},
+	}}
+	hits := mapResponse(resp)
+	want := []Hit{{Mid: MidVod, ID: 3}, {Mid: MidManga, ID: 9}}
+	if len(hits.Items) != len(want) {
+		t.Fatalf("Items = %+v, want %+v", hits.Items, want)
+	}
+	for i := range want {
+		if hits.Items[i] != want[i] {
+			t.Fatalf("Items[%d] = %+v, want %+v", i, hits.Items[i], want[i])
+		}
+	}
+	if hits.Total != 2 {
+		t.Fatalf("Total = %d, want 2 (filtered hit count fallback)", hits.Total)
+	}
+}
+
 func TestMapResponseFallsBackToHitCount(t *testing.T) {
 	resp := SearchResponse{Hits: []RawHit{{Mid: MidVod, Rid: 1}, {Mid: MidVod, Rid: 2}}}
 	hits := mapResponse(resp)
