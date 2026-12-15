@@ -3,13 +3,50 @@ package client
 import (
 	"context"
 	"fmt"
-	"github.com/mark3labs/mcp-go/mcp"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
 )
+
+// newLoopbackMCPServer 启动一个使用真实 streamable-http 协议、随机回环端口的
+// 隔离 MCP 服务夹具，注册 currentTime/getNickname 两个工具，供客户端测试使用。
+func newLoopbackMCPServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	mcpServer := server.NewMCPServer("gin-vue-admin MCP服务", "1.0.0")
+
+	mcpServer.AddTool(
+		mcp.NewTool("currentTime",
+			mcp.WithDescription("获取当前时间"),
+			mcp.WithString("timezone", mcp.Description("时区"), mcp.Required()),
+		),
+		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return mcp.NewToolResultText("2026-01-01 00:00:00 UTC+8"), nil
+		},
+	)
+
+	mcpServer.AddTool(
+		mcp.NewTool("getNickname",
+			mcp.WithDescription("根据用户名获取昵称"),
+			mcp.WithString("username", mcp.Description("用户名"), mcp.Required()),
+		),
+		func(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return mcp.NewToolResultText("管理员"), nil
+		},
+	)
+
+	ts := server.NewTestStreamableHTTPServer(mcpServer)
+	t.Cleanup(ts.Close)
+	return ts
+}
 
 // 测试 MCP 客户端连接
 func TestMcpClientConnection(t *testing.T) {
-	c, err := NewClient("http://localhost:8888/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
+	ts := newLoopbackMCPServer(t)
+
+	c, err := NewClient(ts.URL+"/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,11 +55,13 @@ func TestMcpClientConnection(t *testing.T) {
 
 func TestTools(t *testing.T) {
 	t.Run("currentTime", func(t *testing.T) {
-		c, err := NewClient("http://localhost:8888/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
-		defer c.Close()
+		ts := newLoopbackMCPServer(t)
+
+		c, err := NewClient(ts.URL+"/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
 		if err != nil {
 			t.Fatalf("Failed to create client: %v", err)
 		}
+		defer c.Close()
 		ctx := context.Background()
 
 		request := mcp.CallToolRequest{}
@@ -37,22 +76,21 @@ func TestTools(t *testing.T) {
 		}
 
 		if len(result.Content) != 1 {
-			t.Errorf("应该有且仅返回1条信息，但是现在有 %d", len(result.Content))
+			t.Fatalf("expected one result, got %d", len(result.Content))
 		}
-		if content, ok := result.Content[0].(mcp.TextContent); ok {
-			t.Logf("成功返回信息%s", content.Text)
-		} else {
-			t.Logf("返回为止类型信息%+v", content)
+		if content, ok := result.Content[0].(mcp.TextContent); !ok || content.Text != "2026-01-01 00:00:00 UTC+8" {
+			t.Errorf("unexpected currentTime response: %v", result.Content)
 		}
 	})
 
 	t.Run("getNickname", func(t *testing.T) {
+		ts := newLoopbackMCPServer(t)
 
-		c, err := NewClient("http://localhost:8888/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
-		defer c.Close()
+		c, err := NewClient(ts.URL+"/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
 		if err != nil {
 			t.Fatalf("Failed to create client: %v", err)
 		}
+		defer c.Close()
 		ctx := context.Background()
 
 		// Initialize
@@ -80,22 +118,22 @@ func TestTools(t *testing.T) {
 		}
 
 		if len(result.Content) != 1 {
-			t.Errorf("应该有且仅返回1条信息，但是现在有 %d", len(result.Content))
+			t.Fatalf("expected one result, got %d", len(result.Content))
 		}
-		if content, ok := result.Content[0].(mcp.TextContent); ok {
-			t.Logf("成功返回信息%s", content.Text)
-		} else {
-			t.Logf("返回为止类型信息%+v", content)
+		if content, ok := result.Content[0].(mcp.TextContent); !ok || content.Text != "管理员" {
+			t.Errorf("unexpected getNickname response: %v", result.Content)
 		}
 	})
 }
 
 func TestGetTools(t *testing.T) {
-	c, err := NewClient("http://localhost:8888/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
-	defer c.Close()
+	ts := newLoopbackMCPServer(t)
+
+	c, err := NewClient(ts.URL+"/sse", "test-client", "1.0.0", "gin-vue-admin MCP服务")
 	if err != nil {
 		t.Fatalf("Failed to create client: %v", err)
 	}
+	defer c.Close()
 	ctx := context.Background()
 
 	toolsRequest := mcp.ListToolsRequest{}
@@ -103,6 +141,9 @@ func TestGetTools(t *testing.T) {
 	toolListResult, err := c.ListTools(ctx, toolsRequest)
 	if err != nil {
 		t.Fatalf("获取工具列表失败: %v", err)
+	}
+	if len(toolListResult.Tools) != 2 {
+		t.Fatalf("expected both registered tools, got %d", len(toolListResult.Tools))
 	}
 	for i := range toolListResult.Tools {
 		tool := toolListResult.Tools[i]
