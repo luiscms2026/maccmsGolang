@@ -583,10 +583,14 @@ func testGormDeleteG02(t *testing.T) {
 	}
 }
 
-// testGormDeleteRollback injects a failure on the orphan content derived-parent
-// reset (the cross-table UPDATE) and asserts the whole batch rolls back: the
-// parent survives, the child keeps its pid and its content keeps the old
-// type_id_1. After removing the injected trigger the same delete succeeds.
+// testGormDeleteRollback injects a failure on the final `type` row DELETE — the
+// last write of the slice, *after* the orphan's content derived-parent reset
+// (UPDATE vod.type_id_1) and the orphan promotion (UPDATE type.pid) have already
+// succeeded inside the transaction. Without the enclosing transaction those two
+// earlier writes would be committed, leaving B's content type_id_1 reset and B
+// promoted while A still exists; with the transaction the whole batch must roll
+// back, so A survives, B keeps its pid and its content keeps the old type_id_1.
+// After removing the injected trigger the same delete succeeds.
 func testGormDeleteRollback(t *testing.T) {
 	svc, db := newFixture(t)
 	ctx := context.Background()
@@ -595,13 +599,14 @@ func testGormDeleteRollback(t *testing.T) {
 	b := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "动作", En: "action", Mid: 1, Pid: a.ID})
 	bContent := seedContent(t, db, "vod", b.ID, 65000)
 
-	if err := db.Exec(`CREATE TRIGGER fail_vod_delete BEFORE UPDATE OF type_id_1 ON vod BEGIN SELECT RAISE(ABORT, 'injected orphan reset failure'); END`).Error; err != nil {
+	if err := db.Exec(`CREATE TRIGGER fail_type_delete BEFORE DELETE ON type BEGIN SELECT RAISE(ABORT, 'injected type delete failure'); END`).Error; err != nil {
 		t.Fatalf("create failure trigger: %v", err)
 	}
 	if err := svc.Delete(ctx, []int32{a.ID}); err == nil {
 		t.Fatalf("Delete succeeded despite injected cross-table failure")
 	}
-	// 整组回滚：A 仍在、B 仍挂在 A 下、B 的内容 type_id_1 保持旧值。
+	// 整组回滚：A 仍在、B 仍挂在 A 下、B 的内容 type_id_1 保持旧值（说明此前
+	// 已成功的孤儿内容重置与 pid 提级两笔写入也一并回滚）。
 	if !typeExists(t, db, a.ID) {
 		t.Fatalf("failed delete must leave A in place")
 	}
@@ -612,7 +617,7 @@ func testGormDeleteRollback(t *testing.T) {
 		t.Fatalf("failed delete must leave B content type_id_1 = %d, want 65000", v)
 	}
 
-	if err := db.Exec(`DROP TRIGGER fail_vod_delete`).Error; err != nil {
+	if err := db.Exec(`DROP TRIGGER fail_type_delete`).Error; err != nil {
 		t.Fatalf("drop failure trigger: %v", err)
 	}
 	if err := svc.Delete(ctx, []int32{a.ID}); err != nil {
