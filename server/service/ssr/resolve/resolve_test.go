@@ -1,8 +1,12 @@
 package resolve
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -50,6 +54,8 @@ func TestD05(t *testing.T) {
 	t.Run("reject_detail_without_data", testRejectDetailWithoutData)
 	t.Run("host_normalized_before_site_lookup", testHostNormalizedBeforeSiteLookup)
 	t.Run("nil_providers_degrade_to_synthetic_home", testNilProvidersDegradeToSyntheticHome)
+	t.Run("http_endpoint_real_roundtrip", testHTTPEndpointRoundtrip)
+	t.Run("http_endpoint_provider_error_controlled_502", testHTTPEndpointProviderError)
 }
 
 // testEmptyDBSyntheticHome verifies the F00 minimal-link contract: with no
@@ -352,5 +358,96 @@ func testNilProvidersDegradeToSyntheticHome(t *testing.T) {
 	}
 	if resp.Kind != KindMiss || resp.Page == nil || resp.Page.Title != syntheticTitle {
 		t.Fatalf("nil providers must yield the synthetic home, got kind=%q page=%v", resp.Kind, resp.Page)
+	}
+}
+
+// testHTTPEndpointRoundtrip drives the real HTTP endpoint (POST
+// /internal/v1/pages/resolve) over a loopback listener with the same JSON
+// contract the SSR pageapi client sends. On an empty database it must return
+// 200 and a miss carrying the synthetic home page whose first screen has a
+// title, summary, reachable links.
+func testHTTPEndpointRoundtrip(t *testing.T) {
+	srv := New(fakeSiteResolver{fn: func(_ context.Context, _ string) (*Site, error) {
+		return nil, nil // empty database
+	}}, nil)
+	ts := httptest.NewServer(NewHTTPHandler(srv))
+	defer ts.Close()
+
+	payload, err := json.Marshal(Request{
+		Method: http.MethodGet,
+		Host:   "main.example",
+		Path:   "/",
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	resp, err := http.Post(ts.URL+InternalResolvePath, "application/json", bytes.NewReader(payload))
+	if err != nil {
+		t.Fatalf("POST resolve: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var out Response
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.Kind != KindMiss || out.Page == nil {
+		t.Fatalf("want miss + synthetic page, got kind=%q page=%v", out.Kind, out.Page)
+	}
+	if strings.TrimSpace(out.Page.Title) == "" || strings.TrimSpace(out.Page.Description) == "" {
+		t.Fatalf("synthetic first screen incomplete: title=%q description=%q", out.Page.Title, out.Page.Description)
+	}
+	if len(out.Page.Data.Items) == 0 {
+		t.Fatalf("synthetic first screen has no reachable links")
+	}
+
+	// The endpoint itself is POST-only.
+	res, err := http.Get(ts.URL + InternalResolvePath)
+	if err != nil {
+		t.Fatalf("GET resolve: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("GET status = %d, want 405", res.StatusCode)
+	}
+
+	// Malformed JSON is a 400 validation rejection, never a panic/500.
+	res, err = http.Post(ts.URL+InternalResolvePath, "application/json", strings.NewReader("{"))
+	if err != nil {
+		t.Fatalf("POST malformed: %v", err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("malformed status = %d, want 400", res.StatusCode)
+	}
+}
+
+// testHTTPEndpointProviderError verifies a provider failure becomes a
+// controlled 502 without leaking the provider's error text (the SSR maps this
+// non-2xx to its own controlled 502 page).
+func testHTTPEndpointProviderError(t *testing.T) {
+	srv := New(fakeSiteResolver{fn: func(_ context.Context, _ string) (*Site, error) {
+		return nil, errors.New("secret db host leaked")
+	}}, nil)
+	ts := httptest.NewServer(NewHTTPHandler(srv))
+	defer ts.Close()
+
+	payload, _ := json.Marshal(Request{Method: http.MethodGet, Host: "main.example", Path: "/"})
+	resp, err := http.Post(ts.URL+InternalResolvePath, "application/json", bytes.NewReader(payload))
+	if err != nil {
+		t.Fatalf("POST resolve: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", resp.StatusCode)
+	}
+	var body bytes.Buffer
+	if _, err := body.ReadFrom(resp.Body); err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if strings.Contains(body.String(), "secret db host leaked") {
+		t.Fatalf("provider error leaked in body: %s", body.String())
 	}
 }
