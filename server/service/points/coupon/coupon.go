@@ -29,11 +29,13 @@
 // ErrorCode coupon_* strings (app/common/enum/ErrorCode.php:392-415) and the
 // coupon table DDL (database/migrations/20260910000009_create_points_trade_tables.php:139-157).
 //
-// Out of scope here and left to other slices: the claim transaction and the
-// `coupon_user` three-column unique-key seq allocation, the per_user limit, the
-// `target` decode/match for scene=recharge/vip (needs PaymentDriverRegistry and
-// user_group), and the recharge yuan pricing. The HTTP adapter maps the machine
-// codes below 1:1 (validation_failed and coupon_not_applicable are both 422).
+// The claim transaction (v11 CouponService::claim) with the `coupon_user`
+// three-column unique-key seq allocation and the per_user limit is implemented
+// in claim.go. Still out of scope and left to other slices: the `target`
+// decode/match for scene=recharge (needs PaymentDriverRegistry) and the
+// recharge yuan pricing. The HTTP adapter maps the machine codes below 1:1
+// (validation_failed, coupon_not_applicable, coupon_not_available and
+// coupon_limit_exceeded are all 422; coupon_not_found is 404).
 package coupon
 
 import (
@@ -57,6 +59,9 @@ type Coupon struct {
 	Scene    string // SceneAll | SceneRecharge | SceneVIP
 	Target   string // raw `coupon.target` JSON: scene=vip → {"groups":[...],"longs":[...]}, scene=recharge → pay_type list, "" = unlimited
 	Status   int8   // StatusDisabled(0) | StatusEnabled(1)
+	Total    int64  // 发行总量, 0 = 不限
+	Received int64  // 已领取数量
+	PerUser  int    // 每人限领张数 (>= 1)
 	StartAt  *time.Time
 	EndAt    *time.Time
 }

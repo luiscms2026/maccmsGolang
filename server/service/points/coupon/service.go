@@ -7,16 +7,30 @@ import (
 	"time"
 )
 
-// Store is the persistence boundary for the validity-window slice. A GORM
-// adapter implements it in production against the `coupon` table; MemoryStore
-// backs tests and local dev. It is deliberately read-only and unfiltered: the
-// service applies the status/window filter so the 有效期 rule stays a single
-// reusable, testable concern rather than being re-implemented in every adapter.
+// Store is the persistence boundary for the coupon slice. A GORM adapter
+// implements it in production against the `coupon` / `coupon_user` tables;
+// MemoryStore backs tests and local dev. The read methods are deliberately
+// unfiltered: the service applies the status/window filter so the 有效期 rule
+// stays a single reusable, testable concern rather than being re-implemented
+// in every adapter. Reserve is the single transaction owner of the two claim
+// layers (conditional inventory update + per-user seq allocation).
 type Store interface {
 	// List returns all coupon rows in no particular order.
 	List(ctx context.Context) ([]Coupon, error)
 	// Get returns the coupon with the given id, or (nil, nil) when absent.
 	Get(ctx context.Context, id int64) (*Coupon, error)
+	// CountClaims returns the number of issued coupon_user rows for
+	// (couponID, userID), used for the claim quick-fail pre-check.
+	CountClaims(ctx context.Context, couponID, userID int64) (int, error)
+	// Reserve atomically applies the two claim layers in one transaction:
+	//   1. conditional update `received=received+1 WHERE id=? AND (total=0 OR
+	//      received<total)` (0 affected rows -> ErrCouponNotAvailable);
+	//   2. per-user seq allocation via uk(coupon_id,user_id,seq) starting at
+	//      max(existing seq)+1 and retrying the next slot on duplicate key (no
+	//      slot left -> ErrCouponLimitExceeded).
+	// On any failure the whole reserve, including the received increment, is
+	// rolled back. It returns the issued coupon_user row on success.
+	Reserve(ctx context.Context, couponID, userID int64, perUser int, now time.Time) (*IssuedCoupon, error)
 }
 
 // Page is the claimable-list result, mirroring the v11 listClaimable
@@ -92,15 +106,30 @@ func paginate(rows []Coupon, page, perPage int) []Coupon {
 }
 
 // MemoryStore is an in-memory Store for tests and local development. It is not
-// shared across processes and must not be used to persist real data.
+// shared across processes and must not be used to persist real data. Reserve
+// holds a single write lock so the conditional received increment and the seq
+// allocation are atomic, standing in for the one InnoDB transaction the GORM
+// adapter must open around the two layers.
 type MemoryStore struct {
-	mu   sync.RWMutex
-	byID map[int64]Coupon
+	mu     sync.RWMutex
+	byID   map[int64]Coupon
+	claims map[claimKey]map[int]*IssuedCoupon // (coupon_id,user_id) -> seq -> issued row
+	nextID int64                              // coupon_user.id auto-increment
+}
+
+// claimKey is the composite prefix of the coupon_user three-column unique key
+// (coupon_id, user_id) that groups one user's issued rows for one coupon.
+type claimKey struct {
+	couponID int64
+	userID   int64
 }
 
 // NewMemoryStore returns an in-memory store seeded with the given coupons.
 func NewMemoryStore(seed ...Coupon) *MemoryStore {
-	m := &MemoryStore{byID: make(map[int64]Coupon, len(seed))}
+	m := &MemoryStore{
+		byID:   make(map[int64]Coupon, len(seed)),
+		claims: make(map[claimKey]map[int]*IssuedCoupon),
+	}
 	for _, c := range seed {
 		m.byID[c.ID] = c
 	}
@@ -128,4 +157,83 @@ func (m *MemoryStore) Get(_ context.Context, id int64) (*Coupon, error) {
 	}
 	cp := c
 	return &cp, nil
+}
+
+// CountClaims implements Store.
+func (m *MemoryStore) CountClaims(_ context.Context, couponID, userID int64) (int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.claims[claimKey{couponID, userID}]), nil
+}
+
+// Reserve implements Store. It applies the conditional received increment and
+// the per-user seq allocation atomically under one lock; the received increment
+// is rolled back (i.e. not performed) when the seq allocation fails.
+func (m *MemoryStore) Reserve(_ context.Context, couponID, userID int64, perUser int, now time.Time) (*IssuedCoupon, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	c, ok := m.byID[couponID]
+	if !ok {
+		return nil, ErrCouponNotFound
+	}
+	// v11 conditional update predicate `(total=0 OR received<total)`: the
+	// update affects 0 rows when total>0 and received>=total.
+	if c.Total != 0 && c.Received >= c.Total {
+		return nil, ErrCouponNotAvailable
+	}
+
+	key := claimKey{couponID, userID}
+	slots := m.claims[key]
+	used := make([]int, 0, len(slots))
+	for seq := range slots {
+		used = append(used, seq)
+	}
+	seq, ok := nextSeq(used, perUser)
+	if !ok {
+		return nil, ErrCouponLimitExceeded
+	}
+
+	if slots == nil {
+		slots = make(map[int]*IssuedCoupon, perUser)
+		m.claims[key] = slots
+	}
+	m.nextID++
+	issued := &IssuedCoupon{
+		ID:        m.nextID,
+		CouponID:  couponID,
+		UserID:    userID,
+		Seq:       seq,
+		Status:    0,
+		CreatedAt: now,
+	}
+	slots[seq] = issued
+	c.Received++
+	m.byID[couponID] = c
+
+	return issued, nil
+}
+
+// Received returns the current received count of a coupon (test/dev helper).
+func (m *MemoryStore) Received(couponID int64) (int64, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	c, ok := m.byID[couponID]
+	if !ok {
+		return 0, false
+	}
+	return c.Received, true
+}
+
+// Issued returns the seq values issued for (couponID, userID) (test/dev helper).
+func (m *MemoryStore) Issued(couponID, userID int64) []int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	slots := m.claims[claimKey{couponID, userID}]
+	out := make([]int, 0, len(slots))
+	for seq := range slots {
+		out = append(out, seq)
+	}
+	sort.Ints(out)
+	return out
 }
