@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagekey"
 )
 
 var errBoom = errors.New("boom")
@@ -240,6 +242,21 @@ func enabledCfg(prefix string) Config {
 	return Config{Enabled: true, Prefix: prefix}
 }
 
+// TestD05 is the domain-05 entry for this slice. G07's page-cache fault
+// assertions are grouped under TestD05/G07 so `go test -run '^TestD05$/^G07$'`
+// selects them explicitly (a run that matches zero tests must not pass).
+func TestD05(t *testing.T) {
+	t.Run("G07", func(t *testing.T) {
+		t.Run("get_read_failure_degrades_to_miss", TestGetReadFailureDegradesToMiss)
+		t.Run("put_failure_silent", TestPutFailureSilent)
+		t.Run("put_tag_failure_silent", TestPutTagRegistrationFailureSilent)
+		t.Run("invalidate_tag_failure_explicit", TestInvalidateTagFailureExplicit)
+		t.Run("invalidate_tag_del_failure_explicit", TestInvalidateTagDelFailureExplicit)
+		t.Run("purge_all_failure_explicit", TestPurgeAllFailureExplicit)
+		t.Run("purge_all_scan_del_no_flush", TestPurgeAllScanDelNoFlush)
+	})
+}
+
 // --- Get ---
 
 func TestGetHit(t *testing.T) {
@@ -401,6 +418,40 @@ func (m *memClient) setHas(setKey, member string) bool {
 	return ok
 }
 
+// TestKeyContainsSixPagekeyComponents verifies the adapter consumes the
+// canonical six-component key built by pagekey (domain|lang|route|queryStr|auth|tpl)
+// and round-trips it through Valkey under the configured store prefix.
+func TestKeyContainsSixPagekeyComponents(t *testing.T) {
+	m := newMemClient()
+	svc := New(m, enabledCfg("proj:"))
+	ctx := context.Background()
+
+	key := pagekey.BuildKey(
+		"main.example", "zh-Hans", "/vod/123",
+		map[string]any{"page": "2", "evil": "ignored"},
+		[]string{"page"}, true,
+		pagekey.TemplateKeyComponent("default", "html", "mobile"),
+	)
+	wantIdentity := "main.example|zh-Hans|/vod/123|page=2|auth1|tpldefault/html#ads=mobile"
+	if !strings.Contains(key, wantIdentity) {
+		t.Fatalf("key = %q, want six-component identity %q", key, wantIdentity)
+	}
+	if strings.Contains(key, "evil") {
+		t.Fatalf("key leaked non-whitelisted query param: %q", key)
+	}
+
+	if err := svc.Put(ctx, key, "body", []string{"home", "domain:main.example"}, time.Minute, false); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	value, hit, err := svc.Get(ctx, key)
+	if err != nil || !hit || value != "body" {
+		t.Fatalf("Get = (%q, %t, %v), want hit body", value, hit, err)
+	}
+	if _, ok := m.data["proj:"+key]; !ok {
+		t.Fatalf("physical key missing store prefix: %v", m.data)
+	}
+}
+
 // --- InvalidateTag ---
 
 func TestInvalidateTagDeletesMembersAndSet(t *testing.T) {
@@ -476,6 +527,22 @@ func TestInvalidateTagFailureExplicit(t *testing.T) {
 	svc := New(m, enabledCfg(""))
 	if _, err := svc.InvalidateTag(context.Background(), "home"); err == nil {
 		t.Fatal("InvalidateTag must return an explicit error on failure")
+	}
+}
+
+// TestInvalidateTagDelFailureExplicit covers the second failure point: the
+// member set was read but deleting the page keys fails. It must also surface
+// explicitly rather than silently look like a successful invalidation.
+func TestInvalidateTagDelFailureExplicit(t *testing.T) {
+	m := newMemClient()
+	svc := New(m, enabledCfg(""))
+	ctx := context.Background()
+	if err := svc.Put(ctx, "cmsai:page:k", "v", []string{"home"}, time.Minute, false); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	m.fail["del"] = true
+	if _, err := svc.InvalidateTag(ctx, "home"); err == nil {
+		t.Fatal("InvalidateTag must return an explicit error when DEL fails")
 	}
 }
 
