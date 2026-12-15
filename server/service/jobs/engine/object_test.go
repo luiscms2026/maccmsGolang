@@ -13,10 +13,11 @@ import (
 // the stored bytes with a wrong checksum so the verify-after-write rollback and
 // the read-path integrity check can be exercised.
 type memObjRepo struct {
-	mu      sync.Mutex
-	objs    map[string]memObj
-	putErr  error
-	corrupt bool
+	mu             sync.Mutex
+	objs           map[string]memObj
+	putErr         error
+	corrupt        bool
+	corruptNextPut bool
 }
 
 type memObj struct {
@@ -33,6 +34,10 @@ func (r *memObjRepo) Put(_ context.Context, key string, data []byte, checksum st
 	defer r.mu.Unlock()
 	if r.putErr != nil {
 		return r.putErr
+	}
+	if r.corruptNextPut {
+		r.corruptNextPut = false
+		checksum = "0000000000000000000000000000000000000000000000000000000000000000"
 	}
 	r.objs[key] = memObj{obj: Object{Key: key, Checksum: checksum, Size: size}, data: data}
 	return nil
@@ -184,6 +189,32 @@ func TestPutVerifyFailureRollsBackNoHalfKey(t *testing.T) {
 	if _, _, err := svc.Get(ctx(), "k"); !errors.Is(err, ErrObjectNotFound) {
 		t.Fatalf("Get() after rolled-back Put err = %v, want ErrObjectNotFound", err)
 	}
+}
+
+func TestPutVerifyFailureOnRewriteRestoresPreviousVersion(t *testing.T) {
+	repo := newMemObjRepo()
+	svc := NewObjectService(repo)
+	if _, err := svc.Put(ctx(), "k", []byte("v1")); err != nil {
+		t.Fatalf("Put(v1) err = %v", err)
+	}
+	// Fault injection: the rewrite writes corrupt metadata, so verify-after-write
+	// fails on a key that already holds a good previous version.
+	repo.corruptNextPut = true
+	if _, err := svc.Put(ctx(), "k", []byte("v2")); !errors.Is(err, ErrChecksumMismatch) {
+		t.Fatalf("Put(v2) err = %v, want ErrChecksumMismatch", err)
+	}
+	got, data, err := svc.Get(ctx(), "k")
+	if err != nil {
+		t.Fatalf("Get after failed rewrite err = %v, want previous version readable", err)
+	}
+	if string(data) != "v1" || got.Checksum != digestForTest([]byte("v1")) {
+		t.Fatalf("after failed rewrite got %q %+v, want previous v1", data, got)
+	}
+}
+
+func digestForTest(b []byte) string {
+	c, _ := Digest(b)
+	return c
 }
 
 func TestGetDetectsCorruption(t *testing.T) {

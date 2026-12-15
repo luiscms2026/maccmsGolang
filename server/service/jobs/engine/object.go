@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 )
 
 // Object is the metadata of one immutable object stored under a key.
@@ -82,12 +83,26 @@ func Digest(data []byte) (checksum string, size int64) {
 //     left dangling, and returns ErrChecksumMismatch.
 func (s *ObjectService) Put(ctx context.Context, key string, data []byte) (Object, error) {
 	checksum, size := Digest(data)
+
+	// Snapshot any previous version so a verify-after-write failure can restore
+	// it rather than destroying a good object during a same-key rewrite.
+	prev, prevData, prevErr := s.repo.Get(ctx, key)
+	hadPrev := prevErr == nil
+	if prevErr != nil && !errors.Is(prevErr, ErrObjectNotFound) {
+		return Object{}, prevErr
+	}
+
 	if err := s.repo.Put(ctx, key, data, checksum, size); err != nil {
 		return Object{}, err
 	}
 	if err := s.verify(ctx, key); err != nil {
-		// Roll back the half-written/corrupt object: the key must not survive.
-		_ = s.repo.Delete(ctx, key)
+		if hadPrev {
+			if restoreErr := s.repo.Put(ctx, key, prevData, prev.Checksum, prev.Size); restoreErr != nil {
+				return Object{}, fmt.Errorf("engine: restore previous version after verify failure: %v: %w", restoreErr, err)
+			}
+		} else if delErr := s.repo.Delete(ctx, key); delErr != nil {
+			return Object{}, fmt.Errorf("engine: roll back corrupt object after verify failure: %v: %w", delErr, err)
+		}
 		return Object{}, err
 	}
 	return Object{Key: key, Checksum: checksum, Size: size}, nil
