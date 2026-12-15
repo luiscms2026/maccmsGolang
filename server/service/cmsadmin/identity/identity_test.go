@@ -3,18 +3,22 @@ package identity
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/glebarez/sqlite"
+	"github.com/redis/go-redis/v9"
+	"github.com/songzhibin97/gkit/cache/local_cache"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
 
-// newTestService 构造使用内存 SQLite + 内存索引/缓存的 Service，仅合成数据。
-func newTestService(t *testing.T) (*Service, *gorm.DB, *MapIndex, *MapCache) {
+// newTestDB 打开内存 SQLite，仅建本服务触及的列（sys_users + jwt_blacklists），
+// 避免迁移 GVA 全部关联表。单连接保持内存库存活，避免连接池各自持独立内存库。
+func newTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
@@ -22,13 +26,11 @@ func newTestService(t *testing.T) (*Service, *gorm.DB, *MapIndex, *MapCache) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	// 单连接保持内存库存活，避免连接池各自持独立内存库。
 	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatalf("db.DB(): %v", err)
 	}
 	sqlDB.SetMaxOpenConns(1)
-	// 仅建本服务触及的列，避免迁移 GVA 全部关联表。
 	stmts := []string{
 		`CREATE TABLE sys_users (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -52,6 +54,13 @@ func newTestService(t *testing.T) (*Service, *gorm.DB, *MapIndex, *MapCache) {
 			t.Fatalf("create table: %v", err)
 		}
 	}
+	return db
+}
+
+// newTestService 构造使用内存 SQLite + 内存索引/缓存的 Service，仅合成数据。
+func newTestService(t *testing.T) (*Service, *gorm.DB, *MapIndex, *MapCache) {
+	t.Helper()
+	db := newTestDB(t)
 	index := NewMapIndex()
 	cache := NewMapCache()
 	return New(db, index, cache), db, index, cache
@@ -336,5 +345,97 @@ func TestCheckEnabledEmptyUserID(t *testing.T) {
 
 	if err := svc.CheckEnabled(ctx, 0); !errors.Is(err, ErrEmptyUserID) {
 		t.Errorf("userID 为空应返回 ErrEmptyUserID，实际 %v", err)
+	}
+}
+
+// TestBlackCacheAdapter 验证 RevocationCache 的 global.BlackCache 适配器：
+// Set 后 Get 命中、未 Set 的 key 不命中。
+func TestBlackCacheAdapter(t *testing.T) {
+	cache := NewBlackCache(local_cache.NewCache())
+
+	if cache.Get("absent") {
+		t.Errorf("未写入的 token 不应命中")
+	}
+	cache.Set("revoked-token")
+	if !cache.Get("revoked-token") {
+		t.Errorf("Set 后的 token 应命中")
+	}
+}
+
+// TestRedisIndexCrossNodeInvalidation 验证生产 TokenIndex/RevocationCache 的跨节点
+// 验收断言：节点 A 与节点 B 共享同一 Redis 反向索引（auth:admin:idx:<id>）与同一
+// MySQL 黑名单（jwt_blacklists），但各自持有进程内 BlackCache（对应双节点部署下
+// global.BlackCache 不跨进程共享）。节点 A 改密 InvalidateAllTokens 后，节点 B
+// IsTokenRevoked 必须为 true，且两节点反向索引均为空。
+//
+// 需要独立的合成 Valkey/Redis 实例：设置 VALKEY_ADDR=host:port（测试使用 DB 15
+// 并在开始时 FlushDB 隔离）。未设置时跳过；已设置但不可达时报错。
+func TestRedisIndexCrossNodeInvalidation(t *testing.T) {
+	addr := os.Getenv("VALKEY_ADDR")
+	if addr == "" {
+		t.Skip("VALKEY_ADDR 未设置；需指向独立合成 Valkey/Redis 实例才能跑跨节点断言")
+	}
+	ctx := context.Background()
+	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 15})
+	t.Cleanup(func() { _ = rdb.Close() })
+	if err := rdb.Ping(ctx).Err(); err != nil {
+		t.Fatalf("Valkey ping %s: %v", addr, err)
+	}
+	if err := rdb.FlushDB(ctx).Err(); err != nil {
+		t.Fatalf("Valkey flushdb: %v", err)
+	}
+
+	db := newTestDB(t)
+	uid := seedUser(t, db, "admin", "old-secret")
+
+	// 节点 A / 节点 B：共享 Redis 索引与共享 DB，各自独立进程内缓存。
+	indexA := NewRedisIndex(rdb)
+	indexB := NewRedisIndex(rdb)
+	cacheA := NewBlackCache(local_cache.NewCache())
+	cacheB := NewBlackCache(local_cache.NewCache())
+	svcA := New(db, indexA, cacheA)
+	svcB := New(db, indexB, cacheB)
+
+	// 节点 A 登录签发 token（写入共享 Redis 反向索引）。
+	if err := svcA.RecordIssuedToken(ctx, uid, "cross-node-token", time.Hour); err != nil {
+		t.Fatalf("节点 A 登记 token: %v", err)
+	}
+
+	// 节点 B 经共享 Redis 索引能看到该 token（跨节点一致）。
+	members, err := indexB.Members(ctx, uid)
+	if err != nil {
+		t.Fatalf("节点 B 读反向索引: %v", err)
+	}
+	if len(members) != 1 || members[0] != "cross-node-token" {
+		t.Fatalf("节点 B 应看到共享索引中的 token，实际 %v", members)
+	}
+
+	// 节点 A 改密 → InvalidateAllTokens（黑名单入共享库 + 清空共享索引）。
+	if err := svcA.ChangePassword(ctx, uid, "old-secret", "new-secret"); err != nil {
+		t.Fatalf("节点 A 改密: %v", err)
+	}
+
+	// 验收 1：节点 B（独立进程缓存）IsTokenRevoked 必须为 true（经共享库黑名单回查）。
+	revoked, err := svcB.IsTokenRevoked(ctx, "cross-node-token")
+	if err != nil {
+		t.Fatalf("节点 B IsTokenRevoked: %v", err)
+	}
+	if !revoked {
+		t.Errorf("节点 A 改密后节点 B 应判定 token 已撤销")
+	}
+	// 节点 B 命中共享库后应回填自己的进程缓存。
+	if !cacheB.Get("cross-node-token") {
+		t.Errorf("节点 B 命中 DB 黑名单后应回填进程缓存")
+	}
+
+	// 验收 2：反向索引为空（跨节点一致）。
+	for name, index := range map[string]TokenIndex{"A": indexA, "B": indexB} {
+		members, err := index.Members(ctx, uid)
+		if err != nil {
+			t.Fatalf("节点 %s 失效后读索引: %v", name, err)
+		}
+		if len(members) != 0 {
+			t.Errorf("节点 %s 反向索引未清空，残留 %v", name, members)
+		}
 	}
 }
