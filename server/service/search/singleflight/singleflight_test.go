@@ -129,3 +129,44 @@ func TestLockAcquireTTLExpiry(t *testing.T) {
 		t.Fatalf("post-expiry acquire state = %v, want Acquired", st2)
 	}
 }
+
+// vanishedKeyStore simulates SET NX seeing an existing key whose owner releases
+// it before TYPE runs (TYPE returns "none").
+type vanishedKeyStore struct {
+	*memStore
+	delCalls int
+}
+
+func (s *vanishedKeyStore) SetNX(context.Context, string, string, time.Duration) (bool, error) {
+	return false, nil
+}
+
+func (s *vanishedKeyStore) Type(context.Context, string) (string, error) {
+	return "none", nil
+}
+
+func (s *vanishedKeyStore) Del(ctx context.Context, keys ...string) (int64, error) {
+	s.delCalls++
+	return s.memStore.Del(ctx, keys...)
+}
+
+// TestLockAcquireDoesNotDeleteVanishedKey guards the release race: when TYPE
+// sees "none", another caller may just have acquired a fresh lock, so the
+// acquire path must not issue an unconditional DEL that would drop it.
+func TestLockAcquireDoesNotDeleteVanishedKey(t *testing.T) {
+	store := &vanishedKeyStore{memStore: newMemStore()}
+	l := New(store)
+	state, token, err := l.Acquire(context.Background(), "search:flight:vanish", time.Minute)
+	if state != Unavailable {
+		t.Fatalf("Acquire() state = %v, want Unavailable", state)
+	}
+	if token != "" {
+		t.Fatalf("Acquire() token = %q, want empty", token)
+	}
+	if err == nil {
+		t.Fatal("Acquire() error = nil, want diagnostic")
+	}
+	if store.delCalls != 0 {
+		t.Fatalf("Acquire() issued %d unconditional DEL calls, want 0 for a vanished key", store.delCalls)
+	}
+}

@@ -340,3 +340,110 @@ func TestFlightNilComputeRejected(t *testing.T) {
 		t.Fatal("Do with nil Compute must error")
 	}
 }
+
+// ctxHonoringStore rejects post-cancel Set/CompareAndDelete, simulating a real
+// go-redis client bound to the caller's request context.
+type ctxHonoringStore struct{ Store }
+
+func (s ctxHonoringStore) Set(ctx context.Context, key, value string, ttl time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return s.Store.Set(ctx, key, value, ttl)
+}
+
+func (s ctxHonoringStore) CompareAndDelete(ctx context.Context, key, expected string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	return s.Store.CompareAndDelete(ctx, key, expected)
+}
+
+// TestFlightWinnerReleasesAndPublishesAfterContextCancel guards cleanup after a
+// request is cancelled while the winner is still computing: the lock must be
+// released and the result published on a detached context, otherwise the next
+// requests would wait the full lock TTL and fail with 429.
+func TestFlightWinnerReleasesAndPublishesAfterContextCancel(t *testing.T) {
+	base := newMemStore()
+	f := NewFlight(ctxHonoringStore{Store: base})
+	ctx, cancel := context.WithCancel(context.Background())
+	cfg := Config{
+		LockKey:       "search:flight:cancel",
+		ResultKey:     "search:ids:cancel",
+		OverloadAs429: true,
+		Compute: func(ctx context.Context) (string, error) {
+			cancel()
+			return `[{"mid":1,"id":5}]`, nil
+		},
+	}
+
+	res, err := f.Do(ctx, cfg)
+	if err != nil {
+		t.Fatalf("Do() err = %v, want nil after successful compute", err)
+	}
+	if !res.Computed || res.Payload != `[{"mid":1,"id":5}]` {
+		t.Fatalf("Do() result = %+v, want computed payload", res)
+	}
+	bg := context.Background()
+	if New(base).IsLocked(bg, cfg.LockKey) {
+		t.Fatal("lock still held after cancelled winner finished; deferred release was skipped")
+	}
+	if _, found, err := base.Get(bg, cfg.ResultKey); err != nil || !found {
+		t.Fatalf("result key found=%v err=%v, want published even when ctx was cancelled", found, err)
+	}
+}
+
+// publishDuringGetStore simulates the await race: the first result-key Get
+// misses, then the winner publishes and releases before the lock check.
+type publishDuringGetStore struct {
+	*memStore
+	resultKey string
+	payload   string
+	fired     bool
+}
+
+func (s *publishDuringGetStore) Get(ctx context.Context, key string) (string, bool, error) {
+	if key == s.resultKey && !s.fired {
+		s.fired = true
+		_ = s.memStore.Set(ctx, s.resultKey, s.payload, time.Minute)
+		_, _ = s.memStore.Del(ctx, "search:flight:recheck")
+		return "", false, nil
+	}
+	return s.memStore.Get(ctx, key)
+}
+
+// TestFlightWaiterRechecksResultWhenLockDisappears covers the race where the
+// winner publishes and releases between the waiter's Get miss and IsLocked
+// check: the waiter must re-read the result instead of returning a spurious 429.
+func TestFlightWaiterRechecksResultWhenLockDisappears(t *testing.T) {
+	base := newMemStore()
+	store := &publishDuringGetStore{memStore: base, resultKey: "search:ids:recheck", payload: `[{"mid":1,"id":8}]`}
+	f := NewFlight(store)
+
+	if st, _, err := New(base).Acquire(context.Background(), "search:flight:recheck", time.Minute); err != nil || st != Acquired {
+		t.Fatalf("setup acquire = (%v, %v)", st, err)
+	}
+
+	var computed int32
+	cfg := Config{
+		LockKey:       "search:flight:recheck",
+		ResultKey:     "search:ids:recheck",
+		Wait:          100 * time.Millisecond,
+		Poll:          5 * time.Millisecond,
+		OverloadAs429: true,
+		Compute: func(ctx context.Context) (string, error) {
+			atomic.AddInt32(&computed, 1)
+			return `[]`, nil
+		},
+	}
+	res, err := f.Do(context.Background(), cfg)
+	if err != nil {
+		t.Fatalf("waiter returned error %v, want winner result after recheck", err)
+	}
+	if res.Computed || res.Payload != store.payload {
+		t.Fatalf("waiter result = %+v, want reused payload %q", res, store.payload)
+	}
+	if atomic.LoadInt32(&computed) != 0 {
+		t.Fatalf("waiter computed %d times, want 0", atomic.LoadInt32(&computed))
+	}
+}

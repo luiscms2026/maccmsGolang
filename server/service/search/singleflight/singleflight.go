@@ -183,9 +183,17 @@ func (l *Lock) Acquire(ctx context.Context, key string, ttl time.Duration) (Stat
 		return HeldByOther, "", nil
 	}
 
-	// "none" (the key vanished between SET NX and TYPE — a release race) or
-	// any non-string type: treat as "cannot singleflight", delete the key and
-	// compute directly.
+	if typ == "none" {
+		// The key vanished between SET NX and TYPE (the previous holder
+		// released it, possibly followed by a new acquire). Do NOT delete it
+		// here: an unconditional DEL could remove a lock just acquired by a
+		// different caller, breaking mutual exclusion. Degrade to computing
+		// directly, matching the "cannot singleflight" branch.
+		return Unavailable, "", fmt.Errorf("singleflight: lock key %q vanished before type check", key)
+	}
+
+	// Any non-string type is a dirty key: delete it and compute directly so a
+	// stale list/hash key cannot turn into a permanent 429.
 	_, _ = l.store.Del(ctx, key)
 	return Unavailable, "", fmt.Errorf("singleflight: dirty lock key %q has type %q, deleted", key, typ)
 }

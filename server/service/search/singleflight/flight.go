@@ -183,7 +183,12 @@ func (f *Flight) Do(ctx context.Context, cfg Config) (DoResult, error) {
 // before the lock disappears).
 func (f *Flight) runWinner(ctx context.Context, cfg Config, token string) (DoResult, error) {
 	defer func() {
-		_ = f.lock.Release(ctx, cfg.LockKey, token)
+		// Release is cleanup: a request-cancelled ctx must not skip it,
+		// otherwise the lock lingers for the whole fallback TTL and makes
+		// every following request wait and fail with 429.
+		rctx, cancel := detachedContext(ctx)
+		defer cancel()
+		_ = f.lock.Release(rctx, cfg.LockKey, token)
 	}()
 
 	payload, err := cfg.Compute(ctx)
@@ -193,9 +198,20 @@ func (f *Flight) runWinner(ctx context.Context, cfg Config, token string) (DoRes
 
 	// Publish before the deferred release. A write failure is non-fatal: the
 	// winner already has the answer and waiters will fall back to self-compute
-	// (or 429) exactly as v11's "write failure -> miss" degradation.
-	_ = f.store.Set(ctx, cfg.ResultKey, payload, cfg.ResultTTL)
+	// (or 429) exactly as v11's "write failure -> miss" degradation. Use a
+	// detached context so a cancellation racing with a successful compute does
+	// not drop the result the waiters are polling for.
+	pctx, cancel := detachedContext(ctx)
+	_ = f.store.Set(pctx, cfg.ResultKey, payload, cfg.ResultTTL)
+	cancel()
 	return DoResult{Payload: payload, Computed: true}, nil
+}
+
+// detachedContext returns a copy of ctx that is not cancelled with it, bounded
+// by a short timeout, for post-compute cleanup (result publish and lock
+// release) on the shared Valkey store.
+func detachedContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 }
 
 // runWaiter polls the winner's published result; on timeout/winner-failure it
@@ -239,6 +255,15 @@ func (f *Flight) await(ctx context.Context, cfg Config) (string, bool) {
 		// await returns null on !isLocked). A Valkey failure makes IsLocked
 		// false, so this also exits quickly instead of spinning.
 		if !f.lock.IsLocked(ctx, cfg.LockKey) {
+			// Close the race where the winner published the result and
+			// released the lock between the Get above and this IsLocked
+			// check: re-read the result once before treating it as a
+			// winner failure, otherwise a successful winner would still
+			// cause spurious 429/self-compute.
+			payload, found, err := f.store.Get(ctx, cfg.ResultKey)
+			if err == nil && found {
+				return payload, true
+			}
 			return "", false
 		}
 		if !time.Now().Before(deadline) {
