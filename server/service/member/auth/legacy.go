@@ -145,7 +145,8 @@ func candidates(raw string) []string {
 // with the default double_encode=true: every & < > " (and, when quotes is
 // true, ') is entity-encoded, and an existing entity's & is re-encoded. When
 // substitute is true (ENT_SUBSTITUTE) invalid UTF-8 bytes become U+FFFD;
-// otherwise (ENT_COMPAT without ENT_IGNORE) invalid bytes are dropped.
+// otherwise (ENT_COMPAT without ENT_SUBSTITUTE/ENT_IGNORE) PHP returns an empty
+// string for the whole input when it contains an invalid code unit sequence.
 func htmlSpecialChars(s string, quotes, substitute bool) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -155,9 +156,10 @@ func htmlSpecialChars(s string, quotes, substitute bool) string {
 			// Invalid UTF-8 byte.
 			if substitute {
 				b.WriteRune(utf8.RuneError) // U+FFFD
+				i++
+				continue
 			}
-			i++
-			continue
+			return ""
 		}
 		switch r {
 		case '&':

@@ -40,10 +40,11 @@ package auth
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"strings"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Account status values of a member (v11 user.status, tinyint unsigned). They
@@ -137,8 +138,8 @@ type Captcha interface {
 
 // PasswordHasher produces the stored bcrypt hash used when a legacy v10 md5
 // password is rewritten (v11 password_hash($password, PASSWORD_DEFAULT)). The
-// pure package ships a deterministic test/dev hasher; the production GORM
-// adapter MUST inject a bcrypt hasher (e.g. utils.BcryptHash).
+// default hasher uses bcrypt.DefaultCost; a production adapter may inject its
+// own bcrypt implementation.
 type PasswordHasher interface {
 	Hash(password string) string
 }
@@ -197,8 +198,8 @@ type Service struct {
 
 // Deps bundles the injectable dependencies. Any nil dependency falls back to a
 // fail-closed/no-op default: a nil captcha reports unavailable, a nil hasher
-// uses the deterministic test/dev hasher (the production adapter MUST inject
-// bcrypt). A nil token store fails every write and returns absent on reads.
+// uses bcrypt.DefaultCost. A nil token store fails every write and returns
+// absent on reads.
 type Deps struct {
 	Captcha Captcha
 	Hasher  PasswordHasher
@@ -214,7 +215,7 @@ func New(store Store, tokens TokenStore, config ConfigProvider, deps Deps) *Serv
 		deps.Captcha = unavailableCaptcha{}
 	}
 	if deps.Hasher == nil {
-		deps.Hasher = testHasher{}
+		deps.Hasher = bcryptHasher{}
 	}
 	return &Service{
 		store:   store,
@@ -262,7 +263,11 @@ func (s *Service) Login(ctx context.Context, name, password, ip string, captchaI
 	// Legacy v10 md5 verified: rewrite to bcrypt exactly once (a successful
 	// rewrite is not a password-change event — no token invalidation).
 	if isLegacy {
-		if err := s.store.RewritePassword(ctx, user.ID, s.hasher.Hash(password)); err != nil {
+		hash := s.hasher.Hash(password)
+		if hash == "" {
+			return LoginOut{}, errors.New("member/auth: password hash failed")
+		}
+		if err := s.store.RewritePassword(ctx, user.ID, hash); err != nil {
 			return LoginOut{}, err
 		}
 	}
@@ -275,6 +280,7 @@ func (s *Service) Login(ctx context.Context, name, password, ip string, captchaI
 		return LoginOut{}, err
 	}
 	if err := s.tokens.AddToIndex(ctx, user.ID, token); err != nil {
+		_ = s.tokens.Delete(ctx, token)
 		return LoginOut{}, err
 	}
 
@@ -388,13 +394,16 @@ func (unavailableCaptcha) Verify(_, _ string) (bool, error) {
 	return false, errors.New("member/auth: captcha unavailable")
 }
 
-// testHasher is the default password hasher for the pure package: a
-// deterministic sha256 marker so the slice stays dependency-free and tests stay
-// fast. It is NOT for production — the GORM adapter must inject a bcrypt
-// hasher (v11 password_hash(..., PASSWORD_DEFAULT), e.g. utils.BcryptHash).
-type testHasher struct{}
+// bcryptHasher is the default production hasher for legacy-password rewrite: a
+// real bcrypt hash at bcrypt.DefaultCost (v11 password_hash(..., PASSWORD_DEFAULT)).
+// The PasswordHasher interface cannot return an error, so hash failures yield
+// "" which Login rejects before touching the stored row.
+type bcryptHasher struct{}
 
-func (testHasher) Hash(password string) string {
-	sum := sha256.Sum256([]byte(password))
-	return "$test$sha256$" + hex.EncodeToString(sum[:])
+func (bcryptHasher) Hash(password string) string {
+	h, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return ""
+	}
+	return string(h)
 }

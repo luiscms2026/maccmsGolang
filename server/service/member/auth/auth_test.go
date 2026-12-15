@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"regexp"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
@@ -198,6 +199,39 @@ func TestLoginLegacyV10Md5RewritesToBcrypt(t *testing.T) {
 	rows := store.Snapshot()
 	if len(rows) != 1 || rows[0].Password != "$fake$bcrypt$legacy-pass-1" {
 		t.Fatalf("stored password not rewritten: %+v", rows)
+	}
+}
+
+func TestLoginLegacyV10Md5RewritesToBcryptWithDefaultHasher(t *testing.T) {
+	store := NewMemoryStore()
+	tokens := NewMemoryTokenStore()
+	legacy := "v10md5$" + md5Hex("legacy-pass-1")
+	seedActive(store, "alice01", legacy)
+	svc := newSvc(store, tokens, nil, Deps{}) // default hasher must be real bcrypt
+
+	out, err := svc.Login(ctx(), "alice01", "legacy-pass-1", "1.2.3.4", nil, nil)
+	if err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if !tokenRe.MatchString(out.Token) {
+		t.Fatalf("token %q is not 64-hex", out.Token)
+	}
+	rows := store.Snapshot()
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+	if rows[0].Password == legacy || !strings.HasPrefix(rows[0].Password, "$2") {
+		t.Fatalf("stored password = %q, want real bcrypt ($2...) rewrite", rows[0].Password)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(rows[0].Password), []byte("legacy-pass-1")); err != nil {
+		t.Fatalf("rewritten hash is not valid bcrypt for the plaintext: %v", err)
+	}
+	// Second login takes the bcrypt path and still succeeds without rewriting again.
+	if _, err := svc.Login(ctx(), "alice01", "legacy-pass-1", "1.2.3.4", nil, nil); err != nil {
+		t.Fatalf("second Login after rewrite: %v", err)
+	}
+	if got := store.Snapshot()[0].Password; got != rows[0].Password {
+		t.Fatal("bcrypt password was rewritten a second time")
 	}
 }
 
@@ -501,6 +535,17 @@ func TestLegacyVerifyEmptyCandidateSkips(t *testing.T) {
 	stored := "v10md5$" + md5Hex("")
 	if v.Verify("", stored) || v.Verify("\xff", stored) || v.Verify("   ", stored) {
 		t.Fatal("empty/whitespace/invalid-utf8 inputs must not match md5('')")
+	}
+}
+
+func TestLegacyVerifyOldHTMLFlagsRejectInvalidUTF8(t *testing.T) {
+	// PHP htmlspecialchars($s, ENT_COMPAT) returns "" when $s contains an
+	// invalid UTF-8 sequence, so the old-flags candidate must be dropped rather
+	// than silently dropping just the invalid byte (which would turn "\xffA"
+	// into "A" and accept md5("A")).
+	v := LegacyPasswordVerifier{}
+	if v.Verify("\xffA", "v10md5$"+md5Hex("A")) {
+		t.Fatal("invalid-UTF8 input matched md5 of the truncated old-flags candidate")
 	}
 }
 
