@@ -90,10 +90,13 @@ func (c *SafeHTTPClient) get(ctx context.Context, urlStr string, maxBytes int, r
 	}
 
 	resp, err := c.transport.Get(ctx, urlStr, maxBytes)
-	if err != nil {
+	if err != nil || resp == nil {
 		return nil, errNetwork
 	}
-	if resp.Truncated {
+	// Enforce the cap on the materialized body as well as the transport's
+	// streaming Truncated flag, so a transport that ignores maxBytes cannot
+	// smuggle an over-size page past the 16 MB MAX_PAGE_BYTES boundary.
+	if resp.Truncated || (maxBytes > 0 && len(resp.Body) > maxBytes) {
 		return nil, errTooLarge
 	}
 	if redirectStatuses[resp.Status] && resp.Header["location"] != "" {

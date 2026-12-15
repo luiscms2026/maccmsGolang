@@ -219,7 +219,7 @@ func (c *CollectSourceClient) FetchPage(ctx context.Context, col Collect, params
 		return Page{}, ErrUnreachable
 	}
 	if col.Type == TypeXML {
-		return parseXMLPage(resp.Body, xmlDownloadMode(col.Param))
+		return parseXMLPage(urlStr, resp, xmlDownloadMode(col.Param))
 	}
 	return parseJSONPage(urlStr, resp, col.Mid)
 }
@@ -234,7 +234,7 @@ func (c *CollectSourceClient) FetchBrowsePage(ctx context.Context, col Collect, 
 		return BrowsePage{}, ErrUnreachable
 	}
 	if col.Type == TypeXML {
-		return parseXMLBrowse(resp.Body)
+		return parseXMLBrowse(urlStr, resp)
 	}
 	return parseJSONBrowse(urlStr, resp, col.Mid)
 }
@@ -250,7 +250,7 @@ func (c *CollectSourceClient) FetchCategories(ctx context.Context, col Collect) 
 		return nil, ErrUnreachable
 	}
 	if col.Type == TypeXML {
-		root, err := loadXML(resp.Body)
+		root, err := loadXML(urlStr, resp)
 		if err != nil {
 			return nil, err
 		}
@@ -337,12 +337,12 @@ func parseJSONPage(urlStr string, resp *Response, mid int) (Page, error) {
 	for _, raw := range rawList {
 		item, ok := raw.(map[string]any)
 		if !ok {
-			return Page{}, &ParseError{Reason: "list_item_not_object"}
+			return Page{}, parseErrorFor(urlStr, resp, "list_item_not_object")
 		}
 		if _, isExtended := extendedFieldMap[mid]; isExtended {
 			normalized, err := normalizeExtendedItem(item, mid)
 			if err != nil {
-				return Page{}, err
+				return Page{}, parseErrorFor(urlStr, resp, "unsupported_ext_type")
 			}
 			list = append(list, normalized)
 			continue
@@ -377,7 +377,7 @@ func parseJSONBrowse(urlStr string, resp *Response, mid int) (BrowsePage, error)
 	for _, raw := range rawList {
 		item, ok := raw.(map[string]any)
 		if !ok {
-			return BrowsePage{}, &ParseError{Reason: "list_item_not_object"}
+			return BrowsePage{}, parseErrorFor(urlStr, resp, "list_item_not_object")
 		}
 		items = append(items, BrowseItem{
 			RemoteID:       asString(item[prefix+"_id"]),
@@ -623,13 +623,13 @@ func normalizeExtendedItem(item map[string]any, mid int) (Item, error) {
 	return result, nil
 }
 
-func parseXMLPage(body string, downloadMode bool) (Page, error) {
-	root, err := loadXML(body)
+func parseXMLPage(urlStr string, resp *Response, downloadMode bool) (Page, error) {
+	root, err := loadXML(urlStr, resp)
 	if err != nil {
 		return Page{}, err
 	}
 	if root.List == nil {
-		return Page{}, &ParseError{Reason: "xml_no_list"}
+		return Page{}, parseErrorFor(urlStr, resp, "xml_no_list")
 	}
 	list := make([]Item, 0, len(root.List.Videos))
 	for i := range root.List.Videos {
@@ -643,13 +643,13 @@ func parseXMLPage(body string, downloadMode bool) (Page, error) {
 	}, nil
 }
 
-func parseXMLBrowse(body string) (BrowsePage, error) {
-	root, err := loadXML(body)
+func parseXMLBrowse(urlStr string, resp *Response) (BrowsePage, error) {
+	root, err := loadXML(urlStr, resp)
 	if err != nil {
 		return BrowsePage{}, err
 	}
 	if root.List == nil {
-		return BrowsePage{}, &ParseError{Reason: "xml_no_list"}
+		return BrowsePage{}, parseErrorFor(urlStr, resp, "xml_no_list")
 	}
 	items := make([]BrowseItem, 0, len(root.List.Videos))
 	for _, v := range root.List.Videos {
@@ -818,10 +818,10 @@ type xmlTy struct {
 
 // loadXML parses the response body as XML (no external entity resolution, the
 // Go decoder does not fetch DTDs), returning a parse error otherwise.
-func loadXML(body string) (*xmlRoot, error) {
+func loadXML(urlStr string, resp *Response) (*xmlRoot, error) {
 	var root xmlRoot
-	if err := xml.Unmarshal([]byte(body), &root); err != nil {
-		return nil, &ParseError{Reason: "invalid_xml"}
+	if err := xml.Unmarshal([]byte(resp.Body), &root); err != nil {
+		return nil, parseErrorFor(urlStr, resp, "invalid_xml")
 	}
 	return &root, nil
 }
@@ -892,8 +892,15 @@ func attrInt(s string, def int) int {
 // jsonParseError builds the diagnosis-carrying parse error for an HTTP JSON
 // response: masked URL + sanitized snippet + status + content-type.
 func jsonParseError(urlStr string, resp *Response) *ParseError {
+	return parseErrorFor(urlStr, resp, "json_err")
+}
+
+// parseErrorFor builds the diagnosis-carrying parse error for any unparsable
+// response (JSON or XML): masked URL + sanitized snippet + status +
+// content-type. The raw appkey never appears in any diagnostic field.
+func parseErrorFor(urlStr string, resp *Response, reason string) *ParseError {
 	return &ParseError{
-		Reason:      "json_err",
+		Reason:      sanitizeSnippet(reason, contentTypeMax),
 		URL:         maskCredentials(urlStr),
 		Snippet:     sanitizeSnippet(resp.Body, snippetChars),
 		Status:      resp.Status,

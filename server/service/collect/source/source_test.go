@@ -417,3 +417,52 @@ func TestAppendRawParams(t *testing.T) {
 		t.Fatalf("appendRawParams = %q", got)
 	}
 }
+
+func TestResponseBodyOverCapWithoutTransportFlagIs502(t *testing.T) {
+	client, _ := newTestClient(func(url string, maxBytes int) (*Response, error) {
+		return &Response{
+			Status:    200,
+			Header:    map[string]string{"content-type": "application/json"},
+			Body:      strings.Repeat("x", maxBytes+1),
+			Truncated: false,
+		}, nil
+	}, nil)
+
+	_, err := client.FetchPage(context.Background(), Collect{URL: publicURL, Type: TypeJSON, Mid: MidVod}, PageParams{AC: ACList}, 1)
+	if err == nil || Code(err) != CodeUnreachable {
+		t.Fatalf("err = %v, code = %q, want %q", err, Code(err), CodeUnreachable)
+	}
+	var pe *ParseError
+	if errors.As(err, &pe) {
+		t.Fatalf("over-size response must map to bare ErrUnreachable, got ParseError %v", pe)
+	}
+}
+
+func TestXMLParseErrorMasksAppKeyAndKeepsSnippet(t *testing.T) {
+	const appKey = "xml-secret-77"
+	body := "<rss><list><video><name>broken</name></list></rss>"
+	client, _ := newTestClient(func(url string, maxBytes int) (*Response, error) {
+		return &Response{Status: 200, Header: map[string]string{"content-type": "application/xml"}, Body: body}, nil
+	}, nil)
+
+	_, err := client.FetchPage(context.Background(), Collect{URL: publicURL, Type: TypeXML, AppKey: appKey, Mid: MidVod}, PageParams{AC: ACList}, 1)
+	if err == nil || Code(err) != CodeUnreachable {
+		t.Fatalf("err = %v, code = %q, want %q", err, Code(err), CodeUnreachable)
+	}
+	var pe *ParseError
+	if !errors.As(err, &pe) {
+		t.Fatalf("err = %T, want *ParseError", err)
+	}
+	if pe.Reason != "invalid_xml" {
+		t.Fatalf("reason = %q, want invalid_xml", pe.Reason)
+	}
+	if !strings.Contains(pe.URL, "appkey=***") || strings.Contains(pe.URL, appKey) || strings.Contains(err.Error(), appKey) {
+		t.Fatalf("diagnostic leaked appkey: url=%q err=%q", pe.URL, err.Error())
+	}
+	if want := sanitizeSnippet(body, snippetChars); pe.Snippet != want {
+		t.Fatalf("snippet = %q, want %q", pe.Snippet, want)
+	}
+	if pe.Status != 200 || pe.ContentType != "application/xml" {
+		t.Fatalf("status/content-type = %d/%q", pe.Status, pe.ContentType)
+	}
+}
