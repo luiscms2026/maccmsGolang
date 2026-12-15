@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
@@ -40,14 +41,24 @@ func newFixture(t *testing.T) (*taxonomy.Service, *gorm.DB) {
 			mid INTEGER NOT NULL,
 			pid INTEGER NOT NULL DEFAULT 0
 		)`,
-		`CREATE TABLE vod (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			type_id INTEGER NOT NULL,
-			type_id_1 INTEGER NOT NULL DEFAULT 0
-		)`,
 	} {
 		if err := db.Exec(stmt).Error; err != nil {
 			t.Fatalf("create table: %v", err)
+		}
+	}
+
+	// The five content tables mapped by a type mid (TypeService::CONTENT_TABLES).
+	// Each is modeled with only the columns the delete slice touches: type_id and
+	// the derived parent type_id_1.
+	for _, table := range []string{"vod", "art", "actor", "website", "manga"} {
+		if err := db.Exec(
+			`CREATE TABLE ` + table + ` (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				type_id INTEGER NOT NULL,
+				type_id_1 INTEGER NOT NULL DEFAULT 0
+			)`,
+		).Error; err != nil {
+			t.Fatalf("create content table %s: %v", table, err)
 		}
 	}
 
@@ -76,6 +87,50 @@ func seedVod(t *testing.T, db *gorm.DB, typeID, typeID1 int32) int32 {
 		t.Fatalf("read vod id: %v", err)
 	}
 	return id
+}
+
+// seedContent inserts a synthetic content row into one of the five content
+// tables (vod/art/actor/website/manga) and returns its id.
+func seedContent(t *testing.T, db *gorm.DB, table string, typeID, typeID1 int32) int32 {
+	t.Helper()
+	if err := db.Exec(`INSERT INTO `+table+` (type_id, type_id_1) VALUES (?, ?)`, typeID, typeID1).Error; err != nil {
+		t.Fatalf("seed %s(type_id=%d,type_id_1=%d): %v", table, typeID, typeID1, err)
+	}
+	var id int32
+	if err := db.Raw(`SELECT id FROM `+table+` WHERE type_id = ? AND type_id_1 = ?`, typeID, typeID1).Scan(&id).Error; err != nil {
+		t.Fatalf("read %s id: %v", table, err)
+	}
+	return id
+}
+
+// removeContentByType deletes every content row of table whose type_id equals
+// typeID, standing in for "moving content away" in the delete acceptance.
+func removeContentByType(t *testing.T, db *gorm.DB, table string, typeID int32) {
+	t.Helper()
+	if err := db.Exec(`DELETE FROM `+table+` WHERE type_id = ?`, typeID).Error; err != nil {
+		t.Fatalf("remove %s(type_id=%d): %v", table, typeID, err)
+	}
+}
+
+// contentTypeID1 reads the derived parent of the first content row of table
+// whose type_id equals contentID.
+func contentTypeID1(t *testing.T, db *gorm.DB, table string, contentID int32) int32 {
+	t.Helper()
+	var v int32
+	if err := db.Raw(`SELECT type_id_1 FROM `+table+` WHERE id = ?`, contentID).Scan(&v).Error; err != nil {
+		t.Fatalf("read %s type_id_1: %v", table, err)
+	}
+	return v
+}
+
+// typeExists reports whether a type row with the given id is still present.
+func typeExists(t *testing.T, db *gorm.DB, id int32) bool {
+	t.Helper()
+	var n int64
+	if err := db.Model(&typeRow{}).Where("id = ?", id).Count(&n).Error; err != nil {
+		t.Fatalf("count type id=%d: %v", id, err)
+	}
+	return n > 0
 }
 
 // typePid reads the persisted pid of a type.
@@ -464,5 +519,223 @@ func TestGormStoreFindByEnCaseInsensitive(t *testing.T) {
 	_, err := svc.Create(ctx, taxonomy.TypeCreateInput{Name: "nba", En: "nbalanqiu", Mid: 1})
 	if !errors.Is(err, taxonomy.ErrEnDuplicate) {
 		t.Fatalf("Create err = %v, want ErrEnDuplicate (case-insensitive collision)", err)
+	}
+}
+
+// TestD03 is the delete-slice integration acceptance over the real GORM
+// adapter (the same G02 scenario as the taxonomy memory store, but running
+// through SQLite-backed GormStore.Delete: one transaction + SELECT ... FOR
+// UPDATE row locks). It is the domain entry so `-run '^TestD03$'` reports real
+// run/pass events instead of an empty match.
+func TestD03(t *testing.T) {
+	t.Run("G02", func(t *testing.T) {
+		t.Run("delete_type_has_content_then_move_and_promote_orphan", testGormDeleteG02)
+		t.Run("cross_table_delete_failure_rolls_back_group", testGormDeleteRollback)
+		t.Run("concurrent_delete_only_one_succeeds", testGormDeleteConcurrent)
+	})
+}
+
+// testGormDeleteG02 mirrors spec G2 (reference/domains/03-catalog.md): build
+// category A with an art content → delete rejected type_has_content; move the
+// content away and delete again → success, the surviving child promoted to
+// top-level (pid=0) and its content's derived parent (type_id_1) reset to 0.
+func testGormDeleteG02(t *testing.T) {
+	svc, db := newFixture(t)
+	ctx := context.Background()
+
+	a := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "文章分类A", En: "arta", Mid: 2})
+	b := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "子分类B", En: "artb", Mid: 2, Pid: a.ID})
+
+	// A 挂一条 art 内容 → 删除被拒 type_has_content。
+	seedContent(t, db, "art", a.ID, 0)
+	err := svc.Delete(ctx, []int32{a.ID})
+	if !errors.Is(err, taxonomy.ErrTypeHasContent) {
+		t.Fatalf("Delete(A with content) err = %v, want ErrTypeHasContent", err)
+	}
+	if code := taxonomy.Code(err); code != taxonomy.CodeTypeHasContent {
+		t.Fatalf("code = %q, want %q", code, taxonomy.CodeTypeHasContent)
+	}
+	if !typeExists(t, db, a.ID) {
+		t.Fatalf("rejected delete must leave A in place")
+	}
+	if pid := typePid(t, db, b.ID); pid != a.ID {
+		t.Fatalf("rejected delete must leave B under A, pid = %d want %d", pid, a.ID)
+	}
+
+	// 移内容；B 带一条脏数据内容（type_id_1 指向别处），A 可删。
+	removeContentByType(t, db, "art", a.ID)
+	bContent := seedContent(t, db, "art", b.ID, 65000)
+
+	if err := svc.Delete(ctx, []int32{a.ID}); err != nil {
+		t.Fatalf("Delete(A after moving content) err = %v, want nil", err)
+	}
+	if typeExists(t, db, a.ID) {
+		t.Fatalf("A must be gone after successful delete")
+	}
+	if !typeExists(t, db, b.ID) {
+		t.Fatalf("surviving child B must still exist")
+	}
+	if pid := typePid(t, db, b.ID); pid != 0 {
+		t.Fatalf("orphan B pid = %d, want 0", pid)
+	}
+	if v := contentTypeID1(t, db, "art", bContent); v != 0 {
+		t.Fatalf("orphan B content type_id_1 = %d, want 0", v)
+	}
+}
+
+// testGormDeleteRollback injects a failure on the final `type` row DELETE — the
+// last write of the slice, *after* the orphan's content derived-parent reset
+// (UPDATE vod.type_id_1) and the orphan promotion (UPDATE type.pid) have already
+// succeeded inside the transaction. Without the enclosing transaction those two
+// earlier writes would be committed, leaving B's content type_id_1 reset and B
+// promoted while A still exists; with the transaction the whole batch must roll
+// back, so A survives, B keeps its pid and its content keeps the old type_id_1.
+// After removing the injected trigger the same delete succeeds.
+func testGormDeleteRollback(t *testing.T) {
+	svc, db := newFixture(t)
+	ctx := context.Background()
+
+	a := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "影片分类", En: "movie", Mid: 1})
+	b := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "动作", En: "action", Mid: 1, Pid: a.ID})
+	bContent := seedContent(t, db, "vod", b.ID, 65000)
+
+	if err := db.Exec(`CREATE TRIGGER fail_type_delete BEFORE DELETE ON type BEGIN SELECT RAISE(ABORT, 'injected type delete failure'); END`).Error; err != nil {
+		t.Fatalf("create failure trigger: %v", err)
+	}
+	if err := svc.Delete(ctx, []int32{a.ID}); err == nil {
+		t.Fatalf("Delete succeeded despite injected cross-table failure")
+	}
+	// 整组回滚：A 仍在、B 仍挂在 A 下、B 的内容 type_id_1 保持旧值（说明此前
+	// 已成功的孤儿内容重置与 pid 提级两笔写入也一并回滚）。
+	if !typeExists(t, db, a.ID) {
+		t.Fatalf("failed delete must leave A in place")
+	}
+	if pid := typePid(t, db, b.ID); pid != a.ID {
+		t.Fatalf("failed delete must leave B under A, pid = %d want %d", pid, a.ID)
+	}
+	if v := contentTypeID1(t, db, "vod", bContent); v != 65000 {
+		t.Fatalf("failed delete must leave B content type_id_1 = %d, want 65000", v)
+	}
+
+	if err := db.Exec(`DROP TRIGGER fail_type_delete`).Error; err != nil {
+		t.Fatalf("drop failure trigger: %v", err)
+	}
+	if err := svc.Delete(ctx, []int32{a.ID}); err != nil {
+		t.Fatalf("Delete after trigger drop: %v", err)
+	}
+	if typeExists(t, db, a.ID) {
+		t.Fatalf("A must be gone after retry")
+	}
+	if pid := typePid(t, db, b.ID); pid != 0 {
+		t.Fatalf("orphan B pid = %d, want 0", pid)
+	}
+	if v := contentTypeID1(t, db, "vod", bContent); v != 0 {
+		t.Fatalf("orphan B content type_id_1 = %d, want 0", v)
+	}
+}
+
+// testGormDeleteConcurrent drives several concurrent deletes of the same type
+// through the row lock: exactly one wins, the rest report not_found (the row is
+// gone by the time their transaction acquires the lock), and no orphan rows are
+// left behind.
+func testGormDeleteConcurrent(t *testing.T) {
+	svc, db := newFixture(t)
+	ctx := context.Background()
+
+	a := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "影片分类", En: "movie", Mid: 1})
+
+	const n = 2
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	wg.Add(n)
+	for i := 0; i < n; i++ {
+		go func(i int) {
+			defer wg.Done()
+			errs[i] = svc.Delete(ctx, []int32{a.ID})
+		}(i)
+	}
+	wg.Wait()
+
+	var ok, notFound int
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, taxonomy.ErrNotFound):
+			notFound++
+		default:
+			t.Fatalf("并发删除返回意外错误: %v", err)
+		}
+	}
+	if ok != 1 || notFound != n-1 {
+		t.Fatalf("并发删除期望 1 成功 + %d not_found，实际成功 %d、not_found %d（errs=%v）", n-1, ok, notFound, errs)
+	}
+	if typeExists(t, db, a.ID) {
+		t.Fatalf("A must be gone after concurrent delete")
+	}
+	var orphan int64
+	if err := db.Model(&typeRow{}).Where("pid = ?", a.ID).Count(&orphan).Error; err != nil {
+		t.Fatalf("count orphans: %v", err)
+	}
+	if orphan != 0 {
+		t.Fatalf("并发删除后仍有 %d 行 pid 指向已删分类，存在孤儿", orphan)
+	}
+}
+
+// TestGormDeleteMissingTypeReturnsNotFound mirrors the v11 not_found branch over
+// the GORM adapter: a non-existent id reports ErrNotFound and writes nothing.
+func TestGormDeleteMissingTypeReturnsNotFound(t *testing.T) {
+	svc, _ := newFixture(t)
+	err := svc.Delete(context.Background(), []int32{999999})
+	if !errors.Is(err, taxonomy.ErrNotFound) {
+		t.Fatalf("Delete err = %v, want ErrNotFound", err)
+	}
+	if code := taxonomy.Code(err); code != taxonomy.CodeNotFound {
+		t.Fatalf("code = %q, want %q", code, taxonomy.CodeNotFound)
+	}
+}
+
+// TestGormDeleteParentAndChildSameBatchRemovesBoth: deleting a parent and its
+// child in one call removes both (the child is not promoted because it is itself
+// in the delete set), matching v11's count-mismatch not_found guard on
+// de-duplicated ids.
+func TestGormDeleteParentAndChildSameBatchRemovesBoth(t *testing.T) {
+	svc, db := newFixture(t)
+	ctx := context.Background()
+
+	a := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "影片分类", En: "movie", Mid: 1})
+	b := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "动作", En: "action", Mid: 1, Pid: a.ID})
+
+	if err := svc.Delete(ctx, []int32{a.ID, b.ID}); err != nil {
+		t.Fatalf("Delete(parent+child): %v", err)
+	}
+	if typeExists(t, db, a.ID) {
+		t.Fatalf("A must be gone")
+	}
+	if typeExists(t, db, b.ID) {
+		t.Fatalf("B must be gone")
+	}
+}
+
+// TestGormDeleteRejectsChildContentBlockingParent mirrors the v11 E1 case: a
+// child's content whose type_id_1 equals the parent blocks the parent's deletion
+// (the child content's derived parent references the parent).
+func TestGormDeleteRejectsChildContentBlockingParent(t *testing.T) {
+	svc, db := newFixture(t)
+	ctx := context.Background()
+
+	a := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "影片分类", En: "movie", Mid: 1})
+	b := mustCreate(t, svc, taxonomy.TypeCreateInput{Name: "动作", En: "action", Mid: 1, Pid: a.ID})
+	seedContent(t, db, "vod", b.ID, a.ID)
+
+	err := svc.Delete(ctx, []int32{a.ID})
+	if !errors.Is(err, taxonomy.ErrTypeHasContent) {
+		t.Fatalf("Delete(parent with content-bearing child) err = %v, want ErrTypeHasContent", err)
+	}
+	if !typeExists(t, db, a.ID) {
+		t.Fatalf("parent must survive rejected delete")
+	}
+	if !typeExists(t, db, b.ID) {
+		t.Fatalf("child must survive rejected delete")
 	}
 }
