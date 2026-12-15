@@ -1,0 +1,75 @@
+# T05 internal trial — isolated test stack.
+#
+# NO host ports, NO external network (the `test` network is `internal: true`),
+# no references to original-site resources. Every credential below is a
+# synthetic, ephemeral, local-only placeholder and may be overridden via the
+# T05_MYSQL_* environment variables. Nothing here is a real secret.
+#
+# The `test` service mounts a host-built static binary (docker/e2e/bin/e2e) and
+# talks to MySQL/Valkey over the internal network only.
+
+name: ${COMPOSE_PROJECT_NAME:-mgo-t05-trial}
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: "no"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD: ${T05_MYSQL_ROOT_PASSWORD:-t05-local-root}
+      MYSQL_DATABASE: ${T05_MYSQL_DATABASE:-maccmsgo_test}
+      MYSQL_USER: ${T05_MYSQL_USER:-t05app}
+      MYSQL_PASSWORD: ${T05_MYSQL_PASSWORD:-t05-local-app}
+    tmpfs:
+      - /var/lib/mysql:rw
+    networks:
+      - test
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 15s
+
+  valkey:
+    image: valkey/valkey:9.2.2
+    restart: "no"
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - test
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -h 127.0.0.1 ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  test:
+    image: alpine:3
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - test
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${T05_MYSQL_USER:-t05app}
+      DB_PASSWORD: ${T05_MYSQL_PASSWORD:-t05-local-app}
+      DB_NAME: ${T05_MYSQL_DATABASE:-maccmsgo_test}
+      VALKEY_HOST: valkey
+      VALKEY_PORT: "6379"
+    volumes:
+      - ./e2e/bin/e2e:/bin/e2e:ro
+    entrypoint: ["/bin/e2e"]
+
+networks:
+  test:
+    internal: true

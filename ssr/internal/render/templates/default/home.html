@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Title}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="home-index-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<h1 class="site-name">{{.Title}}</h1>
+{{if .Description}}<p class="site-desc">{{.Description}}</p>{{end}}
+</header>
+</div>
+<main class="site-main home-unified">
+<section class="home-section" aria-label="最新影片">
+<h2 class="home-section__title">最新影片</h2>
+{{if .Data.Items}}
+<ul class="home-unified-vlist">
+{{range .Data.Items}}<li class="home-vitem"><a href="{{.URL}}">{{.Title}}</a></li>
+{{end}}
+</ul>
+{{else}}
+<p class="home-empty">暂无内容</p>
+{{end}}
+</section>
+</main>
+<nav class="home-pager" aria-label="分页">
+{{if .Data.Prev}}<a class="home-pager__prev" rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}
+{{if .Data.Next}}<a class="home-pager__next" rel="next" href="{{.Data.Next}}">下一页</a>{{end}}
+</nav>
+</body>
+</html>

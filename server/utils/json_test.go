@@ -1,7 +1,6 @@
 package utils
 
 import (
-	"fmt"
 	"testing"
 )
 
@@ -16,38 +15,17 @@ func TestGetJSONKeys(t *testing.T) {
 }`
 	keys, err := GetJSONKeys(jsonStr)
 	if err != nil {
-		t.Errorf("GetJSONKeys failed" + err.Error())
+		t.Errorf("GetJSONKeys() error = %v", err)
 		return
 	}
 	if len(keys) != 5 {
-		t.Errorf("GetJSONKeys failed" + err.Error())
+		t.Errorf("GetJSONKeys() len = %d, want 5", len(keys))
 		return
 	}
-	if keys[0] != "Name" {
-		t.Errorf("GetJSONKeys failed" + err.Error())
-
-		return
+	want := []string{"Name", "TableName", "TemplateID", "TemplateInfo", "Limit"}
+	for i, key := range want {
+		if keys[i] != key {
+			t.Errorf("GetJSONKeys() keys[%d] = %q, want %q", i, keys[i], key)
+		}
 	}
-	if keys[1] != "TableName" {
-		t.Errorf("GetJSONKeys failed" + err.Error())
-
-		return
-	}
-	if keys[2] != "TemplateID" {
-		t.Errorf("GetJSONKeys failed" + err.Error())
-
-		return
-	}
-	if keys[3] != "TemplateInfo" {
-		t.Errorf("GetJSONKeys failed" + err.Error())
-
-		return
-	}
-	if keys[4] != "Limit" {
-		t.Errorf("GetJSONKeys failed" + err.Error())
-
-		return
-	}
-
-	fmt.Println(keys)
 }

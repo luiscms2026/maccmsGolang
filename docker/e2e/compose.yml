@@ -1,0 +1,82 @@
+# wave3 e2e harness — isolated test stack (self-contained, no host-built
+# binary). The `test` image is built in-container from ./Dockerfile.
+#
+# NO host ports, NO external network (the `test` network is `internal: true`),
+# no references to original-site resources. Every credential below is a
+# synthetic, ephemeral, local-only placeholder and may be overridden via the
+# T05_MYSQL_* environment variables. Nothing here is a real secret.
+
+name: ${COMPOSE_PROJECT_NAME:-wave3-20261215-203905-t04}
+
+services:
+  mysql:
+    image: mysql:8.4
+    # restart=always lets the harness trigger a real MySQL restart via the
+    # root SHUTDOWN statement; the named volume keeps durable state (pending
+    # tasks, balances) across that restart for the recovery scenario.
+    restart: "always"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+      - --skip-log-bin
+    environment:
+      MYSQL_ROOT_PASSWORD: ${T05_MYSQL_ROOT_PASSWORD:-t05-local-root}
+      MYSQL_DATABASE: ${T05_MYSQL_DATABASE:-maccmsgo_test}
+      MYSQL_USER: ${T05_MYSQL_USER:-t05app}
+      MYSQL_PASSWORD: ${T05_MYSQL_PASSWORD:-t05-local-app}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - test
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 15s
+
+  valkey:
+    image: valkey/valkey:9.2.2
+    restart: "no"
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - test
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -h 127.0.0.1 ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  test:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    networks:
+      - test
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: ${T05_MYSQL_USER:-t05app}
+      DB_PASSWORD: ${T05_MYSQL_PASSWORD:-t05-local-app}
+      DB_NAME: ${T05_MYSQL_DATABASE:-maccmsgo_test}
+      # root credentials (presence-only) are used solely by the restart
+      # scenario to issue SHUTDOWN on this isolated stack.
+      DB_ROOT_USER: root
+      DB_ROOT_PASSWORD: ${T05_MYSQL_ROOT_PASSWORD:-t05-local-root}
+      VALKEY_HOST: valkey
+      VALKEY_PORT: "6379"
+
+volumes:
+  mysql-data:
+
+networks:
+  test:
+    internal: true

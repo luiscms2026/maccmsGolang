@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Title}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-home">
+<header class="k-hero">
+<h1 class="k-hero__title">{{.Title}}</h1>
+{{if .Description}}<p class="k-hero__brand">{{.Description}}</p>{{end}}
+</header>
+<main class="k-main">
+<section class="k-sec k-sec--feed" aria-label="最新影片">
+<div class="k-sec__head"><h2 class="k-sec__title">最新影片</h2></div>
+{{if .Data.Items}}
+<ul class="k-feed">
+{{range .Data.Items}}<li class="k-card"><a class="k-card__link" href="{{.URL}}">{{.Title}}</a></li>
+{{end}}
+</ul>
+{{else}}
+<p class="k-empty">暂无内容</p>
+{{end}}
+</section>
+</main>
+<nav class="k-pager" aria-label="分页">
+{{if .Data.Prev}}<a class="k-pager__prev" rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}
+{{if .Data.Next}}<a class="k-pager__next" rel="next" href="{{.Data.Next}}">下一页</a>{{end}}
+</nav>
+</div>
+</body>
+</html>

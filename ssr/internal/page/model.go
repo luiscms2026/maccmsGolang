@@ -1,0 +1,31 @@
+// Package page holds the typed page model shared by the internal page API
+// client and the html/template renderer.
+//
+// The SSR process never talks to business storage or the admin backend; the
+// page model is the only rendering input and always arrives via the frontend
+// internal page API.
+package page
+
+// Model is the typed page model returned by the internal page API on a "miss".
+type Model struct {
+	Template    string `json:"template"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Canonical   string `json:"canonical,omitempty"`
+	Robots      string `json:"robots,omitempty"`
+	Data        Data   `json:"data"`
+}
+
+// Data is the first-screen content used by the template. It must not require
+// JavaScript to be visible or to navigate.
+type Data struct {
+	Items []Item `json:"items,omitempty"`
+	Prev  string `json:"prev,omitempty"`
+	Next  string `json:"next,omitempty"`
+}
+
+// Item is one entry in a list rendered server-side.
+type Item struct {
+	Title string `json:"title"`
+	URL   string `json:"url,omitempty"`
+}

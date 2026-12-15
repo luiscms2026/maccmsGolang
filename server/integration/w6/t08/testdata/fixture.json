@@ -1,0 +1,53 @@
+{
+  "play_sources": [
+    {
+      "sid": 1,
+      "flag": "dplayer",
+      "note": "高清",
+      "urls": [
+        {"nid": 1, "name": "第1集", "url": "https://a.example.com/1.m3u8"},
+        {"nid": 2, "name": "第2集", "url": "https://a.example.com/2.m3u8"},
+        {"nid": 4, "name": "第4集", "url": "https://a.example.com/4.m3u8"}
+      ]
+    },
+    {
+      "sid": 3,
+      "flag": "ikan",
+      "urls": [
+        {"nid": 1, "name": "第1集", "url": "https://b.example.com/1.m3u8"}
+      ]
+    },
+    {
+      "sid": 5,
+      "flag": "ghost",
+      "urls": [
+        {"nid": 1, "name": "第1集", "url": "https://c.example.com/1.m3u8"}
+      ]
+    }
+  ],
+  "down_sources": [
+    {
+      "sid": 1,
+      "flag": "http",
+      "urls": [
+        {"nid": 1, "name": "第1集", "url": "ftp://a.example.com/1"},
+        {"nid": 2, "name": "第2集", "url": "magnet:?xt=urn:btih:abc"},
+        {"nid": 4, "name": "第4集", "url": "ed2k://|file|x|1|abc|/"}
+      ]
+    },
+    {
+      "sid": 3,
+      "flag": "thunder",
+      "urls": [
+        {"nid": 1, "name": "全片", "url": "thunder://QUFodHRw"}
+      ]
+    },
+    {
+      "sid": 6,
+      "flag": "oldline",
+      "urls": [
+        {"nid": 1, "name": "旧源", "url": "https://d.example.com/1"}
+      ]
+    }
+  ]
+}

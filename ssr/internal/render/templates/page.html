@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<title>{{.Title}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<header><h1>{{.Title}}</h1></header>
+<main>
+{{if .Data.Items}}
+<ul class="item-list">
+{{range .Data.Items}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+{{end}}
+</ul>
+{{else}}
+<p>暂无内容</p>
+{{end}}
+</main>
+<nav class="pager">
+{{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}
+{{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">下一页</a>{{end}}
+</nav>
+</body>
+</html>
