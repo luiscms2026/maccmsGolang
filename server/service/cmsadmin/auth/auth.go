@@ -129,6 +129,14 @@ func (s *Service) SetCaptchaRequirement(required bool, verifier CaptchaVerifier)
 //     ErrInvalidCredentials（401）；
 //   - 成功后账号维度整体清零、IP 维度原子退还本次 1 次、签发 token 并登记反向索引。
 func (s *Service) Login(ctx context.Context, name, password, ip string, captchaID, captchaCode *string) (*LoginResult, error) {
+	// 入参校验先于验证码与限流计数，避免畸形请求消耗账号/IP 配额（v11 Auth::login
+	// 控制器 validate('name' => 'require|string', 'password' => 'require|string')）。
+	if name == "" || password == "" {
+		return nil, ErrValidationFailed
+	}
+	if (captchaID != nil && len(*captchaID) > 64) || (captchaCode != nil && len(*captchaCode) > 20) {
+		return nil, ErrValidationFailed
+	}
 	if s.captchaRequired {
 		if captchaID == nil || *captchaID == "" || captchaCode == nil || *captchaCode == "" {
 			return nil, ErrCaptchaInvalid
@@ -170,12 +178,14 @@ func (s *Service) Login(ctx context.Context, name, password, ip string, captchaI
 	}
 
 	// 成功：账号维度整体清零（本账号自己的计数，不影响其他账号）。
+	// 任一限流后端命令失败都按 fail-closed 返回 429，不签发 token（避免 Valkey
+	// 在登录中途不可用时冒泡成 500）。
 	if err := s.limiter.Delete(ctx, accountKey); err != nil {
-		return nil, err
+		return nil, s.failClosed(accountKey, AccountRateLimitWindow)
 	}
 	// IP 维度只原子退还本次占用的 1 次计数（不改 TTL、不因退还创建 key）。
 	if err := s.limiter.Refund(ctx, ipKey); err != nil {
-		return nil, err
+		return nil, s.failClosed(ipKey, IPRateLimitWindow)
 	}
 
 	token, expiresIn, err := s.issuer.Issue(ctx, admin.ID, admin.Name)

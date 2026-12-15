@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +87,28 @@ func (failingLimiter) Delete(context.Context, string) error { return errors.New(
 func (failingLimiter) Refund(context.Context, string) error { return errors.New("valkey unavailable") }
 func (failingLimiter) TTL(context.Context, string) (time.Duration, error) {
 	return 0, errors.New("valkey unavailable")
+}
+
+// opFailLimiter 正常执行所有计数操作，但按需让 Delete 或 Refund 失败，
+// 用于覆盖「校验口令成功之后 Valkey 才不可用」的中途故障分支。
+type opFailLimiter struct {
+	*MemoryRateLimiter
+	failDelete bool
+	failRefund bool
+}
+
+func (l *opFailLimiter) Delete(ctx context.Context, key string) error {
+	if l.failDelete {
+		return errors.New("valkey unavailable on delete")
+	}
+	return l.MemoryRateLimiter.Delete(ctx, key)
+}
+
+func (l *opFailLimiter) Refund(ctx context.Context, key string) error {
+	if l.failRefund {
+		return errors.New("valkey unavailable on refund")
+	}
+	return l.MemoryRateLimiter.Refund(ctx, key)
 }
 
 // TestLoginSuccessClearsAccountKeyAndRecordsToken 对应 G01 成功分支：
@@ -269,5 +292,79 @@ func TestLoginCaptchaRequiredRejectsMissingCaptcha(t *testing.T) {
 	_, err := f.svc.Login(ctx, "admin", "correct-password", "192.0.2.1", nil, nil)
 	if !errors.Is(err, ErrCaptchaInvalid) {
 		t.Fatalf("Login err = %v, want ErrCaptchaInvalid", err)
+	}
+}
+
+// TestLoginValidationFailed 对应 A1：name/password 必填字符串，缺失（空串）或
+// 验证码超长返回 validation_failed（422），且不消耗任何限流计数。
+func TestLoginValidationFailed(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	seedAdmin(t, f.db, "admin", "correct-password", EnableNormal)
+
+	for _, tc := range []struct {
+		name string
+		in   func() (*LoginResult, error)
+	}{
+		{"empty name", func() (*LoginResult, error) {
+			return f.svc.Login(ctx, "", "correct-password", "192.0.2.1", nil, nil)
+		}},
+		{"empty password", func() (*LoginResult, error) {
+			return f.svc.Login(ctx, "admin", "", "192.0.2.1", nil, nil)
+		}},
+		{"captcha id too long", func() (*LoginResult, error) {
+			id := strings.Repeat("a", 65)
+			code := "1234"
+			return f.svc.Login(ctx, "admin", "correct-password", "192.0.2.1", &id, &code)
+		}},
+		{"captcha code too long", func() (*LoginResult, error) {
+			id := "cid"
+			code := strings.Repeat("b", 21)
+			return f.svc.Login(ctx, "admin", "correct-password", "192.0.2.1", &id, &code)
+		}},
+	} {
+		if _, err := tc.in(); !errors.Is(err, ErrValidationFailed) {
+			t.Fatalf("%s: err = %v, want ErrValidationFailed", tc.name, err)
+		}
+	}
+	if n := f.lim.Get(ipRateLimitKey("192.0.2.1")); n != 0 {
+		t.Fatalf("validation failure must not consume IP quota, count=%d", n)
+	}
+	uid := uint(1)
+	if n := f.lim.Get(accountRateLimitKey("admin", &Admin{ID: uid})); n != 0 {
+		t.Fatalf("validation failure must not consume account quota, count=%d", n)
+	}
+}
+
+// TestLoginMidFlightValkeyFailureFailClosed 故障注入：口令校验成功后 Delete/Refund
+// 任一限流命令失败，仍返回 429 RateLimitError 而非原始错误（500），且不签发/登记 token。
+func TestLoginMidFlightValkeyFailureFailClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		failDelete bool
+		failRefund bool
+	}{
+		{"delete fails", true, false},
+		{"refund fails", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			ctx := context.Background()
+			uid := seedAdmin(t, f.db, "admin", "correct-password", EnableNormal)
+			f.svc.limiter = &opFailLimiter{MemoryRateLimiter: f.lim, failDelete: tc.failDelete, failRefund: tc.failRefund}
+
+			res, err := f.svc.Login(ctx, "admin", "correct-password", "192.0.2.1", nil, nil)
+			var rle *RateLimitError
+			if !errors.As(err, &rle) || !errors.Is(err, ErrTooManyRequests) {
+				t.Fatalf("err = %v, want RateLimitError(429)", err)
+			}
+			if res != nil {
+				t.Fatalf("result = %+v, want nil on fail-closed", res)
+			}
+			members, _ := f.index.Members(ctx, uid)
+			if len(members) != 0 {
+				t.Fatalf("no token may be recorded on fail-closed, got %v", members)
+			}
+		})
 	}
 }
