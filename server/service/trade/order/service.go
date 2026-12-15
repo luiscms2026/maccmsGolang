@@ -295,6 +295,14 @@ func positiveInt(v any) (uint, bool) {
 func (s *Service) CreateOrder(ctx context.Context, uid uint, amountCents int64, couponID *uint, payType, payment string) (*Order, error) {
 	_ = payType // sub-channel is validated by the HTTP adapter, not stored (A02).
 
+	// amount must be a positive whole number of cents. ParseRequest enforces
+	// this for the HTTP boundary; repeating it here keeps direct service
+	// callers from inserting a zero/negative order when config.pay.min is 0
+	// (v11 TradeCreateOrderValidate: amount|integer|egt:1).
+	if amountCents < 1 {
+		return nil, ErrValidationFailed
+	}
+
 	cfg, err := s.config.Pay(ctx)
 	if err != nil {
 		return nil, err
@@ -348,12 +356,32 @@ func (s *Service) CreateOrder(ctx context.Context, uid uint, amountCents int64, 
 // config writer); a present `payment` must be open for payment.
 func (s *Service) resolveChannel(cfg PayConfig, payment string) (string, error) {
 	if payment == "" {
+		// v11 placeOrder's no-payment branch calls
+		// PaymentDriverRegistry::assertImplemented($cfg['driver']) → 422
+		// pay_driver_not_supported when the configured default is unknown.
+		// The registry is the fixed six-driver set; A02 still never builds a
+		// driver here.
+		if !isImplementedDriver(cfg.Driver) {
+			return "", ErrPayDriverNotSupported
+		}
 		return cfg.Driver, nil
 	}
 	if s.catalog == nil || !s.catalog.IsOpenForPayment(payment) {
 		return "", ErrPayDriverNotSupported
 	}
 	return payment, nil
+}
+
+// isImplementedDriver mirrors the six entries of v11
+// PaymentDriverRegistry::isImplemented(). It is a pure name check (A02: no
+// payment driver is constructed or called).
+func isImplementedDriver(driver string) bool {
+	switch driver {
+	case "alipay", "weixin", "codepay", "epay", "jeepay", "zhapay":
+		return true
+	default:
+		return false
+	}
 }
 
 // mapQuoteError translates the pure quote package's sentinels into this

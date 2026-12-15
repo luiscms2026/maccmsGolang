@@ -258,6 +258,28 @@ func TestCodeCollisionExhausted(t *testing.T) {
 	}
 }
 
+// TestCreateOrderRejectsNonPositiveAmount verifies the service-level amount
+// floor: even with config.pay.min=0, a direct caller cannot insert a zero or
+// negative price/points order (v11 controller validate amount|egt:1).
+func TestCreateOrderRejectsNonPositiveAmount(t *testing.T) {
+	svc, store := newService(t, PayConfig{Scale: 100, MinCents: 0, Driver: "alipay"},
+		openCatalog("alipay"), nil, nil)
+	svc.now = func() time.Time { return time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC) }
+
+	for _, amount := range []int64{0, -1, -100} {
+		_, err := svc.CreateOrder(context.Background(), 7, amount, nil, "", "")
+		if !errors.Is(err, ErrValidationFailed) {
+			t.Fatalf("CreateOrder(amount=%d) err = %v, want ErrValidationFailed", amount, err)
+		}
+		if got := HTTPStatus(err); got != 422 {
+			t.Fatalf("CreateOrder(amount=%d) HTTPStatus = %d, want 422", amount, got)
+		}
+	}
+	if store.Count() != 0 {
+		t.Fatalf("store has %d rows, want 0 (non-positive amount must not persist)", store.Count())
+	}
+}
+
 // ---- channel selection ---------------------------------------------------
 
 func TestPaymentChannelSelection(t *testing.T) {
@@ -293,6 +315,24 @@ func TestPaymentChannelSelection(t *testing.T) {
 	}
 	if o.PayType != "alipay" {
 		t.Fatalf("pay_type = %q, want %q", o.PayType, "alipay")
+	}
+
+	// An unknown/empty configured default driver is rejected like v11
+	// PaymentDriverRegistry::assertImplemented (422 pay_driver_not_supported)
+	// before any order row is written.
+	for _, driver := range []string{"", "unknown"} {
+		svc, store := newService(t, PayConfig{Scale: 100, MinCents: 100, Driver: driver},
+			openCatalog("alipay"), nil, nil)
+		_, err := svc.CreateOrder(context.Background(), 7, 1000, nil, "", "")
+		if !errors.Is(err, ErrPayDriverNotSupported) {
+			t.Fatalf("default driver %q err = %v, want ErrPayDriverNotSupported", driver, err)
+		}
+		if got := Code(err); got != CodePayDriverNotSupported {
+			t.Fatalf("default driver %q Code = %q, want %q", driver, got, CodePayDriverNotSupported)
+		}
+		if store.Count() != 0 {
+			t.Fatalf("default driver %q persisted %d rows, want 0", driver, store.Count())
+		}
 	}
 }
 
