@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
-	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -18,8 +18,9 @@ func Test_autoCodeTemplate_Create(t *testing.T) {
 		args    args
 		wantErr bool
 	}{
-		// TODO: Add test cases.
+		{name: "unknown package", args: args{ctx: context.Background(), info: request.AutoCode{Package: "missing"}}, wantErr: true},
 	}
+	setupAutoCode(t)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &autoCodeTemplate{}
@@ -38,11 +39,11 @@ func Test_autoCodeTemplate_Preview(t *testing.T) {
 	tests := []struct {
 		name    string
 		args    args
-		want    map[string]string
+		kind    string
 		wantErr bool
 	}{
 		{
-			name: "测试 package",
+			name: "测试 package", kind: "package",
 			args: args{
 				ctx:  context.Background(),
 				info: request.AutoCode{},
@@ -50,7 +51,7 @@ func Test_autoCodeTemplate_Preview(t *testing.T) {
 			wantErr: false,
 		},
 		{
-			name: "测试 plugin",
+			name: "测试 plugin", kind: "plugin",
 			args: args{
 				ctx:  context.Background(),
 				info: request.AutoCode{},
@@ -66,6 +67,11 @@ func Test_autoCodeTemplate_Preview(t *testing.T) {
 				t.Error(err)
 				return
 			}
+			setupAutoCode(t)
+			if err := AutoCodePackage.Create(tt.args.ctx, &request.SysAutoCodePackageCreate{Template: tt.kind, PackageName: tt.args.info.Package}); err != nil {
+				t.Fatal(err)
+			}
+			tt.args.info.GenerateServer = true
 			err = tt.args.info.Pretreatment()
 			if err != nil {
 				t.Error(err)
@@ -76,8 +82,13 @@ func Test_autoCodeTemplate_Preview(t *testing.T) {
 				t.Errorf("Preview() error = %+v, wantErr %v", err, tt.wantErr)
 				return
 			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("Preview() got = %v, want %v", got, tt.want)
+			if len(got) == 0 {
+				t.Fatal("empty preview")
+			}
+			for name, content := range got {
+				if !strings.HasPrefix(content, "```") || !strings.HasSuffix(content, "```") {
+					t.Errorf("invalid preview format for %s", name)
+				}
 			}
 		})
 	}
