@@ -95,15 +95,20 @@ const OnboardingLogDate = "1970-01-01"
 // BizTaskReward — the integrator wires them together).
 const BizTypeTaskReward = "task_reward"
 
-// Task is the minimal view of a task row the claim transition reads: the
-// reward points, the task type (to resolve log_date) and the name (the ledger
-// remark). The adapter loads it with WHERE id=? AND status=1 (only enabled
-// tasks are claimable).
+// Task is the minimal view of a task row the transitions read: the reward
+// points, the task type (to resolve log_date), the name (the ledger remark),
+// the action (the progress increment's match key and the task_log.action
+// column) and the target (the progress increment's completion threshold). The
+// claim adapter loads it with WHERE id=? AND status=1 (only enabled tasks are
+// claimable); the progress adapter loads enabled rows with WHERE action=? AND
+// status=1.
 type Task struct {
 	ID     int64
 	Type   TaskType
 	Name   string
+	Action string
 	Points int64
+	Target int64
 }
 
 // TaskLog is the minimal view of a task_log row the claim transition reads:
