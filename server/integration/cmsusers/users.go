@@ -94,6 +94,15 @@ func (u *Users) IsTokenRevoked(ctx context.Context, token string) (bool, error) 
 	return u.ident.IsTokenRevoked(ctx, token)
 }
 
+// ChangePassword verifies the old password, stores the new one, and invalidates
+// every token the admin currently has issued (01-admin A4/D
+// invalidateAllTokens). The old-token blacklist write and the password update
+// happen in the same transaction inside identity.Service, so a failure cannot
+// leave "password changed but old token still valid" half-states.
+func (u *Users) ChangePassword(ctx context.Context, id uint, oldPwd, newPwd string) error {
+	return u.ident.ChangePassword(ctx, id, oldPwd, newPwd)
+}
+
 // CountEnabledSuperAdmins returns the number of currently enabled super-admins
 // (enable == 1 and authority_id == superadmin.SuperAdminAuthorityID).
 func (u *Users) CountEnabledSuperAdmins(ctx context.Context) (int64, error) {

@@ -25,15 +25,12 @@ type fixture struct {
 	cache *identity.MapCache
 }
 
-// newFixture opens a temp-file SQLite DB and creates only the columns the two
-// composed services touch (sys_users + jwt_blacklists). `_txlock=immediate`
+// openCMSUsersDB opens a temp-file SQLite DB handle. `_txlock=immediate`
 // acquires the write lock at BEGIN (SQLite's closest analogue to MySQL's
 // FOR UPDATE) and busy_timeout makes concurrent transactions wait instead of
-// failing. All data is synthetic; the file lives in t.TempDir() and is removed
-// automatically.
-func newFixture(t *testing.T) *fixture {
+// failing.
+func openCMSUsersDB(t *testing.T, dsn string) *gorm.DB {
 	t.Helper()
-	dsn := filepath.Join(t.TempDir(), "cmsusers.db") + "?_txlock=immediate&_pragma=busy_timeout(10000)"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Silent),
 	})
@@ -45,7 +42,13 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatalf("db.DB(): %v", err)
 	}
 	sqlDB.SetMaxOpenConns(4)
+	return db
+}
 
+// createCMSUsersSchema creates only the columns the composed services touch
+// (sys_users + jwt_blacklists).
+func createCMSUsersSchema(t *testing.T, db *gorm.DB) {
+	t.Helper()
 	stmts := []string{
 		`CREATE TABLE sys_users (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,6 +73,16 @@ func newFixture(t *testing.T) *fixture {
 			t.Fatalf("create table: %v", err)
 		}
 	}
+}
+
+// newFixture opens a temp-file SQLite DB and creates the minimal schema. All
+// data is synthetic; the file lives in t.TempDir() and is removed
+// automatically.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	dsn := filepath.Join(t.TempDir(), "cmsusers.db") + "?_txlock=immediate&_pragma=busy_timeout(10000)"
+	db := openCMSUsersDB(t, dsn)
+	createCMSUsersSchema(t, db)
 
 	index := identity.NewMapIndex()
 	cache := identity.NewMapCache()
@@ -153,6 +166,12 @@ func TestD01(t *testing.T) {
 		t.Run("delete_non_last_rejects_identity", testD01N01DeleteNonLastRejectsIdentity)
 		t.Run("non_super_admin_mutations_not_protected", testD01N01NonSuperAdminMutationsNotProtected)
 		t.Run("mutate_nonexistent_user_returns_not_found", testD01N01MutateNonexistentUserReturnsNotFound)
+	})
+	t.Run("G02", func(t *testing.T) {
+		t.Run("change_password_cross_node_invalidates_old_token", testD01G02CrossNodeChangePasswordInvalidatesToken)
+	})
+	t.Run("N02", func(t *testing.T) {
+		t.Run("disable_cross_node_rejects_old_identity", testD01N02CrossNodeDisableRejectsIdentity)
 	})
 }
 

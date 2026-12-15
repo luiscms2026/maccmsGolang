@@ -162,6 +162,27 @@ func (e *env) counters(id uint32) (h, d, w, m uint32) {
 	return row.Hits, row.HitsDay, row.HitsWeek, row.HitsMonth
 }
 
+// flusherFunc adapts a plain function to the Flusher contract for fault
+// injection in tests.
+type flusherFunc func(ctx context.Context, chunks map[uint32]uint32) error
+
+func (f flusherFunc) UpsertChunk(ctx context.Context, chunks map[uint32]uint32) error {
+	return f(ctx, chunks)
+}
+
+// newServiceSharing returns a second Service that shares env's buffer and
+// database, simulating a second node in a two-node synthetic counting setup
+// (same SQLite connection + same in-memory buffer). It gets its own cache and
+// flusher, matching how a real second node would own its own process-local
+// adapters while sharing the Valkey buffer and the MySQL rows.
+func newServiceSharing(e *env) *Service {
+	visSvc := visibility.New(&visStore{db: e.db})
+	hitsSvc := hits.New(&hitsStore{db: e.db})
+	cache := NewMemoryCache(e.clk.Now)
+	flusher := NewSQLFlusher(e.db, e.clk.Now)
+	return New(visSvc, hitsSvc, e.buffer, cache, flusher, WithClock(e.clk.Now))
+}
+
 // TestD13 is the D13 domain entry point for the live hit-counter wiring. It
 // groups the G4 acceptance assertions (and the R16 wiring locks) so checkgojson
 // can verify non-empty run/pass events for this domain.
@@ -177,6 +198,10 @@ func TestD13(t *testing.T) {
 		t.Run("peek_before_incr_order", TestHitPeekBeforeIncrOrder)
 		t.Run("flush_drops_deleted_channel", TestFlushDropsDeletedChannel)
 		t.Run("flush_empty_and_zero_noop", TestFlushEmptyAndZeroChunkIsNoop)
+	})
+	t.Run("recovery", func(t *testing.T) {
+		t.Run("flush_failure_restores_chunks", TestFlushFailureRestoresChunks)
+		t.Run("flush_failure_merges_concurrent_hits", TestFlushFailureMergesConcurrentHits)
 	})
 }
 
@@ -373,5 +398,117 @@ func TestFlushEmptyAndZeroChunkIsNoop(t *testing.T) {
 	h, d, w, m := e.counters(1)
 	if [4]uint32{h, d, w, m} != [4]uint32{100, 5, 6, 7} {
 		t.Fatalf("counters after zero flush = [%d,%d,%d,%d], want [100,5,6,7]", h, d, w, m)
+	}
+}
+
+// --- flush-failure recovery (closeout T13, basis R01/T49) ---------------------
+
+// TestFlushFailureRestoresChunks locks the count-recovery contract: when the
+// flush write fails after the buffer was drained, the drained increments are
+// put back into the buffer (not lost), the persisted row is unchanged (the
+// upsert is atomic), and a retry applies each hit exactly once — replay never
+// double-accumulates.
+func TestFlushFailureRestoresChunks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.seed(1, 1, 0, 0, 0, 0, nil)
+
+	for i := 0; i < 5; i++ {
+		if _, err := e.svc.Hit(ctx, 1); err != nil {
+			t.Fatalf("hit %d: %v", i, err)
+		}
+	}
+
+	// Inject a flush failure on the first call only.
+	inner := NewSQLFlusher(e.db, e.clk.Now)
+	calls := 0
+	e.svc.flusher = flusherFunc(func(ctx context.Context, chunks map[uint32]uint32) error {
+		calls++
+		if calls == 1 {
+			return errors.New("injected flush failure")
+		}
+		return inner.UpsertChunk(ctx, chunks)
+	})
+
+	if err := e.svc.Flush(ctx); err == nil {
+		t.Fatalf("first flush err = nil, want injected failure")
+	}
+	// Count recovered: the drained chunk is back in the buffer.
+	if got := e.buffer.Peek(ctx, 1); got != 5 {
+		t.Fatalf("buffer pending after failed flush = %d, want 5 (recovered)", got)
+	}
+	// DB unchanged: the atomic upsert persisted nothing on failure.
+	if h, _, _, _ := e.counters(1); h != 0 {
+		t.Fatalf("hits after failed flush = %d, want 0 (unchanged)", h)
+	}
+
+	// Retry: the same 5 hits flush exactly once.
+	if err := e.svc.Flush(ctx); err != nil {
+		t.Fatalf("retry flush: %v", err)
+	}
+	if h, _, _, _ := e.counters(1); h != 5 {
+		t.Fatalf("hits after retry flush = %d, want 5", h)
+	}
+
+	// A further replay finds an empty buffer and is a no-op — no double count.
+	if err := e.svc.Flush(ctx); err != nil {
+		t.Fatalf("replay flush: %v", err)
+	}
+	if h, _, _, _ := e.counters(1); h != 5 {
+		t.Fatalf("hits after replay = %d, want 5 (no double count)", h)
+	}
+}
+
+// TestFlushFailureMergesConcurrentHits locks the two-node synthetic counting
+// guarantee: while node A's flush is failing (between its DrainAll and its
+// restore), node B records hits into the same shared buffer; the restore must
+// MERGE node A's drained chunk with node B's increments (add, not overwrite),
+// so a retry persists every hit exactly once — none lost, none double-counted.
+func TestFlushFailureMergesConcurrentHits(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.seed(1, 1, 0, 0, 0, 0, nil)
+
+	// node A buffers 5 hits.
+	for i := 0; i < 5; i++ {
+		if _, err := e.svc.Hit(ctx, 1); err != nil {
+			t.Fatalf("node A hit %d: %v", i, err)
+		}
+	}
+
+	// node B shares the same buffer and database.
+	nodeB := newServiceSharing(e)
+
+	inner := NewSQLFlusher(e.db, e.clk.Now)
+	calls := 0
+	e.svc.flusher = flusherFunc(func(ctx context.Context, chunks map[uint32]uint32) error {
+		calls++
+		if calls == 1 {
+			// Between node A's DrainAll and its restore, node B records 3 hits
+			// into the now-fresh buffer.
+			for i := 0; i < 3; i++ {
+				if _, err := nodeB.Hit(ctx, 1); err != nil {
+					t.Fatalf("node B hit %d: %v", i, err)
+				}
+			}
+			return errors.New("injected flush failure")
+		}
+		return inner.UpsertChunk(ctx, chunks)
+	})
+
+	if err := e.svc.Flush(ctx); err == nil {
+		t.Fatalf("flush err = nil, want injected failure")
+	}
+	// node A's 5 restored + node B's 3 concurrent = 8 pending; nothing lost.
+	if got := e.buffer.Peek(ctx, 1); got != 8 {
+		t.Fatalf("buffer pending after failed flush = %d, want 8 (5 restored + 3 concurrent)", got)
+	}
+
+	// Retry persists exactly 8: node B's hits are not lost, node A's not doubled.
+	if err := e.svc.Flush(ctx); err != nil {
+		t.Fatalf("retry flush: %v", err)
+	}
+	if h, _, _, _ := e.counters(1); h != 8 {
+		t.Fatalf("hits after retry flush = %d, want 8", h)
 	}
 }

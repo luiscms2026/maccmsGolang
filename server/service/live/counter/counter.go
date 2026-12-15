@@ -93,13 +93,22 @@ type Snapshotter interface {
 // Buffer is the CounterBuffer contract for the live_hits counter: Peek reads
 // the buffered not-yet-flushed increment for a channel (0 on Valkey
 // degradation, v11 CounterBuffer::peek), Incr adds one hit (a no-op on Valkey
-// degradation, v11 CounterBuffer::incr), and DrainAll returns and clears every
-// pending id→n increment so a flush can persist them. The production adapter
-// is the 16-domain Valkey CounterBuffer; MemoryBuffer backs tests.
+// degradation, v11 CounterBuffer::incr), DrainAll returns and clears every
+// pending id→n increment so a flush can persist them, and Restore merges
+// previously drained chunks back into the buffer so a failed flush can be
+// retried without losing or double-counting a hit. The production adapter is
+// the 16-domain Valkey CounterBuffer; MemoryBuffer backs tests.
 type Buffer interface {
 	Peek(ctx context.Context, id uint32) uint32
 	Incr(ctx context.Context, id uint32, by uint32)
 	DrainAll(ctx context.Context) (map[uint32]uint32, error)
+	// Restore returns previously drained chunks back into the pending buffer,
+	// merging (adding, not overwriting) with any increments that landed after
+	// DrainAll. It is the recovery half of a failed flush: because the flush
+	// write is atomic, a failure left the persisted row unchanged, so a retry
+	// applies each restored hit exactly once. It mirrors v11's RENAME flow
+	// where a concurrent hit lands in a fresh buffer and is never lost.
+	Restore(ctx context.Context, chunks map[uint32]uint32)
 }
 
 // VisibilityCache is the 300s hit-visible cache (v11 CacheKey make/get/put in
@@ -116,7 +125,10 @@ type VisibilityCache interface {
 // live table: UpsertChunk persists each id→n buffered chunk with the
 // non-rolling merge (all four counters + hits_at), skipping n==0 rows and
 // dropping ids that no longer exist (UPDATE ... JOIN never re-inserts).
-// SQLFlusher is the GORM adapter.
+// SQLFlusher is the GORM adapter. UpsertChunk must be atomic: a non-nil error
+// means nothing was persisted (the whole chunk is written in one transaction),
+// which is what makes the Flush recovery — restore-then-retry — apply each hit
+// exactly once instead of double-counting.
 type Flusher interface {
 	UpsertChunk(ctx context.Context, chunks map[uint32]uint32) error
 }
@@ -203,7 +215,18 @@ func (s *Service) Flush(ctx context.Context) error {
 	if len(chunks) == 0 {
 		return nil
 	}
-	return s.flusher.UpsertChunk(ctx, chunks)
+	if err := s.flusher.UpsertChunk(ctx, chunks); err != nil {
+		// Recovery (in-process slice of v11 BufferFlushService's crash point B):
+		// DrainAll cleared the buffer before the write, so a failed write would
+		// otherwise lose the drained increments. Restore merges them back into
+		// the buffer — adding, not overwriting, so concurrent hits that landed
+		// after DrainAll (e.g. from a second node) are preserved. UpsertChunk is
+		// atomic (all-or-nothing), so the failed flush left the persisted row
+		// unchanged and a retry applies each hit exactly once: no double count.
+		s.buffer.Restore(ctx, chunks)
+		return err
+	}
+	return nil
 }
 
 // visible applies the 300s hit-visible cache around the visibility resolve.
