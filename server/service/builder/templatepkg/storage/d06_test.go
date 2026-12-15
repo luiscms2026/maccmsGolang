@@ -64,9 +64,75 @@ func sampleProvenance() map[string]any {
 func TestD06(t *testing.T) {
 	t.Run("G04", func(t *testing.T) {
 		t.Run("install_failure_midwrite_leaves_no_residual_version", testInstallFailureNoResidual)
+		t.Run("install_failure_after_commit_still_cleans_written_object", testInstallFailureAfterWriteNoResidual)
 		t.Run("same_config_replay_identical_sha256_adds_no_version", testSameConfigReplayNoNewVersion)
 		t.Run("manifest_records_per_file_sha256_size_mtime", testManifestRecordsPerFile)
 	})
+}
+
+// failAfterPutStore simulates the ambiguous object-store failure where the
+// server committed the object but the client still received an error. The
+// failed key must be part of the best-effort cleanup set so no residual file,
+// provenance or manifest object is left behind.
+type failAfterPutStore struct {
+	*MemoryObjectStore
+	failKey string
+	err     error
+}
+
+func (s *failAfterPutStore) Put(ctx context.Context, key string, content []byte) error {
+	if err := s.MemoryObjectStore.Put(ctx, key, content); err != nil {
+		return err
+	}
+	if key == s.failKey {
+		return s.err
+	}
+	return nil
+}
+
+// G04 fault injection: fail on a Put that already committed its object. In
+// particular a failing manifest write must remove the manifest too (the
+// manifest is the installed criterion), and a failing file/provenance write
+// must remove that just-written object as well.
+func testInstallFailureAfterWriteNoResidual(t *testing.T) {
+	const dir = "mydir"
+	const version = "20261215203905-00000000"
+
+	cases := []struct {
+		name    string
+		failKey string
+	}{
+		{"failing_file_put_after_commit", FileKey(dir, version, "asset/app.css")},
+		{"failing_provenance_put_after_commit", ProvenanceKey(dir, version)},
+		{"failing_manifest_put_after_commit", ManifestKey(dir, version)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			base := NewMemoryObjectStore()
+			store := &failAfterPutStore{
+				MemoryObjectStore: base,
+				failKey:           tc.failKey,
+				err:               errors.New("injected failure after object commit"),
+			}
+			svc := newTestService(store)
+
+			if _, err := svc.InstallMarketVersion(ctx, dir, sampleFiles(), sampleProvenance()); err == nil {
+				t.Fatal("InstallMarketVersion() error = nil, want injected failure")
+			}
+			for _, key := range base.Keys() {
+				if strings.HasPrefix(key, DirPrefix(dir)+"/") {
+					t.Fatalf("residual object after failed install: %s", key)
+				}
+			}
+			if ok, err := svc.VersionInstalled(ctx, dir, version); err != nil || ok {
+				t.Fatalf("VersionInstalled() = (%v, %v), want (false, nil)", ok, err)
+			}
+			if v, err := svc.InstalledVersion(ctx, dir); err != nil || v != "" {
+				t.Fatalf("InstalledVersion() = (%q, %v), want (\"\", nil)", v, err)
+			}
+		})
+	}
 }
 
 // G04: inject an object-store failure mid-write (on the last, manifest, write)

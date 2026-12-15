@@ -202,10 +202,14 @@ func (s *Service) installVersion(ctx context.Context, dir string, files map[stri
 		}
 		content := files[relpath]
 		key := FileKey(dir, version, relpath)
+		// Record the key before the Put so an ambiguous failure (the object
+		// store committed the write but reported an error) is still cleaned
+		// up — matching v11 installMarketVersion's `$written[] = ...` before
+		// write and guaranteeing "no residual object" on failure.
+		written = append(written, key)
 		if err = s.store.Put(ctx, key, []byte(content)); err != nil {
 			return "", err
 		}
-		written = append(written, key)
 		sum := sha256.Sum256([]byte(content))
 		manifest[relpath] = ManifestEntry{
 			Hash:  hex.EncodeToString(sum[:]),
@@ -219,20 +223,20 @@ func (s *Service) installVersion(ctx context.Context, dir string, files map[stri
 	if err != nil {
 		return "", err
 	}
+	written = append(written, provKey)
 	if err = s.store.Put(ctx, provKey, provBytes); err != nil {
 		return "", err
 	}
-	written = append(written, provKey)
 
 	manKey := ManifestKey(dir, version)
 	manBytes, err := marshalJSON(manifest)
 	if err != nil {
 		return "", err
 	}
+	written = append(written, manKey)
 	if err = s.store.Put(ctx, manKey, manBytes); err != nil {
 		return "", err
 	}
-	written = append(written, manKey)
 
 	return version, nil
 }
