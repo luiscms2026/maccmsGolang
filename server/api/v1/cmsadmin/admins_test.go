@@ -251,6 +251,7 @@ func TestD01(t *testing.T) {
 	t.Run("G04", func(t *testing.T) {
 		t.Run("create_grant_wildcard_exceeds_self", testD01G04CreateGrantExceedsSelf)
 		t.Run("update_self_auth_forbidden", testD01G04UpdateSelfAuthForbidden)
+		t.Run("update_self_name_without_auth_allowed", testD01UpdateSelfNameWithoutAuthAllowed)
 		t.Run("delete_super_target_by_limited_rejected_no_side_effect", testD01G04DeleteByRole)
 		t.Run("disable_super_target_by_limited_rejected_no_side_effect", testD01G04DisableByRole)
 		t.Run("reset_super_password_by_limited_rejected", testD01G04ResetPasswordByRole)
@@ -457,6 +458,33 @@ func testD01G04ResetPasswordByRole(t *testing.T) {
 	}
 	if env.Data["error"] != permissions.CodeTargetExceedsSelf {
 		t.Fatalf("limited reset super password: error = %#v, want %s", env.Data["error"], permissions.CodeTargetExceedsSelf)
+	}
+}
+
+// testD01UpdateSelfNameWithoutAuthAllowed pins v11 array_key_exists('auth')
+// semantics: PUT /admin/admins/{self} without an auth key must not hit
+// admin_self_auth_forbidden and must apply the basic-field update.
+func testD01UpdateSelfNameWithoutAuthAllowed(t *testing.T) {
+	f := newFixture(t)
+	seedSuperRole(t, f.db)
+	a := seedSuper(t, f.db, "self-super")
+
+	w, _ := doAs(t, f.router, http.MethodPut, "/admin/admins/"+strconv.Itoa(int(a)), strconv.Itoa(int(a)), `{"name":"renamed-self"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("update self name without auth: status = %d, want 200 (body %s)", w.Code, w.Body.String())
+	}
+	var got string
+	if err := f.db.Raw(`SELECT username FROM sys_users WHERE id = ?`, a).Scan(&got).Error; err != nil {
+		t.Fatalf("read username: %v", err)
+	}
+	if got != "renamed-self" {
+		t.Fatalf("username = %q, want renamed-self", got)
+	}
+
+	// Updating a missing target still maps to 404 even for a wildcard actor.
+	w, env := doAs(t, f.router, http.MethodPut, "/admin/admins/999999", strconv.Itoa(int(a)), `{"name":"ghost"}`)
+	if w.Code != http.StatusNotFound || env.Data["error"] != "not_found" {
+		t.Fatalf("update missing target: status=%d error=%v, want 404 not_found", w.Code, env.Data["error"])
 	}
 }
 

@@ -32,6 +32,7 @@ package cmsadmin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -139,11 +140,47 @@ type adminCreateInput struct {
 
 // adminUpdateInput mirrors v11 Admin/update body keys (name, auth, lang,
 // password-mask). The auth slice drives the target/self/grant-subset checks.
+// Presence flags preserve v11's array_key_exists() semantics: updating a
+// name/lang without sending auth must not trip the self-auth-forbidden rule.
 type adminUpdateInput struct {
-	Name     string   `json:"name"`
-	Auth     []string `json:"auth"`
-	Lang     string   `json:"lang"`
-	Password string   `json:"password"`
+	Name        string   `json:"name"`
+	Auth        []string `json:"auth"`
+	AuthPresent bool     `json:"-"`
+	Lang        string   `json:"lang"`
+	LangPresent bool     `json:"-"`
+	Password    string   `json:"password"`
+	NamePresent bool     `json:"-"`
+}
+
+func (in *adminUpdateInput) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if v, ok := raw["name"]; ok {
+		in.NamePresent = true
+		if err := json.Unmarshal(v, &in.Name); err != nil {
+			return err
+		}
+	}
+	if v, ok := raw["auth"]; ok {
+		in.AuthPresent = true
+		if err := json.Unmarshal(v, &in.Auth); err != nil {
+			return err
+		}
+	}
+	if v, ok := raw["lang"]; ok {
+		in.LangPresent = true
+		if err := json.Unmarshal(v, &in.Lang); err != nil {
+			return err
+		}
+	}
+	if v, ok := raw["password"]; ok {
+		if err := json.Unmarshal(v, &in.Password); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // adminStatusInput mirrors v11 Admin/updateStatus body (status: 0/1).
@@ -247,7 +284,7 @@ func (a *AdminApi) Create(c *gin.Context) {
 // admin.update. Enforces target-subset → self-forbidden → grant-subset via
 // cmsgrant.Manage.ChangeAuth; persistence is 待联调 as in Create.
 func (a *AdminApi) Update(c *gin.Context) {
-	id, _, ok := a.authorized(c, adminActionUpdate)
+	id, set, ok := a.authorized(c, adminActionUpdate)
 	if !ok {
 		return
 	}
@@ -260,9 +297,33 @@ func (a *AdminApi) Update(c *gin.Context) {
 		a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
 		return
 	}
-	if err := a.manage.ChangeAuth(c.Request.Context(), id, targetID, in.Auth); err != nil {
+	if err := a.requireAdminExists(c.Request.Context(), targetID); err != nil {
 		a.writeAdminError(c, err)
 		return
+	}
+	if in.AuthPresent {
+		if err := a.manage.ChangeAuth(c.Request.Context(), id, targetID, in.Auth); err != nil {
+			a.writeAdminError(c, err)
+			return
+		}
+	} else {
+		if err := a.targetWithinSelf(c.Request.Context(), set, targetID); err != nil {
+			a.writeAdminError(c, err)
+			return
+		}
+	}
+	if in.NamePresent {
+		if in.Name == "" {
+			a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
+			return
+		}
+		if err := a.db.WithContext(c.Request.Context()).
+			Model(&system.SysUser{}).
+			Where("id = ?", targetID).
+			Update("username", in.Name).Error; err != nil {
+			a.writeError(c, http.StatusInternalServerError, "internal_error", "内部错误")
+			return
+		}
 	}
 	response.OkWithData(gin.H{}, c)
 }
@@ -315,6 +376,10 @@ func (a *AdminApi) UpdatePassword(c *gin.Context) {
 	}
 	if in.NewPassword == "" {
 		a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
+		return
+	}
+	if err := a.requireAdminExists(c.Request.Context(), targetID); err != nil {
+		a.writeAdminError(c, err)
 		return
 	}
 	if err := a.targetWithinSelf(c.Request.Context(), set, targetID); err != nil {
@@ -413,6 +478,23 @@ func (a *AdminApi) targetWithinSelf(ctx context.Context, actorSet *permissions.S
 		return err
 	}
 	return (permissions.Service{}).ValidateTarget(actorSet, targetSet)
+}
+
+// requireAdminExists maps a missing target to the v11 404 not_found before
+// any authorization/update branch that would otherwise skip the lookup (self
+// or wildcard actor).
+func (a *AdminApi) requireAdminExists(ctx context.Context, targetID uint) error {
+	if a.db == nil {
+		return superadmin.ErrUserNotFound
+	}
+	var n int64
+	if err := a.db.WithContext(ctx).Model(&system.SysUser{}).Where("id = ?", targetID).Count(&n).Error; err != nil {
+		return err
+	}
+	if n == 0 {
+		return superadmin.ErrUserNotFound
+	}
+	return nil
 }
 
 // targetID parses and validates the :id path parameter (non-zero uint).
