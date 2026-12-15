@@ -1,0 +1,257 @@
+package schedule
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+// newMemoryService builds a ScheduleService over an in-memory store seeded with
+// the lock rows a well-formed migration would have created for the two
+// acceptance keys.
+func newMemoryService() (*ScheduleService, *MemoryStore) {
+	store := NewMemoryStore()
+	store.SeedLock("buffer_flush", "idle", 0, true)
+	store.SeedLock("update_check", "idle", 0, true)
+	svc := NewService(DefaultRegistry(), store)
+	svc.now = func() time.Time {
+		return time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC)
+	}
+	return svc, store
+}
+
+type enqueueCall struct {
+	runID int64
+	key   string
+}
+
+func recordingEnqueuer(calls *[]enqueueCall) Enqueuer {
+	return func(_ context.Context, runID int64, key string) error {
+		*calls = append(*calls, enqueueCall{runID: runID, key: key})
+		return nil
+	}
+}
+
+func TestTriggerUnknownKeyReturnsNotFound(t *testing.T) {
+	svc, _ := newMemoryService()
+	_, err := svc.Trigger(context.Background(), "not_a_real_key", 1)
+	if Code(err) != CodeNotFound {
+		t.Fatalf("Trigger(unknown) code = %q, want %q (err=%v)", Code(err), CodeNotFound, err)
+	}
+}
+
+func TestTriggerSuccessWritesRunAndEnqueues(t *testing.T) {
+	svc, store := newMemoryService()
+	var calls []enqueueCall
+	svc.enqueue = recordingEnqueuer(&calls)
+
+	run, err := svc.Trigger(context.Background(), "buffer_flush", 42)
+	if err != nil {
+		t.Fatalf("Trigger() error = %v", err)
+	}
+	if run.Status != RunStatusRunning {
+		t.Fatalf("run status = %q, want running", run.Status)
+	}
+	if run.TriggerType != triggerTypeManual {
+		t.Fatalf("trigger_type = %q, want manual", run.TriggerType)
+	}
+	if run.AdminID == nil || *run.AdminID != 42 {
+		t.Fatalf("admin_id = %v, want 42", run.AdminID)
+	}
+
+	status, curID, _, ok := store.Lock("buffer_flush")
+	if !ok || status != RunStatusRunning || curID != run.ID {
+		t.Fatalf("lock after trigger = (%q, %d, %v), want (running, %d, true)", status, curID, ok, run.ID)
+	}
+	if len(calls) != 1 || calls[0].runID != run.ID || calls[0].key != "buffer_flush" {
+		t.Fatalf("enqueue calls = %+v, want exactly one for (run=%d, buffer_flush)", calls, run.ID)
+	}
+}
+
+func TestTriggerRunningReturnsAlreadyRunning(t *testing.T) {
+	svc, store := newMemoryService()
+	now := svc.now()
+	run := store.SeedRun(Run{
+		ScheduleKey: "buffer_flush",
+		TriggerType: triggerTypeManual,
+		Status:      RunStatusRunning,
+		StartedAt:   now.Add(-10 * time.Second),
+	})
+	store.SeedLock("buffer_flush", RunStatusRunning, run.ID, true)
+
+	_, err := svc.Trigger(context.Background(), "buffer_flush", 1)
+	if Code(err) != CodeScheduleAlreadyRunning {
+		t.Fatalf("Trigger(running) code = %q, want %q (err=%v)", Code(err), CodeScheduleAlreadyRunning, err)
+	}
+	if n := store.RunCount(); n != 1 {
+		t.Fatalf("run count = %d, want 1 (no new run)", n)
+	}
+}
+
+func TestTriggerDisabledToggleableReturnsDisabled(t *testing.T) {
+	svc, store := newMemoryService()
+	store.SeedLock("update_check", "idle", 0, false)
+
+	_, err := svc.Trigger(context.Background(), "update_check", 1)
+	if Code(err) != CodeScheduleDisabled {
+		t.Fatalf("Trigger(disabled toggleable) code = %q, want %q (err=%v)", Code(err), CodeScheduleDisabled, err)
+	}
+	if n := store.RunCount(); n != 0 {
+		t.Fatalf("run count = %d, want 0", n)
+	}
+}
+
+// TestTriggerNonToggleableIgnoresEnabledZero pins the issue #395 rule at the
+// service level: flipping buffer_flush.enabled to 0 directly must not block a
+// manual trigger, because only toggleable tasks consult the enabled column.
+func TestTriggerNonToggleableIgnoresEnabledZero(t *testing.T) {
+	svc, store := newMemoryService()
+	store.SeedLock("buffer_flush", "idle", 0, false) // direct DB flip to enabled=0
+
+	run, err := svc.Trigger(context.Background(), "buffer_flush", 1)
+	if err != nil {
+		t.Fatalf("Trigger(non-toggleable enabled=0) error = %v, want success", err)
+	}
+	if run.Status != RunStatusRunning {
+		t.Fatalf("run status = %q, want running", run.Status)
+	}
+}
+
+// TestWatchdogResetsStuckRun covers the C-section watchdog (1800s): a run still
+// running beyond the threshold is reset to failed in the same trigger
+// transaction, and the new trigger proceeds.
+func TestWatchdogResetsStuckRun(t *testing.T) {
+	svc, store := newMemoryService()
+	now := svc.now()
+	stuck := store.SeedRun(Run{
+		ScheduleKey: "buffer_flush",
+		TriggerType: triggerTypeManual,
+		Status:      RunStatusRunning,
+		StartedAt:   now.Add(-2 * time.Hour),
+	})
+	store.SeedLock("buffer_flush", RunStatusRunning, stuck.ID, true)
+
+	run, err := svc.Trigger(context.Background(), "buffer_flush", 7)
+	if err != nil {
+		t.Fatalf("Trigger(stuck) error = %v, want success", err)
+	}
+
+	runs := store.Runs()
+	if len(runs) != 2 {
+		t.Fatalf("run count = %d, want 2 (stuck reset + new)", len(runs))
+	}
+	var old Run
+	for _, r := range runs {
+		if r.ID == stuck.ID {
+			old = r
+		}
+	}
+	if old.Status != RunStatusFailed {
+		t.Fatalf("stuck run status = %q, want failed", old.Status)
+	}
+	if old.FinishedAt == nil {
+		t.Fatal("stuck run finished_at = nil, want set")
+	}
+	if old.Output == nil || *old.Output == "" {
+		t.Fatal("stuck run output = nil/empty, want watchdog message")
+	}
+
+	status, curID, _, _ := store.Lock("buffer_flush")
+	if status != RunStatusRunning || curID != run.ID {
+		t.Fatalf("lock after watchdog reset = (status=%q, cur=%d), want (running, %d)", status, curID, run.ID)
+	}
+}
+
+func TestSetEnabledNotToggleable(t *testing.T) {
+	svc, _ := newMemoryService()
+	err := svc.SetEnabled(context.Background(), "buffer_flush", false)
+	if Code(err) != CodeScheduleNotToggleable {
+		t.Fatalf("SetEnabled(buffer_flush) code = %q, want %q (err=%v)", Code(err), CodeScheduleNotToggleable, err)
+	}
+}
+
+func TestSetEnabledUnknownKey(t *testing.T) {
+	svc, _ := newMemoryService()
+	err := svc.SetEnabled(context.Background(), "nope", true)
+	if Code(err) != CodeNotFound {
+		t.Fatalf("SetEnabled(unknown) code = %q, want %q", Code(err), CodeNotFound)
+	}
+}
+
+func TestSetEnabledToggleable(t *testing.T) {
+	svc, store := newMemoryService()
+	if err := svc.SetEnabled(context.Background(), "update_check", false); err != nil {
+		t.Fatalf("SetEnabled(update_check, false) error = %v", err)
+	}
+	keys, err := store.DisabledKeys(context.Background())
+	if err != nil {
+		t.Fatalf("DisabledKeys error = %v", err)
+	}
+	if len(keys) != 1 || keys[0] != "update_check" {
+		t.Fatalf("DisabledKeys = %v, want [update_check]", keys)
+	}
+}
+
+func TestListRunsUnknownKey(t *testing.T) {
+	svc, _ := newMemoryService()
+	if _, err := svc.ListRuns(context.Background(), "nope", 1, 20); Code(err) != CodeNotFound {
+		t.Fatalf("ListRuns(unknown) code = %q, want %q", Code(err), CodeNotFound)
+	}
+}
+
+func TestListRunsPaginationAndOrder(t *testing.T) {
+	svc, store := newMemoryService()
+	now := svc.now()
+	for i := 0; i < 5; i++ {
+		store.SeedRun(Run{
+			ScheduleKey: "buffer_flush",
+			TriggerType: triggerTypeManual,
+			Status:      RunStatusRunning,
+			StartedAt:   now.Add(time.Duration(i) * time.Second),
+		})
+	}
+	page, err := svc.ListRuns(context.Background(), "buffer_flush", 1, 2)
+	if err != nil {
+		t.Fatalf("ListRuns error = %v", err)
+	}
+	if page.Total != 5 {
+		t.Fatalf("total = %d, want 5", page.Total)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].ID <= page.Items[1].ID {
+		t.Fatalf("runs not newest-first: %d then %d", page.Items[0].ID, page.Items[1].ID)
+	}
+}
+
+func TestListDecoratesEnabledAndLastRun(t *testing.T) {
+	svc, store := newMemoryService()
+	run := store.SeedRun(Run{
+		ScheduleKey: "buffer_flush",
+		TriggerType: triggerTypeManual,
+		Status:      RunStatusRunning,
+		StartedAt:   svc.now(),
+	})
+	// Direct DB flip: buffer_flush enabled=0 must not read as disabled because
+	// it is non-toggleable; update_check enabled=0 reads as disabled.
+	store.SeedLock("buffer_flush", "idle", 0, false)
+	store.SeedLock("update_check", "idle", 0, false)
+
+	items, err := svc.List(context.Background())
+	if err != nil {
+		t.Fatalf("List error = %v", err)
+	}
+	byKey := map[string]ScheduleItem{}
+	for _, it := range items {
+		byKey[it.Entry.Key] = it
+	}
+	if bf := byKey["buffer_flush"]; !bf.Enabled {
+		t.Fatal("buffer_flush reported disabled despite non-toggleable")
+	} else if bf.LastRun == nil || bf.LastRun.ID != run.ID {
+		t.Fatalf("buffer_flush last run = %+v, want id %d", bf.LastRun, run.ID)
+	}
+	if uc := byKey["update_check"]; uc.Enabled {
+		t.Fatal("update_check reported enabled despite enabled=0")
+	}
+}
