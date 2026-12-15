@@ -301,3 +301,23 @@ func TestClaimConcurrentInventoryExhausted(t *testing.T) {
 		t.Fatalf("received = %d, want 2 (never exceeds total)", received)
 	}
 }
+
+// TestD18 is the D18 domain entry for the coupon claim slice. It aggregates
+// the A5 acceptance assertions (conditional inventory update, three-column
+// unique-key seq allocation, per_user limit, coupon_limit_exceeded) so
+// `go test -run '^TestD18$'` never passes with zero tests.
+func TestD18(t *testing.T) {
+	t.Run("A5", func(t *testing.T) {
+		t.Run("NextSeqClaim", TestNextSeqClaim)
+		t.Run("ClaimErrorCodes", TestClaimErrorCodes)
+		t.Run("ClaimNotFound", TestClaimNotFound)
+		t.Run("ClaimNotAvailable", TestClaimNotAvailable)
+		t.Run("ClaimSuccess", TestClaimSuccess)
+		t.Run("ClaimPerUserGreaterThanOne", TestClaimPerUserGreaterThanOne)
+		t.Run("ClaimLimitExceededQuickFail", TestClaimLimitExceededQuickFail)
+		t.Run("ClaimSoldOut", TestClaimSoldOut)
+		t.Run("ClaimConcurrentTwoUsers", TestClaimConcurrentTwoUsers)
+		t.Run("ClaimConcurrentPerUserLimit", TestClaimConcurrentPerUserLimit)
+		t.Run("ClaimConcurrentInventoryExhausted", TestClaimConcurrentInventoryExhausted)
+	})
+}
