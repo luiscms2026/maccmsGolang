@@ -48,10 +48,16 @@ func (s *GormStore) EnsureSchema(ctx context.Context) error {
 	return s.db.WithContext(ctx).AutoMigrate(&migrationRecord{})
 }
 
-// AppliedVersions implements Store.
+// AppliedVersions implements Store. A database whose ledger table has not been
+// created yet has no applied versions (nil/empty, not a table-not-found error),
+// so RollbackLast on an empty database returns ErrNotApplied as documented.
 func (s *GormStore) AppliedVersions(ctx context.Context) ([]int, error) {
+	db := s.db.WithContext(ctx)
+	if !db.Migrator().HasTable(&migrationRecord{}) {
+		return nil, nil
+	}
 	var versions []int
-	err := s.db.WithContext(ctx).Model(&migrationRecord{}).Order("version").Pluck("version", &versions).Error
+	err := db.Model(&migrationRecord{}).Order("version").Pluck("version", &versions).Error
 	if err != nil {
 		return nil, err
 	}

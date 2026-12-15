@@ -250,6 +250,35 @@ func TestRestartDoesNotChangeBusinessTables(t *testing.T) {
 	}
 }
 
+// TestRollbackEmptyLedgerReturnsNotApplied covers the empty-ledger
+// counter-example: RollbackLast on a fresh database (before any Up created the
+// schema_migrations table) must return ErrNotApplied rather than surfacing a
+// raw "no such table" storage error.
+func TestRollbackEmptyLedgerReturnsNotApplied(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t)
+	svc := New(NewGormStore(db))
+
+	applied, err := svc.AppliedVersions(ctx)
+	if err != nil {
+		t.Fatalf("AppliedVersions(empty) err = %v, want nil empty", err)
+	}
+	if len(applied) != 0 {
+		t.Fatalf("AppliedVersions(empty) = %v, want empty", applied)
+	}
+
+	rolled, err := svc.RollbackLast(ctx, testMigrations)
+	if Code(err) != Code(ErrNotApplied) {
+		t.Fatalf("RollbackLast(empty) code = %q, want %q (err=%v)", Code(err), Code(ErrNotApplied), err)
+	}
+	if rolled.Version != 0 {
+		t.Fatalf("RollbackLast(empty) returned %+v, want zero Migration", rolled)
+	}
+	if tableCount(t, db) != 0 {
+		t.Fatalf("RollbackLast(empty) created tables: %d, want 0", tableCount(t, db))
+	}
+}
+
 // TestDuplicateVersionRejected verifies a list with a duplicate version is
 // rejected before any write.
 func TestDuplicateVersionRejected(t *testing.T) {
