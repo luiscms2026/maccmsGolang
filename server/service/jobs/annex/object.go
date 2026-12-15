@@ -9,12 +9,13 @@ import (
 // RustFS bucket. It is intended for tests and local development only; it holds
 // object bytes in a plain map and must not be used to persist real data.
 type MemoryObjectStore struct {
-	mu         sync.RWMutex
-	objects    map[string][]byte
-	failPut    error
-	failGet    error
-	failDelete error
-	corruptPut bool
+	mu             sync.RWMutex
+	objects        map[string][]byte
+	failPut        error
+	failGet        error
+	failDelete     error
+	corruptPut     bool
+	corruptNextPut bool
 }
 
 // NewMemoryObjectStore returns an empty in-memory object store.
@@ -33,7 +34,10 @@ func (m *MemoryObjectStore) Put(_ context.Context, key string, data []byte, _ st
 		return m.failPut
 	}
 	cp := append([]byte(nil), data...)
-	if m.corruptPut {
+	if m.corruptPut || m.corruptNextPut {
+		if m.corruptNextPut {
+			m.corruptNextPut = false
+		}
 		cp = append(cp, 0x00)
 	}
 	m.objects[key] = cp
@@ -90,6 +94,14 @@ func (m *MemoryObjectStore) SetCorruptPut(v bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.corruptPut = v
+}
+
+// SetCorruptNextPut corrupts only the next Put call, leaving later rollback
+// writes intact.
+func (m *MemoryObjectStore) SetCorruptNextPut(v bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.corruptNextPut = v
 }
 
 // Bytes returns the stored bytes for key and whether it exists. It is a test

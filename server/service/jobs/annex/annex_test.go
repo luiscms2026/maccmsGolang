@@ -85,6 +85,32 @@ func TestCreateValidationFailureLeavesNoRow(t *testing.T) {
 	if store.RowCount() != 0 {
 		t.Fatalf("ledger rows = %d, want 0 (no row on checksum failure)", store.RowCount())
 	}
+	if objects.Count() != 0 {
+		t.Fatalf("bucket objects = %d, want 0 (corrupt object rolled back)", objects.Count())
+	}
+}
+
+func TestReplaceValidationFailureSameKeyRestoresOldVersion(t *testing.T) {
+	store, objects, svc := newTestService()
+	data := []byte("same bytes")
+	old, err := svc.Create(testCtx(), NewInput{MIME: "text/plain", Ext: "txt"}, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldKey := old.Path
+
+	objects.SetCorruptNextPut(true)
+	if _, err := svc.Replace(testCtx(), old.ID, data, "text/plain", "txt"); !errors.Is(err, ErrObjectMismatch) {
+		t.Fatalf("Replace err = %v, want ErrObjectMismatch", err)
+	}
+	row, err := store.FindByID(testCtx(), old.ID)
+	if err != nil || row == nil || row.Path != oldKey {
+		t.Fatalf("row after checksum failure = %+v (%v), want unchanged path %q", row, err, oldKey)
+	}
+	got, ok := objects.Bytes(oldKey)
+	if !ok || string(got) != string(data) {
+		t.Fatalf("old object after failed same-key replace = %q (present=%v), want original bytes", got, ok)
+	}
 }
 
 func TestReplaceSwitchesReference(t *testing.T) {

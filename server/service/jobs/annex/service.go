@@ -3,6 +3,7 @@ package annex
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -74,10 +75,7 @@ func (s *Service) Create(ctx context.Context, in NewInput, data []byte) (*Record
 	hash := hashHex(data)
 	key := storageKey(s.now(), hash, in.Ext)
 
-	if err := s.objects.Put(ctx, key, data, in.MIME); err != nil {
-		return nil, fmt.Errorf("annex: put object: %w", err)
-	}
-	if err := s.verifyObject(ctx, key, hash, data); err != nil {
+	if err := s.writeAndVerify(ctx, key, data, in.MIME, hash); err != nil {
 		return nil, err
 	}
 
@@ -112,10 +110,7 @@ func (s *Service) Replace(ctx context.Context, id int64, data []byte, mime, ext 
 	hash := hashHex(data)
 	key := storageKey(s.now(), hash, ext)
 
-	if err := s.objects.Put(ctx, key, data, mime); err != nil {
-		return nil, fmt.Errorf("annex: put object: %w", err)
-	}
-	if err := s.verifyObject(ctx, key, hash, data); err != nil {
+	if err := s.writeAndVerify(ctx, key, data, mime, hash); err != nil {
 		return nil, err
 	}
 
@@ -186,6 +181,33 @@ func (s *Service) Prune(ctx context.Context, days int) (int, error) {
 		count++
 	}
 	return count, nil
+}
+
+// writeAndVerify writes the immutable object, reads it back and validates the
+// checksum before any ledger switch. If validation fails, the previous object
+// at the same key (if any) is restored, or the newly written corrupt object is
+// removed when the key was new, so a failed write never destroys an older
+// readable version or leaves a half-written object behind.
+func (s *Service) writeAndVerify(ctx context.Context, key string, data []byte, mime, hash string) error {
+	prev, prevErr := s.objects.Get(ctx, key)
+	hadPrev := prevErr == nil
+	if prevErr != nil && !errors.Is(prevErr, ErrNotFound) {
+		return fmt.Errorf("annex: read object before put: %w", prevErr)
+	}
+	if err := s.objects.Put(ctx, key, data, mime); err != nil {
+		return fmt.Errorf("annex: put object: %w", err)
+	}
+	if err := s.verifyObject(ctx, key, hash, data); err != nil {
+		if hadPrev {
+			if restoreErr := s.objects.Put(ctx, key, prev, mime); restoreErr != nil {
+				return fmt.Errorf("annex: restore previous object after verify failure: %v: %w", restoreErr, err)
+			}
+		} else if delErr := s.objects.Delete(ctx, key); delErr != nil {
+			return fmt.Errorf("annex: delete corrupt object after verify failure: %v: %w", delErr, err)
+		}
+		return err
+	}
+	return nil
 }
 
 // verifyObject reads the object back from the bucket and confirms its checksum
