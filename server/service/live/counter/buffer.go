@@ -48,3 +48,17 @@ func (b *MemoryBuffer) DrainAll(_ context.Context) (map[uint32]uint32, error) {
 	b.pending = make(map[uint32]uint32)
 	return out, nil
 }
+
+// Restore implements Buffer: it merges the given chunks back into the pending
+// buffer by addition. This is the recovery half of a failed flush — the chunks
+// drained before the write are put back so a retry persists them, and any
+// concurrent increments that landed after DrainAll are preserved (add, not
+// overwrite), matching v11's "a concurrent hit lands in a fresh buffer" RENAME
+// semantics.
+func (b *MemoryBuffer) Restore(_ context.Context, chunks map[uint32]uint32) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for id, n := range chunks {
+		b.pending[id] += n
+	}
+}
