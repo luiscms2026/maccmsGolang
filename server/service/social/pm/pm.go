@@ -69,6 +69,7 @@ type Message struct {
 	FromUID       int64     // user_pm.from_uid (sender)
 	ToUID         int64     // user_pm.to_uid (recipient)
 	Content       string    // user_pm.content
+	IP            string    // user_pm.ip (source IP; send slice writes it, reads ignore it)
 	IsRead        bool      // user_pm.is_read
 	Status        Status    // user_pm.status: 0=blocked, 1=normal
 	DeletedByFrom bool      // user_pm.deleted_by_from: sender hid their copy
