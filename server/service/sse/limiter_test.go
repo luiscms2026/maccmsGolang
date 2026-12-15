@@ -105,6 +105,26 @@ func TestReleaseFreesSlot(t *testing.T) {
 	}
 }
 
+// TestRenewUnknownIsNoOp pins the Store/limiter contract: renewing a lease
+// that was already released or swept must not resurrect a slot (it would leak
+// connection capacity after a dead connection's lease expiry).
+func TestRenewUnknownIsNoOp(t *testing.T) {
+	l := NewLimiter(NewMemStore(), "node-a")
+	ctx := context.Background()
+	if ok, _ := l.Acquire(ctx, "conn-1", 30, 100, 1); !ok {
+		t.Fatal("Acquire failed")
+	}
+	if err := l.Release(ctx, "conn-1"); err != nil {
+		t.Fatalf("Release error = %v", err)
+	}
+	if err := l.Renew(ctx, "conn-1", 30, 110); err != nil {
+		t.Fatalf("Renew(unknown) error = %v", err)
+	}
+	if n, _ := l.Count(ctx, 110); n != 0 {
+		t.Fatalf("Count after Renew(unknown) = %d, want 0 (no resurrected slot)", n)
+	}
+}
+
 // TestNodeIsolation asserts per-node counting (independent review P1-2): the
 // same connection id on two nodes must not crowd each other out.
 func TestNodeIsolation(t *testing.T) {

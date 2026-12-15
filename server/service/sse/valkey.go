@@ -161,9 +161,13 @@ func (s *ValkeyStore) LeaseAcquire(ctx context.Context, node, connID string, lea
 }
 
 func (s *ValkeyStore) LeaseRenew(ctx context.Context, node, connID string, leaseTTL, now int64) error {
-	// ZADD updates the member's score (the lease expiry); unknown members are
-	// re-added, which is harmless because a dead connection's id is never reused.
-	return s.rdb.ZAdd(ctx, leaseKey(node), redis.Z{Score: float64(now + leaseTTL), Member: connID}).Err()
+	// XX: only extend an existing member. Re-adding an unknown id (e.g. one
+	// whose lease just expired and was swept) would resurrect a dead slot and
+	// leak connection capacity, contradicting the Store contract.
+	return s.rdb.ZAddArgs(ctx, leaseKey(node), redis.ZAddArgs{
+		XX:      true,
+		Members: []redis.Z{{Score: float64(now + leaseTTL), Member: connID}},
+	}).Err()
 }
 
 func (s *ValkeyStore) LeaseRelease(ctx context.Context, node, connID string) error {

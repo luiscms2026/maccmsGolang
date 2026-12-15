@@ -26,7 +26,10 @@ func NewWindow(store Store) *EventWindow {
 // Append writes ev into its channel's window, trimming to windowSize entries
 // and refreshing the TTL to ttlSec seconds.
 func (w *EventWindow) Append(ctx context.Context, ev Event, windowSize, ttlSec int) error {
-	return w.store.WindowAppend(ctx, ev.Channel, ev, windowSize, ttlSec)
+	if err := w.store.WindowAppend(ctx, ev.Channel, ev, windowSize, ttlSec); err != nil {
+		return dependencyError(err)
+	}
+	return nil
 }
 
 // Since returns the window entries with id > lastID in ascending order and
@@ -34,7 +37,7 @@ func (w *EventWindow) Append(ctx context.Context, ev Event, windowSize, ttlSec i
 func (w *EventWindow) Since(ctx context.Context, channel string, lastID int64) (ReplayResult, error) {
 	events, trim, err := w.store.WindowSince(ctx, channel, lastID)
 	if err != nil {
-		return ReplayResult{}, err
+		return ReplayResult{}, dependencyError(err)
 	}
 	return ReplayResult{
 		Events:         events,

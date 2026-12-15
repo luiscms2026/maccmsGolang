@@ -104,6 +104,18 @@ func (h *SseHub) Stream(ctx context.Context, req StreamRequest, sink Sink) error
 	// this; the lease expiry sweep reclaims the slot then.
 	defer func() { _ = h.limiter.Release(ctx, connID) }()
 
+	// Resolve replay frames before committing the 200 response headers, matching
+	// v11 SseHub::stream(): a Valkey failure here must surface as
+	// dependency_unavailable (503), which is impossible once headers are sent.
+	var frames [][]byte
+	if req.LastEventID != nil {
+		var err error
+		frames, err = h.replayFrames(ctx, req.Channels, *req.LastEventID)
+		if err != nil {
+			return err
+		}
+	}
+
 	headers := map[string]string{
 		"Content-Type":      "text/event-stream; charset=utf-8",
 		"Cache-Control":     "no-cache",
@@ -114,15 +126,9 @@ func (h *SseHub) Stream(ctx context.Context, req StreamRequest, sink Sink) error
 		return err
 	}
 
-	if req.LastEventID != nil {
-		frames, err := h.replayFrames(ctx, req.Channels, *req.LastEventID)
-		if err != nil {
+	for _, f := range frames {
+		if err := sink.Write(f); err != nil {
 			return err
-		}
-		for _, f := range frames {
-			if err := sink.Write(f); err != nil {
-				return err
-			}
 		}
 	}
 
@@ -217,11 +223,15 @@ func (h *SseHub) loop(ctx context.Context, channels []string, connID string, lea
 
 		if len(events) > 0 {
 			for _, ev := range events {
-				_ = sink.Write(frame(ev))
+				if err := sink.Write(frame(ev)); err != nil {
+					return
+				}
 			}
 			lastActivity = h.now()
 		} else if h.now()-lastActivity >= heartbeatSec {
-			_ = sink.Write([]byte(heartbeatFrame))
+			if err := sink.Write([]byte(heartbeatFrame)); err != nil {
+				return
+			}
 			lastActivity = h.now()
 		}
 
