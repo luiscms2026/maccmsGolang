@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/playfail"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 // ——— in-memory fakes (synthetic values only; no DB / Valkey / network) ———
@@ -154,6 +157,7 @@ func TestD02(t *testing.T) {
 		t.Run("switch_event_increments_switch_count_not_fail_count", testSwitchIncrementsSwitchCount)
 		t.Run("nid_pointing_to_missing_episode_validation_failed", testMissingNidValidationFailed)
 		t.Run("nid_zero_checks_sid_only", testNidZeroChecksSidOnly)
+		t.Run("db_router_route_exists_nid_zero_checks_sid_only", testDBRouterRouteExists)
 	})
 }
 
@@ -261,6 +265,49 @@ func testNidZeroChecksSidOnly(t *testing.T) {
 	incs := counters.snapshot()
 	if len(incs) != 1 || incs[0].member != "7:4:0" || incs[0].field != "fail_count" {
 		t.Fatalf("counter writes = %+v, want fail_count for 7:4:0", incs)
+	}
+}
+
+// testDBRouterRouteExists exercises the production DBRouter predicate against
+// synthetic SQLite tables mirroring v11 vod_play_source/vod_play_url: an
+// existing source passes nid=0 without any play-url row; a missing source or a
+// missing nid fails.
+func testDBRouterRouteExists(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatalf("open sqlite: %v", err)
+	}
+	for _, stmt := range []string{
+		`CREATE TABLE vod_play_source (vod_id INTEGER NOT NULL, sid INTEGER NOT NULL)`,
+		`CREATE TABLE vod_play_url (vod_id INTEGER NOT NULL, sid INTEGER NOT NULL, nid INTEGER NOT NULL)`,
+		`INSERT INTO vod_play_source (vod_id, sid) VALUES (7, 4)`,
+		`INSERT INTO vod_play_url (vod_id, sid, nid) VALUES (7, 4, 3)`,
+	} {
+		if err := db.Exec(stmt).Error; err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	router := NewDBRouter(db)
+	ctx := context.Background()
+	cases := []struct {
+		name            string
+		vodID, sid, nid int
+		want            bool
+	}{
+		{"nid zero source exists", 7, 4, 0, true},
+		{"existing nid", 7, 4, 3, true},
+		{"missing nid", 7, 4, 9, false},
+		{"missing sid", 7, 5, 0, false},
+		{"missing vod", 99, 4, 3, false},
+	}
+	for _, tc := range cases {
+		got, err := router.RouteExists(ctx, tc.vodID, tc.sid, tc.nid)
+		if err != nil {
+			t.Fatalf("%s: RouteExists error: %v", tc.name, err)
+		}
+		if got != tc.want {
+			t.Errorf("%s: RouteExists(%d,%d,%d) = %v, want %v", tc.name, tc.vodID, tc.sid, tc.nid, got, tc.want)
+		}
 	}
 }
 
