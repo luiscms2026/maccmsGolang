@@ -2,6 +2,7 @@ package suggestion
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
@@ -278,7 +279,11 @@ func (s *Service) Revoke(ctx context.Context, id int64, adminID *int64) (*Sugges
 		if row.SuggestedValue != nil {
 			suggested = *row.SuggestedValue
 		}
-		if !valuesEqual(current, suggested) {
+		// Compare against the value that accept actually wrote (adoptValue:
+		// summary/tag trimmed+truncated), not the raw suggested_value. Otherwise
+		// an untouched >255-rune summary (or >100-rune tag) would look "stale"
+		// forever and could never be revoked inside the window.
+		if !valuesEqual(current, adoptValue(row.Type, suggested)) {
 			return ErrValueStale
 		}
 
@@ -348,7 +353,14 @@ func (s *Service) BatchAccept(ctx context.Context, items []BatchItem, expectedCo
 		for _, it := range items {
 			row := locked[it.ID]
 			if err := s.acceptLocked(ctx, tx, row, adminID); err != nil {
-				failed = append(failed, FailedItem{ID: it.ID, Error: Code(err)})
+				// Only business rejections (e.g. not_ready) are isolated into
+				// failed; an unexpected persistence error must abort and roll
+				// back the whole transaction rather than commit a partial batch.
+				var appErr *Error
+				if !errors.As(err, &appErr) {
+					return err
+				}
+				failed = append(failed, FailedItem{ID: it.ID, Error: appErr.Code})
 				continue
 			}
 			accepted = append(accepted, it.ID)
@@ -418,6 +430,14 @@ func (s *Service) revokeWindowClosed(processedAt *string, windowMinutes int) boo
 		return true
 	}
 	return s.now().Sub(t) > time.Duration(windowMinutes)*time.Minute
+}
+
+// ConfirmToken exposes the confirmToken operation on the service facade
+// (docs/reference/domains/14-ai.md F: SuggestionService.ConfirmToken). The
+// context parameter is accepted for interface consistency; the computation is a
+// pure hash of the row's current state.
+func (s *Service) ConfirmToken(ctx context.Context, row Suggestion) string {
+	return ConfirmToken(row)
 }
 
 // formatRow stamps the confirm_token onto a row and returns it. The raw store

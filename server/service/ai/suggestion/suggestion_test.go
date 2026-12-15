@@ -2,6 +2,7 @@ package suggestion
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -677,5 +678,114 @@ func TestListFiltersAndFormats(t *testing.T) {
 	}
 	if unknown.Total != 0 || len(unknown.Items) != 0 {
 		t.Fatalf("unknown status total=%d, want 0", unknown.Total)
+	}
+}
+
+// TestServiceConfirmTokenMethod pins the service-facade ConfirmToken method
+// (docs/reference/domains/14-ai.md F) to the package helper.
+func TestServiceConfirmTokenMethod(t *testing.T) {
+	store := NewMemoryStore()
+	clk := &clock{t: t0}
+	svc := newSvc(store, enabledCfg(), &fakeSubmitter{}, nil, clk)
+	row := Suggestion{ID: 1, Status: StatusPending, OriginalValue: "old", SuggestedValue: strPtr("new")}
+	if got, want := svc.ConfirmToken(context.Background(), row), ConfirmToken(row); got != want {
+		t.Fatalf("Service.ConfirmToken = %s, want %s", got, want)
+	}
+}
+
+// TestRevokeAfterAcceptLongSummaryRestoresOriginal covers the truncated write
+// path: accept stores 255 runes, and an untouched row must still be revocable
+// (valuesEqual compares against the adopted value actually written).
+func TestRevokeAfterAcceptLongSummaryRestoresOriginal(t *testing.T) {
+	store := NewMemoryStore()
+	clk := &clock{t: t0}
+	inval := &recordingInvalidator{}
+	svc := newSvc(store, enabledCfg(), &fakeSubmitter{}, inval, clk)
+
+	long := strings.Repeat("长", 300)
+	store.SeedContent(midVod, 7, map[string]string{"blurb": "旧简介"})
+	sid := store.SeedSuggestion(Suggestion{
+		Mid: midVod, RID: 7, Type: TypeSummary, Status: StatusPending,
+		OriginalValue: "旧简介", SuggestedValue: &long,
+	})
+	if _, err := svc.Accept(context.Background(), sid, int64Ptr(1)); err != nil {
+		t.Fatalf("Accept: %v", err)
+	}
+	if got, _ := store.ContentField(midVod, 7, "blurb"); got != strings.Repeat("长", 255) {
+		t.Fatalf("accepted blurb len=%d, want 255", len([]rune(got)))
+	}
+	row, err := svc.Revoke(context.Background(), sid, int64Ptr(2))
+	if err != nil {
+		t.Fatalf("Revoke after accept of truncated summary: %v", err)
+	}
+	if row.Status != StatusReverted {
+		t.Fatalf("status = %v, want reverted", row.Status)
+	}
+	if got, _ := store.ContentField(midVod, 7, "blurb"); got != "旧简介" {
+		t.Fatalf("blurb = %q, want restored 旧简介", got)
+	}
+}
+
+// failingWriteRepo wraps MemoryStore so WriteValue fails for one rid, emulating
+// a persistence error during a batch-accept transaction.
+type failingWriteRepo struct {
+	*MemoryStore
+	failRID int64
+	err     error
+}
+
+func (r *failingWriteRepo) Transact(ctx context.Context, fn func(tx Tx) error) error {
+	return r.MemoryStore.Transact(ctx, func(tx Tx) error {
+		return fn(&failingWriteTx{Tx: tx, failRID: r.failRID, err: r.err})
+	})
+}
+
+type failingWriteTx struct {
+	Tx
+	failRID int64
+	err     error
+}
+
+func (t *failingWriteTx) WriteValue(mid, rid int64, typ, value string) error {
+	if rid == t.failRID {
+		return t.err
+	}
+	return t.Tx.WriteValue(mid, rid, typ, value)
+}
+
+// TestBatchAcceptAbortsOnUnexpectedRepositoryError ensures a non-business
+// persistence failure is not swallowed into failed[]; it aborts and rolls back
+// the whole batch so earlier rows are not committed partially.
+func TestBatchAcceptAbortsOnUnexpectedRepositoryError(t *testing.T) {
+	store := NewMemoryStore()
+	clk := &clock{t: t0}
+	svc := New(&failingWriteRepo{MemoryStore: store, failRID: 8, err: errors.New("db write failed")},
+		func() Config { return enabledCfg() }, &fakeSubmitter{}, &recordingInvalidator{})
+	svc.now = clk.now
+
+	store.SeedContent(midVod, 7, map[string]string{"blurb": "旧A"})
+	store.SeedContent(midVod, 8, map[string]string{"blurb": "旧B"})
+	sugA, sugB := "新A", "新B"
+	sidA := store.SeedSuggestion(Suggestion{Mid: midVod, RID: 7, Type: TypeSummary, Status: StatusPending, OriginalValue: "旧A", SuggestedValue: &sugA})
+	sidB := store.SeedSuggestion(Suggestion{Mid: midVod, RID: 8, Type: TypeSummary, Status: StatusPending, OriginalValue: "旧B", SuggestedValue: &sugB})
+
+	res, err := svc.BatchAccept(context.Background(), []BatchItem{
+		{ID: sidA, ConfirmToken: ConfirmToken(*store.Snapshot(sidA))},
+		{ID: sidB, ConfirmToken: ConfirmToken(*store.Snapshot(sidB))},
+	}, 2, int64Ptr(1))
+	if err == nil || Code(err) != "" {
+		t.Fatalf("BatchAccept err=%v code=%q, want raw persistence error", err, Code(err))
+	}
+	if len(res.Accepted) != 0 || len(res.Failed) != 0 {
+		t.Fatalf("result = %+v, want empty on aborted transaction", res)
+	}
+	if snap := store.Snapshot(sidA); snap.Status != StatusPending {
+		t.Fatalf("A status = %v, must roll back to pending", snap.Status)
+	}
+	if got, _ := store.ContentField(midVod, 7, "blurb"); got != "旧A" {
+		t.Fatalf("A blurb = %q, must roll back to 旧A", got)
+	}
+	if snap := store.Snapshot(sidB); snap.Status != StatusPending {
+		t.Fatalf("B status = %v, must stay pending", snap.Status)
 	}
 }
