@@ -100,10 +100,11 @@ func (s *Service) GetConfig(ctx context.Context, slug string) (Config, error) {
 // UpdateConfig applies a partial patch to a plugin's config scope. Only the
 // keys present in the patch are changed and every key must be a declared field;
 // an undeclared key yields ErrUnknownKey. A secret field submitted with the
-// mask placeholder or the empty string is treated as "unchanged" and never
-// overwrites the stored value. After a successful save the default site's page
-// cache is invalidated (v11 Plugin.php:154). The returned Config is the
-// admin-masked view of the updated scope.
+// mask placeholder is treated as "unchanged" and never overwrites the stored
+// value; the empty string is a legitimate value that clears the secret
+// (v11 SecretMask::isMask matches only the placeholder). After a successful
+// save the default site's page cache is invalidated (v11 Plugin.php:154). The
+// returned Config is the admin-masked view of the updated scope.
 func (s *Service) UpdateConfig(ctx context.Context, slug string, patch map[string]any) (Config, error) {
 	fields, err := s.loadFields(slug)
 	if err != nil {
@@ -185,10 +186,12 @@ func normalizePatch(fields []Field, patch map[string]any) (map[string]any, error
 			return nil, fmt.Errorf("%w: %q", ErrUnknownKey, key)
 		}
 		if f.Secret {
-			if str, isStr := raw.(string); isStr && (str == "" || str == SecretMask) {
-				// Placeholder/empty write never overwrites a secret value
-				// (v11 8C P2-1: submit-as-is would silently destroy the real
-				// secret).
+			if str, isStr := raw.(string); isStr && str == SecretMask {
+				// The mask placeholder means "unchanged": submitting it back
+				// must never overwrite the real secret (v11 8C P2-1). Only
+				// the placeholder carries this meaning — the empty string is
+				// a legitimate value that clears the secret, exactly as v11
+				// SecretMask::isMask matches only SecretMask::MASK.
 				continue
 			}
 		}
