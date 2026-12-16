@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{or .Title "资料设置"}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <span class="k-page__bar-title">{{or .Title "资料设置"}}</span>
+  </header>
+
+  <div class="k-formpage">
+    {{if .User}}
+    <div class="k-formstats" aria-label="账户概览">
+      <div class="k-formstats__card">
+        <span class="k-formstats__label">金币</span>
+        <span class="k-formstats__val">{{.User.Points}}</span>
+      </div>
+      <div class="k-formstats__card">
+        <span class="k-formstats__label">会员组</span>
+        <span class="k-formstats__val">{{or .User.GroupName "—"}}</span>
+      </div>
+      <div class="k-formstats__card">
+        <span class="k-formstats__label">到期</span>
+        <span class="k-formstats__val">{{.User.ExpireLabel}}</span>
+      </div>
+    </div>
+
+    <section class="k-formcard">
+      <header class="k-formcard__head">
+        <h1 class="k-formcard__title">个人信息</h1>
+        <p class="k-formcard__desc">昵称、头像与账号设置</p>
+      </header>
+
+      <form class="k-form" method="post" action="/api/user/profile" data-k-profile-form>
+        <div class="k-form__row">
+          <span class="k-form__label">用户名</span>
+          <span class="k-form__static">{{or .User.Name "—"}}</span>
+        </div>
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label" for="info_nick">昵称</label>
+          <div class="k-form__control">
+            <input id="info_nick" type="text" name="nick_name" value="{{.User.NickName}}" maxlength="40">
+          </div>
+        </div>
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label" for="info_qq">QQ</label>
+          <div class="k-form__control">
+            <input id="info_qq" type="text" name="qq" value="{{.User.QQ}}" inputmode="numeric" maxlength="15">
+          </div>
+        </div>
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label" for="info_q">密保问题</label>
+          <div class="k-form__control">
+            <input id="info_q" type="text" name="user_question" value="{{.User.Question}}" maxlength="255">
+          </div>
+        </div>
+        <div class="k-form__row">
+          <span class="k-form__label">邮箱</span>
+          <div class="k-form__bind">
+            {{if .User.Email}}
+            <span class="k-form__static">{{.User.Email}}</span>
+            <a href="/user/unbind?ac=email">解绑</a>
+            {{else}}
+            <span class="k-form__static">—</span>
+            <a href="/user/bind?ac=email">绑定</a>
+            {{end}}
+          </div>
+        </div>
+        <div class="k-form__row">
+          <span class="k-form__label">手机</span>
+          <div class="k-form__bind">
+            {{if .User.Phone}}
+            <span class="k-form__static">{{.User.Phone}}</span>
+            <a href="/user/unbind?ac=phone">解绑</a>
+            {{else}}
+            <span class="k-form__static">—</span>
+            <a href="/user/bind?ac=phone">绑定</a>
+            {{end}}
+          </div>
+        </div>
+
+        <div class="k-form__actions">
+          <button type="submit" class="k-btn k-btn--primary">保存</button>
+          <a class="k-btn k-btn--ghost" href="/user/portrait">头像</a>
+        </div>
+      </form>
+    </section>
+    {{else}}
+    <p class="k-rail-empty">暂无内容</p>
+    {{end}}
+  </div>
+</div>
+</body>
+</html>

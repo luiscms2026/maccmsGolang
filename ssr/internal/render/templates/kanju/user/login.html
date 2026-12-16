@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{or .Title "登录"}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page k-page--auth">
+  <header class="k-page__bar">
+    <span class="k-page__bar-title">{{or .Title "登录"}}</span>
+  </header>
+
+  <div class="k-auth-gate" data-k-auth-gate="login">
+    <section class="k-formcard" aria-label="账号登录">
+      <header class="k-formcard__head">
+        <h1 class="k-formcard__title">账号登录</h1>
+      </header>
+
+      {{if .OAuthError}}
+      <p class="k-form__err">{{.OAuthError}}</p>
+      {{end}}
+
+      <form class="k-form" method="post" action="/api/auth/login" data-k-auth-form="login">
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label" for="login_name">账号</label>
+          <div class="k-form__control">
+            <input id="login_name" type="text" name="name" autocomplete="username" placeholder="输入手机号或登录账号">
+          </div>
+        </div>
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label" for="login_pwd">密码</label>
+          <div class="k-form__control">
+            <input id="login_pwd" type="password" name="password" autocomplete="current-password" placeholder="输入您的登录密码">
+          </div>
+        </div>
+        {{if .InviteCode}}
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label" for="invite_code">邀请码（可选）</label>
+          <div class="k-form__control">
+            <input id="invite_code" type="text" name="invite_code" value="{{.InviteCode}}">
+          </div>
+        </div>
+        {{end}}
+        <div class="k-form__actions">
+          <button type="submit" class="k-btn k-btn--primary">登录</button>
+        </div>
+      </form>
+
+      {{if .OAuthProviders}}
+      <div class="k-oauth" aria-label="第三方登录">
+        {{range .OAuthProviders}}<a class="k-oauth__item" href="/api/oauth/{{.Code}}/authorize">{{.Name}}</a>{{end}}
+      </div>
+      {{end}}
+    </section>
+  </div>
+</div>
+</body>
+</html>
