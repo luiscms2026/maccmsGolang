@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+<meta name="robots" content="{{or .Robots "noindex,nofollow"}}">
+</head>
+<body class="auth-ui auth-ui-page">
+<div class="auth-page-layout">
+  <div class="auth-page-form">
+    <div class="reg-w auth-shell">
+      <div class="reg-logo auth-logo"><a href="/" title="{{.SiteName}}">{{.SiteName}}</a></div>
+      <form method="post" id="fm-login" class="auth-panel auth-panel-login" action="/api/auth/login">
+        <div class="auth-field-label"><span>账号</span></div>
+        <div class="reg-group">
+          <input type="text" id="user_name" name="name" class="reg-control" placeholder="输入手机号或登录账号" autocomplete="username">
+        </div>
+        <div class="auth-field-label"><span>密码</span></div>
+        <div class="reg-group">
+          <input type="password" id="user_pwd" name="password" class="reg-control" placeholder="输入您的登录密码" autocomplete="current-password">
+        </div>
+        {{if .InviteCode}}
+        <div class="auth-field-label"><span>邀请码（可选）</span></div>
+        <div class="reg-group">
+          <input type="text" id="invite_code" name="invite_code" class="reg-control" value="{{.InviteCode}}" placeholder="请输入邀请码（可选）">
+        </div>
+        {{end}}
+        {{if .OAuthError}}
+        <p class="error-tip" id="error_tip_oauth">{{.OAuthError}}</p>
+        {{end}}
+        <button type="submit" id="btn_submit_login" class="btn-brand btn-sub auth-page-btn">登录 / 注册</button>
+        {{if .OAuthProviders}}
+        <div class="reg-ts">
+          <div class="reg-dl">
+            <h5>您还可以用以下方式登录</h5>
+            <ul>
+            {{range .OAuthProviders}}<li><a class="reg-{{.}}" href="/api/oauth/{{.}}/authorize" aria-label="{{.}}登录">{{.}}</a></li>{{end}}
+            </ul>
+          </div>
+        </div>
+        {{end}}
+      </form>
+    </div>
+  </div>
+</div>
+</body>
+</html>

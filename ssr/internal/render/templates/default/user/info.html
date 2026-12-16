@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="user-info-page-wrap">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="co-right co-right-bg">
+        <div class="cur member-profile-form">
+          <div class="user-info-stats" aria-label="账户概览">
+            <div class="user-info-stats__deck">
+              <div class="user-info-stats__card">
+                <span class="user-info-stats__label">金币</span>
+                <span class="user-info-stats__val user-info-stats__val--metric">{{.Member.Points}}</span>
+              </div>
+              <div class="user-info-stats__card">
+                <span class="user-info-stats__label">到期</span>
+                {{if .Member.GroupIsFree}}<span class="user-info-stats__val user-info-stats__val--accent">永久有效</span>{{else}}<span class="user-info-stats__val user-info-stats__val--metric">{{.Member.EndTime}}</span>{{end}}
+              </div>
+              <div class="user-info-stats__card">
+                <span class="user-info-stats__label">会员组</span>
+                <span class="user-info-stats__val user-info-stats__val--group">{{if .Member.IsVIP}}<i class="iconfont user_vip" aria-hidden="true">&#xe638;</i> {{end}}{{.Member.GroupName}}</span>
+              </div>
+            </div>
+          </div>
+          <div class="user-info-sheet">
+            <h3 class="user-info-sheet__title">个人信息</h3>
+            <div class="user-info-sheet__body">
+              <p class="user-info-row user-info-row--static"><span class="user-info-row__label">用户名</span><span class="user-info-row__value">{{.Member.Name}}</span></p>
+              <p class="user-info-row user-info-row--field"><span class="user-info-row__label">昵称</span><span class="user-info-row__control"><input type="text" name="nick_name" class="member-input" value="{{.Member.NickName}}" placeholder="请输入昵称"></span></p>
+              <p class="user-info-row user-info-row--field"><span class="user-info-row__label">QQ</span><span class="user-info-row__control"><input type="text" name="qq" class="member-input" value="{{.Member.QQ}}" placeholder="请输入QQ号码"></span></p>
+              {{if .Member.Email}}
+              <p class="user-info-row user-info-row--bind"><span class="user-info-row__label">邮箱</span><span class="user-info-row__control user-info-row__control--bind"><span class="member-field-text">{{.Member.Email}}</span></span></p>
+              {{else}}
+              <p class="user-info-row user-info-row--bind"><span class="user-info-row__label">邮箱</span><span class="user-info-row__control user-info-row__control--bind"><a class="bind-a" href="/user/bind?ac=email">绑定</a></span></p>
+              {{end}}
+              {{if .Member.Phone}}
+              <p class="user-info-row user-info-row--bind"><span class="user-info-row__label">手机</span><span class="user-info-row__control user-info-row__control--bind"><span class="member-field-text">{{.Member.Phone}}</span></span></p>
+              {{else}}
+              <p class="user-info-row user-info-row--bind"><span class="user-info-row__label">手机</span><span class="user-info-row__control user-info-row__control--bind"><a class="bind-a" href="/user/bind?ac=phone">绑定</a></span></p>
+              {{end}}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
