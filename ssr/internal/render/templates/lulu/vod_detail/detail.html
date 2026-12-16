@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+{{if .Vod.Name}}
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="{{.Vod.Name}}">
+<meta property="og:description" content="{{or .Description .Vod.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Poster}}<meta property="og:image" content="{{.Vod.Poster}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Vod.Name}}">
+<meta name="twitter:description" content="{{or .Description .Vod.Name}}">
+{{if .Vod.Poster}}<meta name="twitter:image" content="{{.Vod.Poster}}">{{end}}
+{{end}}
+</head>
+<body>
+<header class="lulu-detail-header site-header" data-mode="detail">
+  <div class="site-header__compact-bar">
+    <a class="site-header__compact-button is-back is-previous" href="{{or .MoreHref "/vod"}}" aria-label="返回上一层" title="返回上一层">‹</a>
+    <strong class="site-header__compact-title">视频详情</strong>
+    <div class="site-header__compact-actions">
+      <a class="site-header__compact-button" href="/search" aria-label="搜索" title="搜索">搜索</a>
+      <button class="site-header__compact-button" type="button" aria-label="系统分享" title="分享">分享</button>
+    </div>
+  </div>
+</header>
+
+<main class="video-detail-page">
+  <section class="video-detail-page__content" aria-label="内容介绍">
+    <div class="vv-video-detail-content">
+    {{if .Vod.Content}}{{.Vod.Content}}
+    {{else if .Vod.Blurb}}<p>{{.Vod.Blurb}}</p>
+    {{else}}<p>{{.Vod.Title}}</p>{{end}}
+    </div>
+  </section>
+
+  <div class="video-detail-page__intro">
+    <aside class="video-detail-page__poster">
+      {{if .Vod.Poster}}<img class="vv-image__element" src="{{.Vod.Poster}}" alt="{{.Vod.Title}}" loading="eager" decoding="async">
+      {{else}}<span class="video-detail-page__poster-placeholder" role="img" aria-label="{{.Vod.Title}}">暂无封面</span>{{end}}
+    </aside>
+    <div class="video-detail-page__copy">
+      <p class="video-detail-page__eyebrow">VIDEO DETAIL · {{.Vod.ID}}</p>
+      <h1>{{.Vod.Title}}</h1>
+      {{if .Vod.Summary}}<p class="video-detail-page__summary">{{.Vod.Summary}}</p>{{end}}
+      {{if .Vod.TagList}}
+      <div class="video-detail-page__tags" aria-label="标签">
+        {{range .Vod.TagList}}{{if .}}<a href="{{$.SearchHref .}}">{{.}}</a>{{end}}{{end}}
+      </div>
+      {{end}}
+      <div class="video-detail-page__actions">
+        <a class="video-detail-page__play" href="{{or .PlayHref "#"}}">立即播放</a>
+      </div>
+      <nav class="video-detail-page__siblings" aria-label="相邻视频">
+        {{if .Prev}}
+        <a class="video-detail-page__sibling is-previous" href="{{or .Prev.Href "#"}}">
+          <span class="video-detail-page__sibling-direction">上一个视频</span>
+          <strong>{{or .Prev.Name "上一个视频"}}</strong>
+        </a>
+        {{else}}
+        <span class="video-detail-page__sibling is-previous is-placeholder" aria-disabled="true">
+          <span class="video-detail-page__sibling-direction">上一个视频</span>
+          <strong>暂无更多</strong>
+        </span>
+        {{end}}
+        {{if .Next}}
+        <a class="video-detail-page__sibling is-next" href="{{or .Next.Href "#"}}">
+          <span class="video-detail-page__sibling-direction">下一个视频</span>
+          <strong>{{or .Next.Name "下一个视频"}}</strong>
+        </a>
+        {{end}}
+      </nav>
+    </div>
+  </div>
+
+  {{$iconAds := imageAds .IconAds}}
+  {{if $iconAds}}
+  <section class="video-detail-page__icon-ads" aria-label="详情_图标轮播">
+    <ul class="vv-ad-horizontal" role="list" aria-label="横滑广告列表">
+    {{range $iconAds}}
+      <li class="vv-ad-horizontal__item" role="listitem">
+        <a class="vv-ad-card__action" href="{{or .URL "#"}}"{{if .URL}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{or .Label "广告"}}">
+          <img class="vv-ad-card__image" src="{{.Image}}" alt="{{or .Label "广告"}}" width="200" height="200" loading="eager" decoding="async">
+          <span class="vv-ad-card__badge">广告</span>
+          <strong class="vv-ad-card__title">{{or .Label "广告"}}</strong>
+        </a>
+      </li>
+    {{end}}
+    </ul>
+  </section>
+  {{end}}
+
+  {{$bannerAds := imageAds .BannerAds}}
+  {{if $bannerAds}}
+  <div class="video-detail-page__ad-row">
+    <section class="video-detail-page__ad" aria-label="详情_相关视频横幅">
+      {{with index $bannerAds 0}}
+      <a class="vv-ad-card__action" href="{{or .URL "#"}}"{{if .URL}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{or .Label "广告"}}">
+        <img class="vv-ad-card__image" src="{{.Image}}" alt="{{or .Label "广告"}}" loading="eager" decoding="async">
+        <span class="vv-ad-card__badge">广告</span>
+        <strong class="vv-ad-card__title">{{or .Label "广告"}}</strong>
+      </a>
+      {{end}}
+    </section>
+  </div>
+  {{end}}
+
+  <section class="video-detail-page__related" aria-labelledby="vv-section-related">
+    <header class="vv-section-layout__header">
+      <div class="vv-section-layout__heading">
+        <div class="vv-section-layout__eyebrow"><a href="{{or .MoreHref "/vod"}}">更多</a></div>
+        <h2 id="vv-section-related" class="vv-section-layout__title">相关推荐</h2>
+      </div>
+    </header>
+    <div class="vv-video-list vv-video-list--grid" role="list" aria-label="视频网格列表">
+    {{$ins := imageAds .InsertAds}}
+    {{if .RelatedList}}
+      {{range $i, $it := .RelatedList}}
+      <div class="vv-video-list__item" role="listitem">
+        <a class="vv-video-card" href="{{$it.Link}}" aria-label="{{$it.DisplayName}}">
+          <span class="vv-video-card__cover">
+            {{if $it.Poster}}<img class="vv-image__element" src="{{$it.Poster}}" alt="{{$it.DisplayName}}" loading="lazy" decoding="async">
+            {{else}}<span class="vv-video-card__cover-placeholder" aria-hidden="true"></span>{{end}}
+            {{if $it.Category}}<span class="vv-video-card__category">{{$it.Category}}</span>{{end}}
+          </span>
+          <span class="vv-video-card__body">
+            <span class="vv-video-card__title">{{$it.DisplayName}}</span>
+            {{if $it.TagList}}<span class="vv-video-card__tags">{{range $it.TagList}}{{if .}}<span class="vv-video-card__tag">{{.}}</span>{{end}}{{end}}</span>{{end}}
+          </span>
+        </a>
+      </div>
+      {{$ad := insertAdAfter $i $ins}}{{if $ad}}
+      <div class="vv-video-list__item" role="listitem">
+        <a class="vv-ad-card__action" href="{{or $ad.URL "#"}}"{{if $ad.URL}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{or $ad.Label "广告"}}">
+          <img class="vv-ad-card__image" src="{{$ad.Image}}" alt="{{or $ad.Label "广告"}}" loading="lazy" decoding="async">
+          <span class="vv-ad-card__badge">广告</span>
+          <strong class="vv-ad-card__title">{{or $ad.Label "广告"}}</strong>
+        </a>
+      </div>
+      {{end}}
+      {{end}}
+    {{else}}
+      {{range $i := seq 12}}
+      {{$n := add $i 1}}
+      <div class="vv-video-list__item" role="listitem">
+        <a class="vv-video-card" href="{{or $.MoreHref "/vod"}}" aria-label="相关推荐">
+          <span class="vv-video-card__cover">
+            <span class="vv-video-card__cover-placeholder" aria-hidden="true"></span>
+            <span class="vv-video-card__category">{{or $.TypeName "推荐"}}</span>
+          </span>
+          <span class="vv-video-card__body">
+            <span class="vv-video-card__title">相关推荐 {{$n}}</span>
+            <span class="vv-video-card__meta"><span class="vv-video-card__tags"></span></span>
+          </span>
+        </a>
+      </div>
+      {{$ad := insertAdAfter $i $ins}}{{if $ad}}
+      <div class="vv-video-list__item" role="listitem">
+        <a class="vv-ad-card__action" href="{{or $ad.URL "#"}}"{{if $ad.URL}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{or $ad.Label "广告"}}">
+          <img class="vv-ad-card__image" src="{{$ad.Image}}" alt="{{or $ad.Label "广告"}}" loading="lazy" decoding="async">
+          <span class="vv-ad-card__badge">广告</span>
+          <strong class="vv-ad-card__title">{{or $ad.Label "广告"}}</strong>
+        </a>
+      </div>
+      {{end}}
+      {{end}}
+    {{end}}
+    </div>
+  </section>
+</main>
+
+<section class="vv-ad-slot lulu-ad-slot--popup" data-slot-code="弹窗广告" data-aspect-ratio="0.75" aria-label="弹窗广告" data-k-detail-popup-ad></section>
+</body>
+</html>
