@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .Lang}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
+{{end}}
+</head>
+<body class="ai-chat-page">
+<main class="site-main">
+<div class="ai-chat" id="aiChat">
+  <header class="ai-chat__head">
+    <img class="ai-chat__icon" src="/theme/default/images/ai-chat/ask-ai-icon.gif" width="30" height="30" alt="" decoding="async">
+    <h1 class="ai-chat__title">{{.I18n.NavBrand}}</h1>
+    <a class="ai-chat__all" id="aiChatAll" href="{{.SearchURL}}">{{.I18n.NavAll}}</a>
+    <button type="button" class="ai-chat__cancel" id="aiChatCancel">{{.I18n.NavCancel}}</button>
+  </header>
+
+  <main class="ai-chat__log" id="aiChatLog" role="log" aria-live="polite">
+    <div class="ai-chat__empty" id="aiChatEmpty">{{.I18n.PromptEmpty}}</div>
+  </main>
+
+  <form class="ai-chat__form" id="aiChatForm" autocomplete="off">
+    <input type="text" id="aiChatInput" name="question" maxlength="{{.MaxCharsOr}}" placeholder="{{.I18n.InputPlaceholder}}" enterkeyhint="send">
+    <button type="submit" class="ai-chat__send" id="aiChatSend">{{.I18n.Send}}</button>
+  </form>
+</div>
+
+<script type="application/json" id="aiChatBoot">{{.BootJSON}}</script>
+<script src="/theme/default/js/ai-chat.js"></script>
+</main>
+</body>
+</html>
