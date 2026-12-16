@@ -18,13 +18,18 @@
 // against a synthetic in-memory repository. No database, network or real data
 // is touched.
 //
+// The read slice (following/followers lists, mutual/status relations and the
+// per-user real-time counts) lives in query.go behind the separate Querier
+// interface, so the write-only fixtures continue to satisfy Repository
+// unchanged.
+//
 // Out of scope for this slice (left to the integrator / later slices): the
 // per-action rate limit (v11 follow_action/unfollow_action via SocialRateLimiter
 // and config.follow.timespan), the follow.created SSE broadcast, the type=follow
-// dynamic record, the new-follower notify, and the read/admin endpoints
-// (following/followers lists, isFollowing/isMutual, profile, adminList,
-// adminBatchDelete, adminSetStatus). The in-request transaction + lockPair
-// ordering + DeadlockRetry belong to the GORM adapter behind Repository.
+// dynamic record, the new-follower notify, and the admin endpoints (profile,
+// adminList, adminBatchDelete, adminSetStatus) plus all HTTP wiring. The
+// in-request transaction + lockPair ordering + DeadlockRetry belong to the GORM
+// adapter behind Repository.
 package follow
 
 import (

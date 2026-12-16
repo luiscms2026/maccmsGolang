@@ -40,7 +40,15 @@ func newGormService(t *testing.T, users ...int64) (*Service, *gorm.DB, *recordin
 	}
 	sqlDB.SetMaxOpenConns(4)
 
-	if err := db.Exec(`CREATE TABLE user (id INTEGER PRIMARY KEY)`).Error; err != nil {
+	// The read slice joins user_follow to `user` for name/nick_name/portrait
+	// (v11 FollowService::list()'s field selection), so the fixture user table
+	// carries those columns in addition to id.
+	if err := db.Exec(`CREATE TABLE user (
+		id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL DEFAULT '',
+		nick_name TEXT NOT NULL DEFAULT '',
+		portrait TEXT NOT NULL DEFAULT ''
+	)`).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
 	if err := db.Exec(`
@@ -311,4 +319,113 @@ func TestRunWithDeadlockRetryExhaustsLimit(t *testing.T) {
 	if !isDeadlock(err) {
 		t.Fatalf("returned error = %v, want a retryable deadlock", err)
 	}
+}
+
+// seedFollowRow persists one user_follow row directly through the GORM model
+// (fromRow), so read-slice tests can seed cancelled rows and mutual flags
+// without exercising the write path.
+func seedFollowRow(t *testing.T, db *gorm.DB, r Row) {
+	t.Helper()
+	if err := db.Create(fromRow(&r)).Error; err != nil {
+		t.Fatalf("seed follow row %+v: %v", r, err)
+	}
+}
+
+// seedUserProfile attaches a name/nick_name/portrait to a fixture user for the
+// read-slice list join.
+func seedUserProfile(t *testing.T, db *gorm.DB, id int64, name, nickName, portrait string) {
+	t.Helper()
+	if err := db.Exec(`UPDATE user SET name=?, nick_name=?, portrait=? WHERE id=?`,
+		name, nickName, portrait, id).Error; err != nil {
+		t.Fatalf("seed user profile %d: %v", id, err)
+	}
+}
+
+// TestGormStoreListFollowingFollowers drives the read slice over the real GORM
+// adapter (SQLite): the list join selects name/nick_name/portrait, only
+// status=1 rows are returned, and the following/followers directions are
+// distinct.
+func TestGormStoreListFollowingFollowers(t *testing.T) {
+	svc, db, _ := newGormService(t, 1, 2, 3, 4)
+	seedUserProfile(t, db, 2, "alice", "Alice", "p2.jpg")
+	seedUserProfile(t, db, 3, "bob", "Bob", "p3.jpg")
+	seedUserProfile(t, db, 4, "carol", "Carol", "p4.jpg")
+
+	// 1 follows 2 and 3 (active); 1 unfollowed 4 (cancelled).
+	seedFollowRow(t, db, active(1, 2, false, "2026-12-15 22:00:01"))
+	seedFollowRow(t, db, active(1, 3, false, "2026-12-15 22:00:02"))
+	seedFollowRow(t, db, cancelled(1, 4, "2026-12-15 23:00:00"))
+	// 2 follows 1 (so 1 has one fan).
+	seedFollowRow(t, db, active(2, 1, false, "2026-12-15 22:00:03"))
+
+	page, err := svc.Following(context.Background(), 1, 1, 20)
+	if err != nil {
+		t.Fatalf("Following() error = %v", err)
+	}
+	if page.Total != 2 || len(page.Items) != 2 {
+		t.Fatalf("Following() total/len = %d/%d, want 2/2 (cancelled excluded)", page.Total, len(page.Items))
+	}
+	// created_at desc: 3 (..02) then 2 (..01).
+	if page.Items[0].UserID != 3 || page.Items[1].UserID != 2 {
+		t.Fatalf("Following() order = %+v, want [3 2]", page.Items)
+	}
+	if page.Items[0].Name != "bob" || page.Items[0].NickName != "Bob" || page.Items[0].Portrait != "p3.jpg" {
+		t.Fatalf("Following()[0] profile = %+v, want bob/Bob/p3.jpg", page.Items[0])
+	}
+
+	fans, err := svc.Followers(context.Background(), 1, 1, 20)
+	if err != nil {
+		t.Fatalf("Followers() error = %v", err)
+	}
+	if fans.Total != 1 || len(fans.Items) != 1 || fans.Items[0].UserID != 2 {
+		t.Fatalf("Followers() = %+v, want exactly [{2}]", fans.Items)
+	}
+}
+
+// TestGormStoreMutualStatus drives Mutual/Status/counts over the real GORM
+// adapter and confirms the status=0 (cancelled) negative example is excluded
+// from every boolean and aggregate.
+func TestGormStoreMutualStatus(t *testing.T) {
+	svc, db, _ := newGormService(t, 1, 2, 3)
+	seedFollowRow(t, db, active(1, 2, true, "2026-12-15 22:00:01"))
+	seedFollowRow(t, db, active(2, 1, true, "2026-12-15 22:00:01"))
+	seedFollowRow(t, db, cancelled(1, 3, "2026-12-15 22:00:02")) // 1 unfollowed 3
+
+	mutual, err := svc.Mutual(context.Background(), 1, 2)
+	if err != nil || !mutual {
+		t.Fatalf("Mutual(1,2) = %v, %v; want true, nil", mutual, err)
+	}
+
+	rel, err := svc.Status(context.Background(), 1, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel.Following || rel.Mutual {
+		t.Fatalf("Status(1,cancelled 3) = %+v, want following=false mutual=false", rel)
+	}
+
+	// Viewer 1 counts: follows only 2 (3 cancelled) → following_count=1; fans=1 (2).
+	rel, err = svc.Status(context.Background(), 1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rel.FollowingCount != 1 || rel.FansCount != 1 {
+		t.Fatalf("Status(1,2) counts = %d/%d, want 1/1", rel.FollowingCount, rel.FansCount)
+	}
+
+	// Missing target: list → ErrNotFound; mutual/status → false, not error.
+	if _, err := svc.Following(context.Background(), 999, 1, 20); Code(err) != CodeNotFound {
+		t.Fatalf("Following(missing) code = %q, want %q", Code(err), CodeNotFound)
+	}
+	if got, err := svc.Mutual(context.Background(), 1, 999); err != nil || got {
+		t.Fatalf("Mutual(missing) = %v, %v; want false, nil", got, err)
+	}
+}
+
+// TestD11 is the follow package's D11 domain entry for the read/query slice,
+// exercising the full service→GORM path (the write slice's mutual concurrency
+// is covered by the same-package and integration/w6/t53 tests).
+func TestD11(t *testing.T) {
+	t.Run("G02/query_following_followers_only_status1", TestGormStoreListFollowingFollowers)
+	t.Run("G02/query_mutual_status_bools_and_counts", TestGormStoreMutualStatus)
 }

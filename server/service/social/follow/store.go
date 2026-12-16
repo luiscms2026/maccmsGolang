@@ -68,8 +68,10 @@ type Store struct {
 // NewStore returns a Repository backed by db.
 func NewStore(db *gorm.DB) *Store { return &Store{db: db} }
 
-// Compile-time assertion that Store satisfies Repository.
+// Compile-time assertions that Store satisfies both the write Repository and
+// the read Querier.
 var _ Repository = (*Store)(nil)
+var _ Querier = (*Store)(nil)
 
 // UserExists implements Repository: it reports whether the target user id
 // exists (v11 assertUserExists), folding gorm.ErrRecordNotFound into false.
@@ -204,6 +206,117 @@ func fromRow(r *Row) userFollowRow {
 		Mutual:    mutual,
 		CreatedAt: r.CreatedAt,
 	}
+}
+
+// followListItemRow is the GORM scan shape of one following/followers list row:
+// the joined user account columns (name/nick_name/portrait) plus the
+// user_follow row's mutual flag and created_at, mirroring v11
+// FollowService::list()'s field selection.
+type followListItemRow struct {
+	UserID    int64  `gorm:"column:user_id"`
+	Name      string `gorm:"column:name"`
+	NickName  string `gorm:"column:nick_name"`
+	Portrait  string `gorm:"column:portrait"`
+	Mutual    int8   `gorm:"column:mutual"`
+	CreatedAt string `gorm:"column:created_at"`
+}
+
+// ListFollowing implements Querier: one page of the accounts targetID follows
+// (user_follow.user_id=targetID, status=1), joined to `user` on
+// u.id=f.follow_uid, ordered by f.created_at desc then peer id asc.
+func (s *Store) ListFollowing(ctx context.Context, targetID int64, offset, limit int) ([]FollowListItem, int, error) {
+	return s.listFollows(ctx, true, targetID, offset, limit)
+}
+
+// ListFollowers implements Querier: one page of targetID's followers
+// (user_follow.follow_uid=targetID, status=1), joined to `user` on
+// u.id=f.user_id, ordered by f.created_at desc then peer id asc.
+func (s *Store) ListFollowers(ctx context.Context, targetID int64, offset, limit int) ([]FollowListItem, int, error) {
+	return s.listFollows(ctx, false, targetID, offset, limit)
+}
+
+// listFollows is the shared GORM query behind ListFollowing/ListFollowers. The
+// two directions differ only in which user_follow column carries the target id
+// (user_id for following, follow_uid for followers) and therefore which column
+// joins to `user`; both are expressed with fixed literals, never caller input.
+func (s *Store) listFollows(ctx context.Context, following bool, targetID int64, offset, limit int) ([]FollowListItem, int, error) {
+	filterCol, peerCol := "follow_uid", "user_id" // followers: who follows target
+	if following {
+		filterCol, peerCol = "user_id", "follow_uid" // following: who target follows
+	}
+
+	var total int64
+	if err := s.db.WithContext(ctx).Model(&userFollowRow{}).
+		Where(filterCol+" = ? AND status = ?", targetID, int8(StatusActive)).
+		Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var rows []followListItemRow
+	err := s.db.WithContext(ctx).
+		Table("user_follow AS f").
+		Select("u.id AS user_id, u.name AS name, u.nick_name AS nick_name, u.portrait AS portrait, f.mutual AS mutual, f.created_at AS created_at").
+		Joins("JOIN user AS u ON u.id = f."+peerCol).
+		Where("f."+filterCol+" = ? AND f.status = ?", targetID, int8(StatusActive)).
+		Order("f.created_at DESC, u.id ASC").
+		Offset(offset).Limit(limit).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+
+	items := make([]FollowListItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, FollowListItem{
+			UserID:    r.UserID,
+			Name:      r.Name,
+			NickName:  r.NickName,
+			Portrait:  r.Portrait,
+			Mutual:    r.Mutual != 0,
+			CreatedAt: r.CreatedAt,
+		})
+	}
+	return items, int(total), nil
+}
+
+// IsFollowing implements Querier: whether userID currently follows targetID
+// (a status=1 row exists), mirroring FollowService::isFollowing.
+func (s *Store) IsFollowing(ctx context.Context, userID, targetID int64) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&userFollowRow{}).
+		Where("user_id = ? AND follow_uid = ? AND status = ?", userID, targetID, int8(StatusActive)).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// IsMutual implements Querier: whether userID's active row toward targetID has
+// mutual=1, mirroring FollowService::isMutual.
+func (s *Store) IsMutual(ctx context.Context, userID, targetID int64) (bool, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&userFollowRow{}).
+		Where("user_id = ? AND follow_uid = ? AND status = ? AND mutual = ?", userID, targetID, int8(StatusActive), 1).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// FollowingCount implements Querier: the real-time COUNT of status=1 rows where
+// user_id=userID (FollowService::followingCount).
+func (s *Store) FollowingCount(ctx context.Context, userID int64) (int, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&userFollowRow{}).
+		Where("user_id = ? AND status = ?", userID, int8(StatusActive)).
+		Count(&count).Error
+	return int(count), err
+}
+
+// FansCount implements Querier: the real-time COUNT of status=1 rows where
+// follow_uid=userID (FollowService::fansCount).
+func (s *Store) FansCount(ctx context.Context, userID int64) (int, error) {
+	var count int64
+	err := s.db.WithContext(ctx).Model(&userFollowRow{}).
+		Where("follow_uid = ? AND status = ?", userID, int8(StatusActive)).
+		Count(&count).Error
+	return int(count), err
 }
 
 // deadlockRetryLimit mirrors v11 DeadlockRetry::RETRY_LIMIT.

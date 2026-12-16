@@ -42,22 +42,36 @@ func TestCode(t *testing.T) {
 // pair is the composite (user_id, follow_uid) key of a user_follow row.
 type pair struct{ a, b int64 }
 
-// memRepo is an in-memory Repository: users for the existence check and rows
-// keyed by the composite pair. A single mutex serializes every TransactPair,
-// which is stronger than v11's per-pair ordering but is the correct serial
-// model for these tests (no deadlock is possible).
+// userProfile is the synthetic `user` projection for the read slice's join:
+// name/nick_name/portrait, mirroring the columns FollowService::list() selects.
+type userProfile struct {
+	name, nickName, portrait string
+}
+
+// memRepo is an in-memory Repository + Querier: users for the existence check
+// and read-slice join, and rows keyed by the composite pair. A single mutex
+// serializes every TransactPair, which is stronger than v11's per-pair ordering
+// but is the correct serial model for these tests (no deadlock is possible).
 type memRepo struct {
 	mu    sync.Mutex
 	rows  map[pair]Row
-	users map[int64]struct{}
+	users map[int64]userProfile
 }
 
 func newMemRepo(users ...int64) *memRepo {
-	m := &memRepo{rows: map[pair]Row{}, users: map[int64]struct{}{}}
+	m := &memRepo{rows: map[pair]Row{}, users: map[int64]userProfile{}}
 	for _, u := range users {
-		m.users[u] = struct{}{}
+		m.users[u] = userProfile{}
 	}
 	return m
+}
+
+// seedProfile attaches a name/nick_name/portrait to an existing user for the
+// read-slice list join.
+func (m *memRepo) seedProfile(id int64, name, nickName, portrait string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.users[id] = userProfile{name: name, nickName: nickName, portrait: portrait}
 }
 
 func (m *memRepo) UserExists(_ context.Context, userID int64) (bool, error) {
@@ -65,6 +79,115 @@ func (m *memRepo) UserExists(_ context.Context, userID int64) (bool, error) {
 	defer m.mu.Unlock()
 	_, ok := m.users[userID]
 	return ok, nil
+}
+
+// ListFollowing implements Querier for the in-memory fixture: status=1 rows
+// where user_id=targetID, joined to the peer user's profile, ordered by
+// created_at desc then peer id asc.
+func (m *memRepo) ListFollowing(_ context.Context, targetID int64, offset, limit int) ([]FollowListItem, int, error) {
+	return m.listFollows(true, targetID, offset, limit)
+}
+
+// ListFollowers implements Querier: status=1 rows where follow_uid=targetID.
+func (m *memRepo) ListFollowers(_ context.Context, targetID int64, offset, limit int) ([]FollowListItem, int, error) {
+	return m.listFollows(false, targetID, offset, limit)
+}
+
+func (m *memRepo) listFollows(following bool, targetID int64, offset, limit int) ([]FollowListItem, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	type entry struct {
+		peerID    int64
+		mutual    bool
+		createdAt string
+	}
+	entries := make([]entry, 0, len(m.rows))
+	for key, r := range m.rows {
+		if r.Status != StatusActive {
+			continue
+		}
+		var peer int64
+		if following {
+			if key.a != targetID {
+				continue
+			}
+			peer = key.b
+		} else {
+			if key.b != targetID {
+				continue
+			}
+			peer = key.a
+		}
+		entries = append(entries, entry{peerID: peer, mutual: r.Mutual, createdAt: r.CreatedAt})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].createdAt != entries[j].createdAt {
+			return entries[i].createdAt > entries[j].createdAt
+		}
+		return entries[i].peerID < entries[j].peerID
+	})
+
+	total := len(entries)
+	start, end := offset, offset+limit
+	if start > total {
+		start = total
+	}
+	if end > total {
+		end = total
+	}
+
+	items := make([]FollowListItem, 0, end-start)
+	for _, e := range entries[start:end] {
+		p := m.users[e.peerID]
+		items = append(items, FollowListItem{
+			UserID:    e.peerID,
+			Name:      p.name,
+			NickName:  p.nickName,
+			Portrait:  p.portrait,
+			Mutual:    e.mutual,
+			CreatedAt: e.createdAt,
+		})
+	}
+	return items, total, nil
+}
+
+func (m *memRepo) IsFollowing(_ context.Context, userID, targetID int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[pair{userID, targetID}]
+	return ok && r.Status == StatusActive, nil
+}
+
+func (m *memRepo) IsMutual(_ context.Context, userID, targetID int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.rows[pair{userID, targetID}]
+	return ok && r.Status == StatusActive && r.Mutual, nil
+}
+
+func (m *memRepo) FollowingCount(_ context.Context, userID int64) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for key, r := range m.rows {
+		if key.a == userID && r.Status == StatusActive {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *memRepo) FansCount(_ context.Context, userID int64) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for key, r := range m.rows {
+		if key.b == userID && r.Status == StatusActive {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *memRepo) TransactPair(_ context.Context, a, b int64, mutate func(PairView) (Mutation, State)) (State, error) {
