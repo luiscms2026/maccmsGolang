@@ -435,3 +435,101 @@ func TestGormStoreConcurrentReplaySingleWrite(t *testing.T) {
 		t.Fatalf("balance = %d, want 5 (credited once)", got)
 	}
 }
+
+// insertLedgerRow writes one points_log row directly with an explicit
+// created_at literal and a caller-supplied unique idempotency key, for the
+// ListEntries read-path tests.
+func insertLedgerRow(t *testing.T, db *gorm.DB, uid int64, bizType, key, createdAt string) {
+	t.Helper()
+	if err := db.Exec(
+		"INSERT INTO points_log (user_id, peer_uid, points, biz_type, biz_id, idempotency_key, remarks, balance_after, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		uid, 0, 5, bizType, "", key, "", 5, createdAt,
+	).Error; err != nil {
+		t.Fatalf("insert ledger row (%s): %v", createdAt, err)
+	}
+}
+
+// TestGormStoreListEntriesScopesByUser locks the SQL-level user_id scoping: a
+// List for uid 1 never surfaces uid 2's rows.
+func TestGormStoreListEntriesScopesByUser(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	seedUser(t, db, 1, 0, 0)
+	seedUser(t, db, 2, 0, 0)
+	insertLedgerRow(t, db, 1, BizSignIn, "scope:1", "2026-12-17 09:00:00")
+	insertLedgerRow(t, db, 2, BizSignIn, "scope:2", "2026-12-17 09:00:00")
+
+	svc := New(NewGormStore(db), nil, nil)
+	res, err := svc.List(ctx, 1, "", "", "", 1, 20)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 1 || len(res.Items) != 1 || res.Items[0].UserID != 1 {
+		t.Fatalf("uid=1 list = total %d items %d, want 1/1 scoped to uid 1", res.Total, len(res.Items))
+	}
+}
+
+// TestGormStoreListFiltersDateRange locks the inclusive date-range filter over
+// the real table with literal created_at values.
+func TestGormStoreListFiltersDateRange(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	seedUser(t, db, 1, 0, 0)
+	insertLedgerRow(t, db, 1, BizSignIn, "range:1", "2026-12-16 23:59:59")
+	insertLedgerRow(t, db, 1, BizSignIn, "range:2", "2026-12-17 00:00:00")
+	insertLedgerRow(t, db, 1, BizTaskReward, "range:3", "2026-12-17 23:59:59")
+	insertLedgerRow(t, db, 1, BizSignIn, "range:4", "2026-12-18 00:00:00")
+
+	svc := New(NewGormStore(db), nil, nil)
+	res, err := svc.List(ctx, 1, "", "2026-12-17", "2026-12-17", 1, 20)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if res.Total != 2 || len(res.Items) != 2 {
+		t.Fatalf("date range: total=%d items=%d, want 2/2", res.Total, len(res.Items))
+	}
+	for _, e := range res.Items {
+		if e.CreatedAt < "2026-12-17 00:00:00" || e.CreatedAt > "2026-12-17 23:59:59" {
+			t.Fatalf("date range leaked %q", e.CreatedAt)
+		}
+	}
+}
+
+// TestGormStoreListParsesRFC3339CreatedAt locks the wave-10 T55 P1 regression:
+// a created_at value that arrives as RFC3339 (what the production parseTime=true
+// MySQL dialector scans a DATETIME into) must still match the Y-m-d date range
+// and be normalized back to the v11 'Y-m-d H:i:s' literal.
+func TestGormStoreListParsesRFC3339CreatedAt(t *testing.T) {
+	db := openTestDB(t)
+	ctx := context.Background()
+	seedUser(t, db, 1, 0, 0)
+	// Simulate the parseTime=true scan: created_at stored as RFC3339 text.
+	insertLedgerRow(t, db, 1, BizSignIn, "rfc:1", "2026-12-17T09:00:00Z")
+	insertLedgerRow(t, db, 1, BizTaskReward, "rfc:2", "2026-12-18T09:00:00Z")
+
+	svc := New(NewGormStore(db), nil, nil)
+	res, err := svc.List(ctx, 1, "", "2026-12-17", "2026-12-17", 1, 20)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	// The RFC3339 2026-12-17T09:00:00Z row must NOT be filtered out (the old
+	// string comparison treated 'T' > ' ' and dropped it).
+	if res.Total != 1 || len(res.Items) != 1 {
+		t.Fatalf("rfc3339 date range: total=%d items=%d, want 1/1", res.Total, len(res.Items))
+	}
+	if got := res.Items[0].CreatedAt; got != "2026-12-17 09:00:00" {
+		t.Fatalf("CreatedAt = %q, want normalized 2026-12-17 09:00:00", got)
+	}
+	if res.Items[0].BizType != BizSignIn {
+		t.Fatalf("biz_type = %q, want %q", res.Items[0].BizType, BizSignIn)
+	}
+
+	// With no date filter both rows come back normalized.
+	all, err := svc.List(ctx, 1, "", "", "", 1, 20)
+	if err != nil {
+		t.Fatalf("List (no date): %v", err)
+	}
+	if all.Total != 2 {
+		t.Fatalf("no-date total = %d, want 2", all.Total)
+	}
+}

@@ -40,6 +40,9 @@ func NewGormStore(db *gorm.DB) *GormStore {
 
 var _ Store = (*GormStore)(nil)
 
+// GormStore also backs the read-only List path.
+var _ LedgerLister = (*GormStore)(nil)
+
 // ApplyDelta implements Store.
 func (s *GormStore) ApplyDelta(ctx context.Context, op DeltaOp) (Result, error) {
 	// Optimistic non-locking replay pre-check (v11 findByIdempotencyKey before
@@ -246,6 +249,76 @@ func (s *GormStore) Balance(ctx context.Context, uid int64) (int64, error) {
 // FindByIdempotencyKey implements Store. It is a read-only, non-locking lookup.
 func (s *GormStore) FindByIdempotencyKey(ctx context.Context, fullKey string) (*Entry, error) {
 	return s.findByKey(ctx, fullKey, false)
+}
+
+// pointsLogRow is the read-only scan shape for ListEntries. CreatedAt is
+// scanned into a string and normalized at the boundary (see normalizeCreatedAt)
+// because the production parseTime=true MySQL dialector returns a DATETIME
+// column as RFC3339/RFC3339Nano text when database/sql converts the driver's
+// time.Time into a string column.
+type pointsLogRow struct {
+	ID           int64  `gorm:"column:id"`
+	UserID       int64  `gorm:"column:user_id"`
+	Delta        int64  `gorm:"column:points"`
+	BalanceAfter int64  `gorm:"column:balance_after"`
+	BizType      string `gorm:"column:biz_type"`
+	BizID        string `gorm:"column:biz_id"`
+	Remark       string `gorm:"column:remarks"`
+	CreatedAt    string `gorm:"column:created_at"`
+}
+
+// ListEntries implements LedgerLister: every points_log row for uid, with
+// CreatedAt normalized to the v11 'Y-m-d H:i:s' literal. The user_id predicate
+// is the SQL-level scoping that keeps other users' rows out (the service
+// narrows further by biz_type / date and the API layer owns authorization).
+func (s *GormStore) ListEntries(ctx context.Context, uid int64) ([]Entry, error) {
+	var rows []pointsLogRow
+	err := s.db.WithContext(ctx).
+		Table("points_log").
+		Select("id", "user_id", "points", "balance_after", "biz_type", "biz_id", "remarks", "created_at").
+		Where("user_id = ?", uid).
+		Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Entry, 0, len(rows))
+	for i := range rows {
+		out = append(out, Entry{
+			ID:           rows[i].ID,
+			UserID:       rows[i].UserID,
+			Delta:        rows[i].Delta,
+			BalanceAfter: rows[i].BalanceAfter,
+			BizType:      rows[i].BizType,
+			BizID:        rows[i].BizID,
+			Remark:       rows[i].Remark,
+			CreatedAt:    normalizeCreatedAt(rows[i].CreatedAt),
+		})
+	}
+	return out, nil
+}
+
+// normalizeCreatedAt converts one scanned points_log.created_at value to the
+// v11 `date('Y-m-d H:i:s')` literal the Entry.CreatedAt field documents. The
+// SQLite / parseTime=false read returns that literal already; the production
+// parseTime=true MySQL dialector scans a DATETIME column into a string as
+// RFC3339/RFC3339Nano text (carrying the DSN loc), which is rendered back in
+// its own location so the original wall-clock round-trips losslessly — fixing
+// the wave-10 T55 P1 where a RFC3339 value broke the service's lexicographic
+// date-range comparison. A blank or otherwise unparseable value is returned
+// unchanged.
+func normalizeCreatedAt(s string) string {
+	if s == "" {
+		return s
+	}
+	if _, err := time.Parse(createdLayout, s); err == nil {
+		return s
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t.Format(createdLayout)
+		}
+	}
+	return s
 }
 
 // findByKey reads the committed row for fullKey. When forUpdate is true it
