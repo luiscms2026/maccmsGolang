@@ -123,8 +123,24 @@ type Store interface {
 	// Load returns the stored values for a scope, or an empty map when none
 	// exist.
 	Load(ctx context.Context, scope string) (map[string]any, error)
-	// Save atomically replaces the stored values for a scope.
+	// Save persists the given values for a scope. The exact semantics are the
+	// implementation's: MemoryStore replaces the scope, the config-table
+	// adapter upserts the given keys. Service.Update prefers ScopeUpdater (when
+	// available) for the atomic partial-update path instead of Save.
 	Save(ctx context.Context, scope string, values map[string]any) error
+}
+
+// ScopeUpdater is an optional Store capability. Stores that can apply a partial
+// update atomically — reading the current scope and persisting only the
+// submitted keys inside one transaction that holds the scope row lock — implement
+// it. The config-table adapter and MemoryStore do; simple test doubles that only
+// implement Load/Save fall back to the read-merge-write path.
+type ScopeUpdater interface {
+	// UpdateScope atomically persists the keys present in patch (keys absent
+	// from patch keep their stored value) within a transaction that holds the
+	// scope row lock (v11 `SELECT ... FOR UPDATE`), and returns the resulting
+	// stored values.
+	UpdateScope(ctx context.Context, scope string, patch map[string]any) (map[string]any, error)
 }
 
 // MemoryStore is an in-memory Store. It is intended for tests and local
@@ -167,6 +183,28 @@ func (m *MemoryStore) Save(_ context.Context, scope string, values map[string]an
 	return nil
 }
 
+// UpdateScope implements ScopeUpdater: it merges the patch into the scope's
+// stored values under the write lock and returns the resulting map. Keys absent
+// from the patch keep their stored value, so concurrent partial updates to
+// different keys in the same scope never lose each other's writes.
+func (m *MemoryStore) UpdateScope(_ context.Context, scope string, patch map[string]any) (map[string]any, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	src, ok := m.values[scope]
+	if !ok {
+		src = make(map[string]any, len(patch))
+		m.values[scope] = src
+	}
+	for k, v := range patch {
+		src[k] = cloneValue(v)
+	}
+	out := make(map[string]any, len(src))
+	for k, v := range src {
+		out[k] = cloneValue(v)
+	}
+	return out, nil
+}
+
 // Service implements the D01 CMS settings slice: whitelist, partial update and
 // secret masking.
 type Service struct {
@@ -191,15 +229,56 @@ func (s *Service) Get(ctx context.Context, scope string) (map[string]any, error)
 	if err != nil {
 		return nil, err
 	}
+	return applyDefaults(sc, stored), nil
+}
+
+// applyDefaults builds the schema-complete view of a scope: every declared field
+// is present, taking the stored value (re-typed per the field schema, mirroring
+// v11 ConfigService get()'s read-cast) or the field default when absent.
+func applyDefaults(sc *Scope, stored map[string]any) map[string]any {
 	out := make(map[string]any, len(sc.Fields))
 	for _, f := range sc.Fields {
 		if v, ok := stored[f.Name]; ok {
-			out[f.Name] = cloneValue(v)
+			out[f.Name] = normalizeValue(f, v)
 		} else {
 			out[f.Name] = cloneValue(f.Default)
 		}
 	}
-	return out, nil
+	return out
+}
+
+// viewForAdmin is the admin-facing view of a scope for the Update response: the
+// schema-complete map (defaults applied, values re-typed) with non-empty secret
+// fields masked. It reuses applyDefaults so the write response is byte-identical
+// in shape to GetForAdmin.
+func (s *Service) viewForAdmin(sc *Scope, stored map[string]any) map[string]any {
+	return s.mask(sc.Name, applyDefaults(sc, stored))
+}
+
+// normalizeValue re-types a stored value to the field's schema type. The config
+// table stores every value as JSON, so numbers decode back as float64; v11
+// ConfigService get() casts them per field schema on read. Without this a TypeInt
+// field would read back as float64 from the config store but int64 from
+// MemoryStore, breaking downstream type assertions.
+func normalizeValue(f Field, v any) any {
+	switch f.Type {
+	case TypeInt:
+		if n, ok := normalizeInt(v); ok {
+			return n
+		}
+	case TypeDecimal:
+		switch n := v.(type) {
+		case int:
+			return float64(n)
+		case int32:
+			return float64(n)
+		case int64:
+			return float64(n)
+		case float64:
+			return n
+		}
+	}
+	return cloneValue(v)
 }
 
 // GetForAdmin returns the admin-facing view of a scope: non-empty secret fields
@@ -245,6 +324,21 @@ func (s *Service) Update(ctx context.Context, scope string, patch map[string]any
 		normalized[key] = v
 	}
 
+	// Prefer the atomic scope-lock path (config table, MemoryStore): the
+	// read-merge-write happens inside the store's transaction holding the scope
+	// row lock, and only the submitted keys are persisted (v11 upserts per key).
+	// This makes concurrent partial updates to the same scope serialise instead
+	// of losing each other's keys.
+	if updater, ok := s.store.(ScopeUpdater); ok {
+		stored, err := updater.UpdateScope(ctx, scope, normalized)
+		if err != nil {
+			return nil, err
+		}
+		return s.viewForAdmin(sc, stored), nil
+	}
+
+	// Legacy fallback for stores that only implement Load+Save (simple test
+	// doubles): read current, merge, save the full scope.
 	current, err := s.Get(ctx, scope)
 	if err != nil {
 		return nil, err
