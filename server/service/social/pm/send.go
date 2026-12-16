@@ -21,10 +21,11 @@
 // The package stays self-contained and side-effect free: persistence, the
 // follow-relationship reads, the word filter, the rate limiter, the SSE
 // broadcaster and the notifier are all injected contracts (see SendStore,
-// FollowReader, WordFilter, RateLimiter, Broadcaster, Notifier), so a later
-// GORM/Valkey adapter wires the real tables without touching this slice.
-// Tests run against synthetic in-memory fakes; no database, cache, network or
-// real data is touched.
+// FollowReader, WordFilter, RateLimiter, Broadcaster, Notifier). store.go
+// wires the real user/user_pm/user_block tables via the GORM SendStore; the
+// follow reads, word filter, rate limiter, SSE broadcaster and notifier remain
+// integrator-wired. Unit tests run against synthetic in-memory fakes; no
+// database, cache, network or real data is touched by the pure slice.
 package pm
 
 import (
