@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body class="mine-info-body">
+<header class="mine-shell-header mine-shell-header--compact">
+  <div class="mine-shell-header__inner">
+    <a class="mine-shell-header__back" href="/user/index" aria-label="返回上一层">返回</a>
+    <strong class="mine-shell-header__title">{{or .PageTitle "资料设置"}}</strong>
+  </div>
+</header>
+
+<main class="mine-info" data-size="content">
+  <div class="k-formstats" aria-label="账户概览">
+    <div class="k-formstats__card">
+      <span class="k-formstats__label">金币</span>
+      <span class="k-formstats__val">{{.User.Points}}</span>
+    </div>
+    <div class="k-formstats__card">
+      <span class="k-formstats__label">会员组</span>
+      <span class="k-formstats__val" title="{{.User.GroupLabel}}">{{.User.GroupLabel}}</span>
+    </div>
+    <div class="k-formstats__card">
+      <span class="k-formstats__label">到期</span>
+      <span class="k-formstats__val">{{.User.ExpireLabel}}</span>
+    </div>
+  </div>
+
+  <section class="k-formcard">
+    <header class="k-formcard__head">
+      <h1 class="k-formcard__title">个人信息</h1>
+      <p class="k-formcard__desc">昵称、头像与账号设置</p>
+    </header>
+
+    <form id="fm" class="k-form" method="post" action="/api/user/profile">
+      <div class="k-form__row">
+        <span class="k-form__label">用户名</span>
+        <span class="k-form__static">{{.User.Name}}</span>
+      </div>
+      <div class="k-form__row k-form__row--stack">
+        <label class="k-form__label" for="info_nick">昵称</label>
+        <div class="k-form__control">
+          <input id="info_nick" type="text" name="nick_name" value="{{.User.NickName}}" placeholder="请输入昵称" maxlength="40">
+        </div>
+      </div>
+      <div class="k-form__row k-form__row--stack">
+        <label class="k-form__label" for="info_qq">QQ</label>
+        <div class="k-form__control">
+          <input id="info_qq" type="text" name="qq" value="{{.User.QQ}}" placeholder="请输入QQ号码" inputmode="numeric" maxlength="15">
+        </div>
+      </div>
+      <div class="k-form__row k-form__row--stack">
+        <label class="k-form__label" for="info_q">密保问题</label>
+        <div class="k-form__control">
+          <input id="info_q" type="text" name="user_question" value="{{.User.Question}}" maxlength="255" placeholder="请输入密保问题">
+        </div>
+      </div>
+      <div class="k-form__actions">
+        <a class="k-btn k-btn--ghost" href="/user/portrait">更换头像</a>
+        <button type="button" class="k-btn k-btn--primary" id="btn_submit">保存</button>
+      </div>
+    </form>
+  </section>
+</main>
+</body>
+</html>
