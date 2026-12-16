@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.Type.Name}} - {{.SiteName}}{{end}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="type-index-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+<h1 class="type-name">{{.Type.Name}}</h1>
+</header>
+</div>
+<main class="site-main">
+<div class="mac-catalog-show mac-catalog-show--filter-collapsed" data-mid="{{.Type.Mid}}" data-type-id="{{.Type.ID}}">
+  <div class="mac-catalog-filter-head__sort">
+    <div class="mac-catalog-filter-head__sort-inner">
+      <ul class="screen_list">
+        <li><a href="{{.Pager.Base}}?order=time">最新</a></li>
+        <li><a href="{{.Pager.Base}}?order=hits">人气</a></li>
+        {{if ne .Type.Mid 8}}<li><a href="{{.Pager.Base}}?order=score">评分</a></li>{{end}}
+      </ul>
+      <span class="sx_total">共有 <em class="mac_total">{{.Pager.Total}}</em>{{.TotalUnit}}</span>
+    </div>
+  </div>
+
+  {{if .Items}}
+  {{if .Type.IsArt}}
+  <ul class="artlist artlist--novel mac-catalog-show__list" role="list">
+    {{range .Items}}
+    <li class="artlist_item{{if not .Thumb}} no_artpic{{end}}">
+      <div class="artlist_txt">
+        <h4 class="artlist_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></h4>
+        {{if .Blurb}}<p class="artzy">{{.Blurb}}</p>{{end}}
+        <p class="artty">
+          {{if .Remarks}}<span class="artlist_status">{{.Remarks}}</span>{{end}}
+          {{if .Author}}<span class="artlist_author">{{.Author}}</span>{{end}}
+          {{if .UpdatedAt}}<span class="artlist_time">{{.UpdatedAt}}</span>{{end}}
+          {{if .Hits}}<span class="artyd">{{.Hits}}阅读</span>{{end}}
+        </p>
+      </div>
+      {{if .Thumb}}<div class="artlist_img"><a class="artlist_thumb" href="{{.URL}}" title="{{.Title}}" aria-hidden="true" tabindex="-1"><img src="{{.Thumb}}" alt="{{.Title}}" loading="lazy"></a></div>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <ul class="vodlist mac-catalog-show__grid vod-show-grid">
+    {{range .Items}}
+    <li class="vodlist_item vod-show-item">
+      <a class="vodlist_thumb vod-show_thumb" href="{{.URL}}" title="{{.Title}}">
+        {{if .Thumb}}<img src="{{.Thumb}}" alt="{{.Title}}" loading="lazy">{{end}}
+        {{if .Remarks}}<span class="pic_text">{{.Remarks}}</span>{{end}}
+      </a>
+      <div class="vodlist_titbox vod-show_titbox">
+        <p class="vodlist_title vod-show_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></p>
+        {{if .Sub}}<p class="vodlist_sub vod-show_sub">{{.Sub}}</p>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+  {{else}}
+  <div class="mac-catalog-show__empty">
+    <div class="no-data">
+      <div class="nodata-img"></div>
+      <p class="nodata-txt">暂无内容</p>
+    </div>
+  </div>
+  {{end}}
+</div>
+</main>
+{{if .Pager.HasPages}}
+<nav class="mac-paging" aria-label="分页">
+  <ul class="page">
+    <li><a href="{{.Pager.Base}}?page=1"{{if eq .Pager.Page 1}} class="btns_disad"{{end}}>首页</a></li>
+    <li><a href="{{.Pager.Base}}?page={{.Pager.PrevPage}}"{{if eq .Pager.Page 1}} class="btns_disad"{{end}}>上一页</a></li>
+    {{if .Pager.ShowFirstGap}}
+    <li><a href="{{.Pager.Base}}?page=1">1</a></li>
+    <li><span class="btns_disad">...</span></li>
+    {{end}}
+    {{range .Pager.Pages}}
+    <li{{if eq . $.Pager.Page}} class="active"{{end}}><a href="{{$.Pager.Base}}?page={{.}}">{{.}}</a></li>
+    {{end}}
+    {{if .Pager.ShowLastGap}}
+    <li><span class="btns_disad">...</span></li>
+    <li><a href="{{.Pager.Base}}?page={{.Pager.TotalPages}}">{{.Pager.TotalPages}}</a></li>
+    {{end}}
+    <li><a href="{{.Pager.Base}}?page={{.Pager.NextPage}}"{{if eq .Pager.Page .Pager.TotalPages}} class="btns_disad"{{end}}>下一页</a></li>
+    <li><a href="{{.Pager.Base}}?page={{.Pager.TotalPages}}"{{if eq .Pager.Page .Pager.TotalPages}} class="btns_disad"{{end}}>尾页</a></li>
+  </ul>
+  <div class="page_tips">第 {{.Pager.Page}} / 共 {{.Pager.TotalPages}} 页</div>
+</nav>
+{{end}}
+</body>
+</html>
