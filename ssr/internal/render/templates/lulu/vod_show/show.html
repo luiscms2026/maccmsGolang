@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.PageTitle}}</span>
+  </header>
+
+  <h1 class="k-page__title">{{.PageTitle}}</h1>
+
+  {{if .Children}}
+  <nav class="k-chips k-chips--filters" aria-label="筛选">
+    <a class="k-chips__all" href="{{.ChannelBaseOr}}">全部</a>
+    {{range .FilterChildren}}<a href="{{$.ChannelBaseOr}}?tid={{.ID}}">{{.Name}}</a>{{end}}
+  </nav>
+  <nav class="k-chips k-chips--filters" aria-label="年份">
+    <span class="k-chips__label">年份</span>
+    <a class="k-chips__all" href="{{.ChannelBaseOr}}">全部</a>
+    {{range .YearFilter}}<a href="{{$.ChannelBaseOr}}?year={{.}}">{{.}}</a>{{end}}
+  </nav>
+  {{end}}
+
+  {{if .Items}}
+  <div class="k-grid">
+    {{range .Items}}
+    <a class="k-lcard" href="{{$.CardHref .}}">
+      <span class="k-lcard__poster">
+        {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="{{$.PosterPlaceholder}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+        {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+      </span>
+      {{if .Title}}<span class="k-lcard__title">{{.Title}}</span>{{end}}
+      {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+  {{if .Pagination.HasPager}}
+  <nav class="k-pager" aria-label="分页导航">
+    {{if .Pagination.Prev}}<a class="k-pager__prev" rel="prev" href="{{.Pagination.Prev}}">上一页</a>{{else}}<span class="k-pager__prev is-disabled">上一页</span>{{end}}
+    <span class="k-pager__summary">{{.Pagination.Page}}/{{.Pagination.TotalPages}}</span>
+    {{if .Pagination.Next}}<a class="k-pager__next" rel="next" href="{{.Pagination.Next}}">下一页</a>{{else}}<span class="k-pager__next is-disabled">下一页</span>{{end}}
+  </nav>
+  {{end}}
+  {{else}}
+  <div class="k-rail-empty">{{if .EmptyText}}{{.EmptyText}}{{else}}暂无内容{{end}}</div>
+  {{end}}
+</div>
+</body>
+</html>
