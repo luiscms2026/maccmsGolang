@@ -78,6 +78,20 @@ func TestD09(t *testing.T) {
 		t.Run("below_min_zero_side_effect", testG02BelowMinZeroSideEffect)
 		t.Run("extra_key_422", testG02ExtraKey422)
 	})
+	t.Run("G02_gorm", func(t *testing.T) {
+		t.Run("gorm_persists_status0_row", testGormPersistsStatus0Row)
+		t.Run("gorm_collision_retries", testGormCollisionRetries)
+		t.Run("gorm_collision_exhausted_500", testGormCollisionExhausted500)
+		t.Run("gorm_below_min_zero_side_effect", testGormBelowMinZeroSideEffect)
+	})
+	t.Run("show_order", func(t *testing.T) {
+		t.Run("own_order_visible", testShowOrderOwnVisible)
+		t.Run("other_user_404", testShowOrderOtherUser404)
+		t.Run("missing_404", testShowOrderMissing404)
+		t.Run("gorm_own_visible", testGormShowOrderOwnVisible)
+		t.Run("gorm_not_yours_404", testGormShowOrderNotYours404)
+		t.Run("gorm_missing_404", testGormShowOrderMissing404)
+	})
 }
 
 // testG02RechargePricingPersisted is the D09 G2 acceptance: amount 10.00 元 ×
@@ -204,6 +218,66 @@ func testG02ExtraKey422(t *testing.T) {
 	if req.AmountCents != 1000 || req.CouponID == nil || *req.CouponID != 9 ||
 		req.PayType != "1" || req.Payment != "codepay" {
 		t.Fatalf("req = %+v, want amount=1000 coupon=9 pay_type=1 payment=codepay", req)
+	}
+}
+
+// ---- ShowOrder (V36803) --------------------------------------------------
+
+// testShowOrderOwnVisible is the V36803 positive example on the service level:
+// the owner reads back their own order by code.
+func testShowOrderOwnVisible(t *testing.T) {
+	svc, _ := newService(t, PayConfig{Scale: 100, MinCents: 100, Driver: "alipay"},
+		openCatalog("alipay"), nil, nil)
+
+	created, err := svc.CreateOrder(context.Background(), 7, 1000, nil, "", "")
+	if err != nil {
+		t.Fatalf("CreateOrder err = %v", err)
+	}
+
+	got, err := svc.ShowOrder(context.Background(), 7, created.Code)
+	if err != nil {
+		t.Fatalf("ShowOrder err = %v, want nil", err)
+	}
+	if got.Code != created.Code || got.Points != 1000 || got.Price != "10.00" ||
+		got.Status != StatusPending || got.PayType != "alipay" {
+		t.Fatalf("ShowOrder = %+v, want code=%q points=1000 price=10.00 status=0 pay_type=alipay",
+			got, created.Code)
+	}
+}
+
+// testShowOrderOtherUser404 is the ownership negative example: the same code
+// requested by a different member is not_found (404), merged with the missing
+// case and never leaking the row.
+func testShowOrderOtherUser404(t *testing.T) {
+	svc, _ := newService(t, PayConfig{Scale: 100, MinCents: 100, Driver: "alipay"},
+		openCatalog("alipay"), nil, nil)
+
+	created, err := svc.CreateOrder(context.Background(), 7, 1000, nil, "", "")
+	if err != nil {
+		t.Fatalf("CreateOrder err = %v", err)
+	}
+
+	_, err = svc.ShowOrder(context.Background(), 8, created.Code)
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ShowOrder(other user) err = %v, want ErrNotFound", err)
+	}
+}
+
+// testShowOrderMissing404 is the missing-code negative example: an unknown code
+// is not_found (404) with the v11 machine code.
+func testShowOrderMissing404(t *testing.T) {
+	svc, _ := newService(t, PayConfig{Scale: 100, MinCents: 100, Driver: "alipay"},
+		openCatalog("alipay"), nil, nil)
+
+	_, err := svc.ShowOrder(context.Background(), 7, "PAY20261215120000999999")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ShowOrder(missing) err = %v, want ErrNotFound", err)
+	}
+	if got := Code(err); got != CodeNotFound {
+		t.Fatalf("Code(err) = %q, want %q", got, CodeNotFound)
+	}
+	if got := HTTPStatus(err); got != 404 {
+		t.Fatalf("HTTPStatus(err) = %d, want 404", got)
 	}
 }
 
@@ -412,6 +486,7 @@ func TestCodeAndHTTPStatus(t *testing.T) {
 		{ErrValidationFailed, "validation_failed", 422},
 		{ErrPayDriverNotSupported, "pay_driver_not_supported", 422},
 		{ErrInternalError, "internal_error", 500},
+		{ErrNotFound, "not_found", 404},
 		{ErrCodeCollision, "", 0},          // internal signal, not surfaced to the HTTP layer
 		{quote.ErrValidationFailed, "", 0}, // the order package translates quote errors; it does not map them directly
 	}

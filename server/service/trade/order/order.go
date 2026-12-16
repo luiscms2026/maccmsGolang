@@ -1,9 +1,11 @@
-// Package order implements the D09 recharge-order creation slice
-// (POST /api/trade/orders → OrderService.CreateOrder): the four-key input
+// Package order implements the D09 recharge-order slice
+// (POST /api/trade/orders → OrderService.CreateOrder, and
+// GET /api/trade/orders/{code} → OrderService.ShowOrder): the four-key input
 // whitelist, the server-side pricing (points = scale × amountCents/100, a
-// coupon only reduces cash — never points), the minimum-recharge gate, and the
-// uk_code collision retry that inserts exactly one status=0 payment_order row.
-// It mirrors v11 OrderService::createOrder/placeOrder/insertOrderRow
+// coupon only reduces cash — never points), the minimum-recharge gate, the
+// uk_code collision retry that inserts exactly one status=0 payment_order row,
+// and the owner-scoped single-order read. It mirrors v11
+// OrderService::createOrder/placeOrder/insertOrderRow/showOrder
 // (app/common/service/trade/OrderService.php).
 //
 // A02 (payment is config-only) applies here in full: this slice never
@@ -15,9 +17,11 @@
 //
 // The package is self-contained: persistence is expressed through the Store
 // interface (service.go), the coupon cash discount through the CouponPricer
-// interface, and config.pay through the ConfigSource interface. Tests run
-// against in-memory fakes with synthetic values only; no database, network or
-// real data is involved.
+// interface, and config.pay through the ConfigSource interface. MemoryStore
+// backs tests and local dev; GormStore (gorm_store.go) adapts the same Store
+// interface to the real payment_order table. Tests run against in-memory fakes
+// and a synthetic SQLite schema with synthetic values only; no live database,
+// network or real data is involved.
 package order
 
 import (
@@ -65,6 +69,9 @@ const (
 	// CodeInternalError mirrors v11 `internal_error` (500): the order code
 	// could not be made unique within MaxCodeRetry attempts.
 	CodeInternalError = "internal_error"
+	// CodeNotFound mirrors v11 `not_found` (404): ShowOrder could not find a
+	// payment_order row with this code owned by this member.
+	CodeNotFound = "not_found"
 )
 
 // Sentinel errors returned by this package. They are returned directly
@@ -81,6 +88,10 @@ var (
 	ErrPayDriverNotSupported = errors.New("order: pay_driver_not_supported")
 	// ErrInternalError is returned when MaxCodeRetry collisions were exhausted.
 	ErrInternalError = errors.New("order: internal_error")
+	// ErrNotFound is returned by ShowOrder when no payment_order row exists for
+	// this code and this member (v11 showOrder merges "code does not exist" and
+	// "code belongs to another member" into one not_found 404).
+	ErrNotFound = errors.New("order: not_found")
 	// ErrCodeCollision is the internal Store signal that a generated code
 	// already exists (uk_code). It is not a v11 machine code: the service
 	// consumes it to retry and never surfaces it to the HTTP layer.
@@ -98,17 +109,21 @@ func Code(err error) string {
 		return CodePayDriverNotSupported
 	case errors.Is(err, ErrInternalError):
 		return CodeInternalError
+	case errors.Is(err, ErrNotFound):
+		return CodeNotFound
 	default:
 		return ""
 	}
 }
 
-// HTTPStatus returns the v11 HTTP status for err (422/500), or 0 when err is
-// not one of this package's sentinels.
+// HTTPStatus returns the v11 HTTP status for err (404/422/500), or 0 when err
+// is not one of this package's sentinels.
 func HTTPStatus(err error) int {
 	switch {
 	case errors.Is(err, ErrValidationFailed), errors.Is(err, ErrPayDriverNotSupported):
 		return 422
+	case errors.Is(err, ErrNotFound):
+		return 404
 	case errors.Is(err, ErrInternalError):
 		return 500
 	default:
@@ -132,4 +147,11 @@ type Order struct {
 	Price   string
 	Points  int64  // credited points: scale × original (pre-coupon) yuan, truncated
 	PayType string // selected channel (driver id)
+	// PaidAt is the payment completion timestamp. It is always nil for rows
+	// written by CreateOrder: A02 (payment is config-only) means no payment
+	// callback ever writes it in this slice; the field exists so ShowOrder can
+	// round-trip the column the way v11 showOrder returns it.
+	PaidAt *time.Time
+	// CreatedAt is the row's insertion timestamp (payment_order.created_at).
+	CreatedAt time.Time
 }
