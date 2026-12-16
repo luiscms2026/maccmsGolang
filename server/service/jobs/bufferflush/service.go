@@ -61,6 +61,42 @@ type FlushAllResult struct {
 	Results []NameResult // per-name outcome (one entry per registered name)
 }
 
+// FailedNames returns the names whose flush errored this pass (each kept its
+// data in Valkey for the next flush — v11 per-name fault isolation).
+func (r FlushAllResult) FailedNames() []NameResult {
+	out := make([]NameResult, 0)
+	for _, nr := range r.Results {
+		if nr.Err != nil {
+			out = append(out, nr)
+		}
+	}
+	return out
+}
+
+// Summary renders the pass as the v11 buffer:flush-all command output: one line
+// per name (an error line for a failed name, "N 个批次，M 行" for a locked
+// name, "已有刷写者，本次跳过" for a contended name) plus a total line. The
+// schedule.run worker records this text into run.output even though the overall
+// pass still exits 0 (v11 BufferFlushAll::execute returns 0 while printing
+// per-name <error>/<info> lines), so a failed name is always visible and an
+// empty flush ("0 个批次，0 行") is distinguishable from an all-failed flush.
+func (r FlushAllResult) Summary() string {
+	var b strings.Builder
+	for _, nr := range r.Results {
+		if nr.Err != nil {
+			fmt.Fprintf(&b, "%s：刷写异常，已跳过（%v）\n", nr.Name, nr.Err)
+			continue
+		}
+		if nr.Result.Locked {
+			fmt.Fprintf(&b, "%s：%d 个批次，%d 行\n", nr.Name, nr.Result.Batches, nr.Result.Rows)
+		} else {
+			fmt.Fprintf(&b, "%s：已有刷写者，本次跳过\n", nr.Name)
+		}
+	}
+	fmt.Fprintf(&b, "共处理 %d 个缓冲名（%d 个本次实际拿到锁）", r.Names, r.Flushed)
+	return b.String()
+}
+
 // valkeyClient is the narrow Valkey command surface the flush service needs.
 // Production adapts redis.Cmdable; tests use an in-memory fake. It is
 // deliberately read/rename/hdel-shaped — no DEL/FLUSH of the counter hash except

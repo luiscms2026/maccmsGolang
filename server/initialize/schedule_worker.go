@@ -35,7 +35,10 @@ import (
 // 已交付处理器：
 //   - buffer_flush → buffer:flush-all → bufferflush.Service.FlushAll（真实批次
 //     刷写：锁 → RENAME 抽取 → 分块 → 业务表 upsert + buffer_flush_log → HDEL
-//     → 崩溃恢复去重；故障隔离按 name 逐个继续）。
+//     → 崩溃恢复去重；故障隔离按 name 逐个继续）。FlushAll 的逐 name 结果渲染成
+//     命令输出（v11 BufferFlushAll 的 <info>/<error> 行），由 Worker 写进
+//     run.output —— 单个 name 失败可见且可与「成功空刷」区分，而整体仍 exit 0
+//     （v11 契约）。
 //
 // 未交付处理器（fail-closed，run 置 failed）：vod:publish-due、meili:check-tasks、
 // user:expire-vip、collect:dispatch-due、push:dispatch-due、search:hot-refresh、
@@ -46,16 +49,16 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 	// Valkey 键 + 真实业务表 Flusher）。db/rdb 缺失时 FlushAll 自身 fail-closed。
 	flusher := bufferflush.New(bufferflush.DefaultRegistry(), db, rdb, "")
 
-	return func(ctx context.Context, entry schedule.Entry) error {
+	return func(ctx context.Context, entry schedule.Entry) (string, error) {
 		switch entry.Key {
 		case "buffer_flush":
-			_, err := flusher.FlushAll(ctx)
+			res, err := flusher.FlushAll(ctx)
 			if err != nil {
-				return fmt.Errorf("buffer:flush-all: %w", err)
+				return "", fmt.Errorf("buffer:flush-all: %w", err)
 			}
-			return nil
+			return res.Summary(), nil
 		default:
-			return fmt.Errorf("schedule command not implemented: %s (%s)", entry.Command, entry.Key)
+			return "", fmt.Errorf("schedule command not implemented: %s (%s)", entry.Command, entry.Key)
 		}
 	}
 }
@@ -95,22 +98,47 @@ const (
 //
 // 启动后消费循环带瞬断恢复：任意 BLPop/FinishRun 瞬态基础设施错误只中止一次迭代，
 // 记日志后按退避重试，绝不永久退出 goroutine（P2.2 修复）。
-func StartScheduleWorker() {
+//
+// 返回的 stop 取消消费循环并等待其退出（有界：BLPop 随 ctx 取消立即返回）。调用方
+// 可忽略返回值（生产 core.RunServer 无需停）；集成测试用它停 worker，避免残留
+// goroutine 在全局依赖被清理后空转/panic（check-command-2 P1#3 修复）。
+func StartScheduleWorker() (stop func()) {
 	if global.GVA_DB == nil || global.GVA_REDIS == nil {
-		global.GVA_LOG.Error("schedule worker: database or valkey not ready, consumer not started (fail-closed)")
-		return
+		if global.GVA_LOG != nil {
+			global.GVA_LOG.Error("schedule worker: database or valkey not ready, consumer not started (fail-closed)")
+		}
+		return func() {}
 	}
 	worker := NewScheduleWorker(global.GVA_DB, global.GVA_REDIS)
-	go runScheduleConsumerLoop(worker, context.Background(), initialWorkerBackoff)
-	global.GVA_LOG.Info("schedule worker started")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = runScheduleConsumerLoop(worker, ctx, initialWorkerBackoff)
+	}()
+	if global.GVA_LOG != nil {
+		global.GVA_LOG.Info("schedule worker started")
+	}
+	return func() {
+		cancel()
+		<-done
+	}
 }
 
 // runScheduleConsumerLoop 驱动消费循环并做瞬断恢复：Run 因基础设施错误返回时
-// 记日志、按退避等待后重试；ctx 取消（仅测试路径）时返回。这是生产
+// 记日志、按退避等待后重试；ctx 取消（测试 stop / 生产关闭）时返回。这是生产
 // StartScheduleWorker 启动的 goroutine 主体，抽成函数以便用假 consumer 做瞬断
 // 恢复回归；initial 是首退避时长，生产传 initialWorkerBackoff，测试传更小值以
 // 快速回归。
+//
+// 日志在函数入口做一次快照：循环可能比其调用者活得久（集成测试停 worker 前会先
+// 清理 global.GVA_LOG），入口之后不再读全局，快照非 nil 即安全，nil 则退回
+// zap.NewNop()——绝不因清理时序在重试日志处空指针 panic。
 func runScheduleConsumerLoop(consumer scheduleConsumer, ctx context.Context, initial time.Duration) error {
+	log := global.GVA_LOG
+	if log == nil {
+		log = zap.NewNop()
+	}
 	backoff := initial
 	for {
 		if ctx.Err() != nil {
@@ -123,7 +151,7 @@ func runScheduleConsumerLoop(consumer scheduleConsumer, ctx context.Context, ini
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		global.GVA_LOG.Error("schedule worker iteration failed, retrying", zap.Error(err), zap.Duration("backoff", backoff))
+		log.Error("schedule worker iteration failed, retrying", zap.Error(err), zap.Duration("backoff", backoff))
 		select {
 		case <-time.After(backoff):
 		case <-ctx.Done():

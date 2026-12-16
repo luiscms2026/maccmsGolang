@@ -51,7 +51,7 @@ func newWorkerWithMemoryStore(t *testing.T, queue queuePopClient, runner Runner)
 	store.SeedLock("buffer_flush", "idle", 0, true)
 	store.SeedLock("update_check", "idle", 0, true)
 	if runner == nil {
-		runner = func(context.Context, Entry) error { return nil }
+		runner = func(context.Context, Entry) (string, error) { return "", nil }
 	}
 	w := NewWorker(DefaultRegistry(), store, runner, queue, "")
 	w.now = func() time.Time { return time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC) }
@@ -79,12 +79,12 @@ func TestWorkerRunOnceCompletesRun(t *testing.T) {
 	store.mu.Unlock()
 
 	var ran bool
-	runner := func(_ context.Context, e Entry) error {
+	runner := func(_ context.Context, e Entry) (string, error) {
 		ran = true
 		if e.Key != "buffer_flush" || e.Command != "buffer:flush-all" {
 			t.Fatalf("runner got entry %+v, want buffer_flush/buffer:flush-all", e)
 		}
-		return nil
+		return "buffer:flush-all 命令输出", nil
 	}
 
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: run.ID, Key: "buffer_flush"})}
@@ -111,6 +111,9 @@ func TestWorkerRunOnceCompletesRun(t *testing.T) {
 	}
 	if got.FinishedAt == nil {
 		t.Fatal("run finished_at = nil, want set")
+	}
+	if got.Output == nil || *got.Output != "buffer:flush-all 命令输出" {
+		t.Fatalf("run output = %v, want the runner command output (written even on success)", got.Output)
 	}
 	status, current, enabled, ok := store.Lock("buffer_flush")
 	if !ok {
@@ -140,8 +143,8 @@ func TestWorkerRunOnceCommandFailure(t *testing.T) {
 	store.mu.Unlock()
 
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: run.ID, Key: "buffer_flush"})}
-	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) error {
-		return errors.New("command blew up")
+	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) (string, error) {
+		return "", errors.New("command blew up")
 	}, queue, "")
 	w.now = func() time.Time { return time.Date(2026, 9, 22, 0, 1, 0, 0, time.UTC) }
 
@@ -182,9 +185,9 @@ func TestWorkerRunOnceSkipsNonRunning(t *testing.T) {
 
 	ran := false
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: run.ID, Key: "buffer_flush"})}
-	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) error {
+	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) (string, error) {
 		ran = true
-		return nil
+		return "", nil
 	}, queue, "")
 
 	processed, err := w.RunOnce(context.Background())
@@ -204,9 +207,9 @@ func TestWorkerRunOnceUnknownRun(t *testing.T) {
 	store := NewMemoryStore()
 	store.SeedLock("buffer_flush", "idle", 0, true)
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: 999, Key: "buffer_flush"})}
-	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) error {
+	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) (string, error) {
 		t.Fatal("runner must not run for an unknown run")
-		return nil
+		return "", nil
 	}, queue, "")
 
 	processed, err := w.RunOnce(context.Background())
@@ -222,7 +225,7 @@ func TestWorkerRunOnceUnknownRun(t *testing.T) {
 // 无 error。
 func TestWorkerIdleNoJob(t *testing.T) {
 	queue := &fakePopClient{cmd: popNil()}
-	w := NewWorker(DefaultRegistry(), NewMemoryStore(), func(context.Context, Entry) error { return nil }, queue, "")
+	w := NewWorker(DefaultRegistry(), NewMemoryStore(), func(context.Context, Entry) (string, error) { return "", nil }, queue, "")
 
 	processed, err := w.RunOnce(context.Background())
 	if err != nil {
@@ -239,7 +242,7 @@ func TestWorkerIdleNoJob(t *testing.T) {
 // TestWorkerNilQueueFailsClosed 锁定缺失队列依赖时 fail-closed：不 panic、返回
 // 错误，绝不静默成功。
 func TestWorkerNilQueueFailsClosed(t *testing.T) {
-	w := NewWorker(DefaultRegistry(), NewMemoryStore(), func(context.Context, Entry) error { return nil }, nil, "")
+	w := NewWorker(DefaultRegistry(), NewMemoryStore(), func(context.Context, Entry) (string, error) { return "", nil }, nil, "")
 	if _, err := w.RunOnce(context.Background()); err == nil {
 		t.Fatal("RunOnce(nil queue) error = nil, want error (fail closed)")
 	}
@@ -250,7 +253,7 @@ func TestWorkerNilQueueFailsClosed(t *testing.T) {
 // 即失败，任务不出队）。
 func TestWorkerNilStoreFailsClosed(t *testing.T) {
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: 1, Key: "buffer_flush"})}
-	w := NewWorker(DefaultRegistry(), nil, func(context.Context, Entry) error { return nil }, queue, "")
+	w := NewWorker(DefaultRegistry(), nil, func(context.Context, Entry) (string, error) { return "", nil }, queue, "")
 	if _, err := w.RunOnce(context.Background()); err == nil {
 		t.Fatal("RunOnce(nil store) error = nil, want error (fail closed)")
 	}
@@ -276,7 +279,7 @@ func TestWorkerNilRunnerFailsClosed(t *testing.T) {
 // （原实现在 registry.Get 处空指针 panic）、返回错误，且绝不弹出任务。
 func TestWorkerNilRegistryFailsClosed(t *testing.T) {
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: 1, Key: "buffer_flush"})}
-	w := NewWorker(nil, NewMemoryStore(), func(context.Context, Entry) error { return nil }, queue, "")
+	w := NewWorker(nil, NewMemoryStore(), func(context.Context, Entry) (string, error) { return "", nil }, queue, "")
 	if _, err := w.RunOnce(context.Background()); err == nil {
 		t.Fatal("RunOnce(nil registry) error = nil, want error (fail closed)")
 	}
@@ -306,7 +309,7 @@ func TestWorkerProcessUsesRunScheduleKey(t *testing.T) {
 
 	// payload.Key 故意与 run 行不一致（模拟损坏/不匹配投递）。
 	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: run.ID, Key: "other_key"})}
-	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) error { return nil }, queue, "")
+	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) (string, error) { return "", nil }, queue, "")
 	w.now = func() time.Time { return time.Date(2026, 9, 22, 0, 1, 0, 0, time.UTC) }
 
 	processed, err := w.RunOnce(context.Background())
@@ -333,7 +336,7 @@ func TestWorkerProcessUsesRunScheduleKey(t *testing.T) {
 // TestValkeyWorkerNilRedisFailsClosed 锁定生产构造函数 NewValkeyWorker(nil cmd)
 // 不 panic、返回带错误的命令（与生产者 NewValkeyEnqueuerFromRedis(nil) 对称）。
 func TestValkeyWorkerNilRedisFailsClosed(t *testing.T) {
-	w := NewValkeyWorker(DefaultRegistry(), NewMemoryStore(), func(context.Context, Entry) error { return nil }, nil, "")
+	w := NewValkeyWorker(DefaultRegistry(), NewMemoryStore(), func(context.Context, Entry) (string, error) { return "", nil }, nil, "")
 	if w == nil {
 		t.Fatal("NewValkeyWorker(nil cmd) returned nil")
 	}

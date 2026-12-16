@@ -473,8 +473,11 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		}
 
 		// 真实生产消费者（StartScheduleWorker：core.RunServer 启动同一路径，用
-		// global.GVA_DB / global.GVA_REDIS 装配）。不手工替换 Runner。
-		initialize.StartScheduleWorker()
+		// global.GVA_DB / global.GVA_REDIS 装配）。不手工替换 Runner。stop 在本子测试
+		// 结束前取消并等待消费循环退出，避免残留 goroutine 在全局依赖被清理后
+		// 空转/panic（check-command-2 P1#3 修复）。
+		stop := initialize.StartScheduleWorker()
+		t.Cleanup(stop)
 
 		triggerAndAwait := func() {
 			t.Helper()
@@ -533,6 +536,14 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		// vod 2: vod_hits_total 只加 hits 一列。
 		if h, d, w, m := readCounters("vod", 2); h != 5 || d != 0 || w != 0 || m != 0 {
 			t.Fatalf("vod 2 = hits=%d day=%d week=%d month=%d, want 5/0/0/0", h, d, w, m)
+		}
+		// vod 2 的 hits_at 必须仍是 NULL（totalOnly 只碰 hits 一列，check-command-2 P1#2）。
+		var vod2HitsAt sql.NullString
+		if err := db.Raw(`SELECT hits_at FROM vod WHERE id = 2`).Scan(&vod2HitsAt).Error; err != nil {
+			t.Fatalf("read vod 2 hits_at: %v", err)
+		}
+		if vod2HitsAt.Valid {
+			t.Fatalf("vod 2 hits_at = %q, want NULL (vod_hits_total must not rewrite hits_at)", vod2HitsAt.String)
 		}
 		// live 1: live_hits 非滚动 → 四列无条件 +4。
 		if h, d, w, m := readCounters("live", 1); h != 9 || d != 5 || w != 6 || m != 7 {

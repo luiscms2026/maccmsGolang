@@ -447,6 +447,44 @@ func TestFlushUnknownName(t *testing.T) {
 	}
 }
 
+// TestFlushAllSummaryReportsFailures 锁定 FlushAll 的 Summary 输出（check-command-2
+// P1#4 修复）：单个 name 失败可见（「刷写异常」行）、成功空刷可区分（「0 个批次，
+// 0 行」行），整体仍返回 nil（v11 buffer:flush-all exit 0 契约）。
+func TestFlushAllSummaryReportsFailures(t *testing.T) {
+	db := openLogDB(t)
+	ok := &fakeFlusher{name: "vod_hits"}
+	failing := &fakeFlusher{name: "art_hits", failsRemaining: 1}
+	r := buffer.NewRegistry([]buffer.Entry{
+		{Name: "vod_hits", Fields: []string{"hits"}, Flusher: ok},
+		{Name: "art_hits", Fields: []string{"hits"}, Flusher: failing},
+	})
+	vk := newFakeValkey()
+	vk.seedCounter("art_hits", "hits", "1", "5")
+	now := time.Date(2026, 9, 22, 12, 0, 0, 0, time.UTC)
+	vk.now = func() time.Time { return now }
+	svc := newService(r, db, vk, "")
+	svc.now = func() time.Time { return now }
+
+	res, err := svc.FlushAll(context.Background())
+	if err != nil {
+		t.Fatalf("FlushAll error = %v, want nil (per-name fault isolation)", err)
+	}
+	if res.Flushed != 1 {
+		t.Fatalf("Flushed = %d, want 1 (only vod_hits)", res.Flushed)
+	}
+	summary := res.Summary()
+	for _, want := range []string{
+		"vod_hits：0 个批次，0 行",
+		"art_hits：刷写异常，已跳过",
+		"injected flush failure",
+		"共处理 2 个缓冲名（1 个本次实际拿到锁）",
+	} {
+		if !strings.Contains(summary, want) {
+			t.Fatalf("Summary() = %q, want to contain %q", summary, want)
+		}
+	}
+}
+
 // TestFlushLockContention 锁定锁互斥：持锁期间第二刷写拿不到锁，直接跳过。
 func TestFlushLockContention(t *testing.T) {
 	f := &fakeFlusher{name: "vod_hits"}

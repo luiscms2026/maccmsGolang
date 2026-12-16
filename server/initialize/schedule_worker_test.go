@@ -94,7 +94,7 @@ func TestRunScheduleConsumerLoopStopsOnCancel(t *testing.T) {
 func TestScheduleCommandRunnerDispatch(t *testing.T) {
 	runner := scheduleCommandRunner(nil, nil)
 
-	err := runner(context.Background(), schedule.Entry{Key: "buffer_flush", Command: "buffer:flush-all"})
+	out, err := runner(context.Background(), schedule.Entry{Key: "buffer_flush", Command: "buffer:flush-all"})
 	if err == nil {
 		t.Fatal("buffer_flush with nil db returned nil, want missing-dependency error")
 	}
@@ -104,9 +104,34 @@ func TestScheduleCommandRunnerDispatch(t *testing.T) {
 	if !strings.Contains(err.Error(), "missing dependency") {
 		t.Fatalf("buffer_flush error = %v, want missing dependency (db not wired)", err)
 	}
+	if out != "" {
+		t.Fatalf("buffer_flush missing-dependency output = %q, want empty", out)
+	}
 
-	err = runner(context.Background(), schedule.Entry{Key: "vod_publish_due", Command: "vod:publish-due"})
+	out, err = runner(context.Background(), schedule.Entry{Key: "vod_publish_due", Command: "vod:publish-due"})
 	if err == nil || !strings.Contains(err.Error(), "command not implemented") {
 		t.Fatalf("vod_publish_due error = %v, want fail-closed command not implemented", err)
 	}
+	if out != "" {
+		t.Fatalf("vod_publish_due output = %q, want empty", out)
+	}
+}
+
+// TestStartScheduleWorkerFailClosed 锁定启动入口缺依赖 fail-closed：global 依赖
+// 为 nil 时返回一个 no-op stop，不 panic、不启动空转 goroutine。
+func TestStartScheduleWorkerFailClosed(t *testing.T) {
+	oldDB := global.GVA_DB
+	oldRedis := global.GVA_REDIS
+	oldLog := global.GVA_LOG
+	t.Cleanup(func() {
+		global.GVA_DB = oldDB
+		global.GVA_REDIS = oldRedis
+		global.GVA_LOG = oldLog
+	})
+	global.GVA_DB = nil
+	global.GVA_REDIS = nil
+	global.GVA_LOG = nil // nil logger 也不得 panic（fail-closed 日志走 nil 守卫）
+
+	stop := StartScheduleWorker()
+	stop() // no-op，不得阻塞或 panic
 }

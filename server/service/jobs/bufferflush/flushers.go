@@ -11,6 +11,7 @@ import (
 	livehits "github.com/flipped-aurora/gin-vue-admin/server/service/live/hits"
 	vodcounter "github.com/flipped-aurora/gin-vue-admin/server/service/vod/counter"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // The three delivered hit-count buffers map onto the two already-delivered
@@ -29,9 +30,15 @@ import (
 // The v11 ContentHitsFlusher emits one atomic UPDATE ... JOIN (VALUES ...)
 // statement for a whole chunk; SQLite has no MySQL VALUES-join and no
 // LEAST/CAST(x AS SIGNED), so each flusher applies the same per-row result with
-// a read (SELECT the five counter columns) + merge + UPDATE, wrapped in the
-// caller's transaction. The saturation is applied by the merge transforms, so
-// the SQL stays a plain SET and is portable to MySQL via GORM's dialect.
+// a read (SELECT the five counter columns FOR UPDATE) + merge + UPDATE, wrapped
+// in the caller's transaction. The FOR UPDATE row lock is what preserves v11's
+// single-statement atomicity against a concurrent flusher writing the same
+// business row (a different buffer name holds a different Valkey lock but hits
+// the same vod.id): the locking read returns the latest committed value, so the
+// merge never applies to a stale snapshot and no increment is lost. The
+// saturation is applied by the merge transforms, so the SQL stays a plain SET
+// and is portable to MySQL via GORM's dialect. The total-only mode writes only
+// the hits column (v11 totalOnly=true), never the other four columns.
 // A member whose row no longer exists is dropped (v11 UPDATE ... JOIN never
 // re-inserts), and n==0 members are skipped (v11 `if ($n <= 0) continue`).
 
@@ -74,20 +81,56 @@ func (f *hitFlusher) UpsertChunk(ctx context.Context, tx *gorm.DB, rows map[stri
 			continue // deleted row: dropped, not re-inserted
 		}
 		merged := f.merge(snap, n)
-		if err := tx.WithContext(ctx).Exec(
-			"UPDATE "+f.table+" SET hits = ?, hits_day = ?, hits_week = ?, hits_month = ?, hits_at = ? WHERE id = ?",
-			merged.Hits, merged.HitsDay, merged.HitsWeek, merged.HitsMonth,
-			time.Unix(merged.HitsAt, 0).UTC(), uint32(id),
-		).Error; err != nil {
+		if err := f.update(ctx, tx, uint32(id), merged); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// update writes the merged counter snapshot for one id using a column set
+// decided by the mode: the total-only mode touches ONLY hits (v11
+// ContentHitsFlusher(totalOnly=true) emits `SET hits = ...` and never touches
+// hits_day / hits_week / hits_month / hits_at — issue #7), so a NULL hits_at
+// is never rewritten to 1970-01-01; the rolling and non-rolling modes write all
+// five columns. The value is applied as a literal SET after the row was
+// read-modify-write under the caller's transaction with a SELECT ... FOR UPDATE
+// row lock (see findSnapshot), so concurrent flushers writing the same business
+// row — e.g. vod_hits and vod_hits_total both targeting vod.id — serialize on
+// the row lock and each sees the other's committed value instead of a stale
+// snapshot: no lost count.
+func (f *hitFlusher) update(ctx context.Context, tx *gorm.DB, id uint32, merged counterSnapshot) error {
+	var err error
+	switch f.mode {
+	case mergeVodTotal:
+		err = tx.WithContext(ctx).Exec(
+			"UPDATE "+f.table+" SET hits = ? WHERE id = ?",
+			merged.Hits, id,
+		).Error
+	default:
+		err = tx.WithContext(ctx).Exec(
+			"UPDATE "+f.table+" SET hits = ?, hits_day = ?, hits_week = ?, hits_month = ?, hits_at = ? WHERE id = ?",
+			merged.Hits, merged.HitsDay, merged.HitsWeek, merged.HitsMonth,
+			time.Unix(merged.HitsAt, 0).UTC(), id,
+		).Error
+	}
+	return err
+}
+
 // findSnapshot reads the five counter columns for id and reports whether the
 // row exists. A missing row yields (zero, false, nil); only a storage failure
 // yields a non-nil error.
+//
+// The read is a locking read (SELECT ... FOR UPDATE) so it is a "current read"
+// under InnoDB: it blocks behind any concurrent writer of the same row and, once
+// acquired, returns the latest committed value rather than the transaction's
+// consistent snapshot. Because UpsertChunk runs inside the caller's chunk
+// transaction (business upsert + buffer_flush_log), the lock is held until that
+// transaction commits, which serializes two different buffer names flushing the
+// same business row (e.g. vod_hits and vod_hits_total both writing vod.id) and
+// prevents the lost-update the naive read-then-write would otherwise cause. The
+// SQLite dialector strips the FOR clause (its write lock is the analogue), so
+// the unit tests keep exercising the same read/merge/write path.
 func (f *hitFlusher) findSnapshot(ctx context.Context, tx *gorm.DB, id uint32) (counterSnapshot, bool, error) {
 	var row struct {
 		Hits      uint32     `gorm:"column:hits"`
@@ -99,6 +142,7 @@ func (f *hitFlusher) findSnapshot(ctx context.Context, tx *gorm.DB, id uint32) (
 	err := tx.WithContext(ctx).Table(f.table).
 		Select("hits", "hits_day", "hits_week", "hits_month", "hits_at").
 		Where("id = ?", id).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Take(&row).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

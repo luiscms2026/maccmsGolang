@@ -2,6 +2,7 @@ package bufferflush
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 	"time"
@@ -110,6 +111,30 @@ func TestVodHitsTotalFlusher(t *testing.T) {
 		"1": {"hits": 5},
 	}); err != nil {
 		t.Fatalf("UpsertChunk: %v", err)
+	}
+	if h, d, w, m := readHits(t, db, "vod", 1); h != 15 || d != 1 || w != 2 || m != 3 {
+		t.Fatalf("vod 1 = hits=%d day=%d week=%d month=%d, want 15/1/2/3", h, d, w, m)
+	}
+}
+
+// TestVodHitsTotalFlusherLeavesHitsAtNull 锁定 totalOnly 不重写 hits_at 等无关列：
+// v11 ContentHitsFlusher(totalOnly=true) 只发 `SET hits = ...`，绝不把 NULL hits_at
+// 写成 1970-01-01（check-command-2 P1#2 修复）。
+func TestVodHitsTotalFlusherLeavesHitsAtNull(t *testing.T) {
+	db := openHitsDB(t)
+	seedHitsRow(t, db, "vod", 1, 10, 1, 2, 3, nil) // hits_at NULL
+	if err := VodHitsTotalFlusher().UpsertChunk(context.Background(), db, map[string]map[string]uint32{
+		"1": {"hits": 5},
+	}); err != nil {
+		t.Fatalf("UpsertChunk: %v", err)
+	}
+	// 直接读原始值：NULL 仍是 NULL（不出现 1970-01-01 的非零值）。
+	var raw sql.NullString
+	if err := db.Raw("SELECT hits_at FROM vod WHERE id = 1").Scan(&raw).Error; err != nil {
+		t.Fatalf("read raw hits_at: %v", err)
+	}
+	if raw.Valid {
+		t.Fatalf("vod 1 hits_at = %q, want NULL (totalOnly must not touch hits_at)", raw.String)
 	}
 	if h, d, w, m := readHits(t, db, "vod", 1); h != 15 || d != 1 || w != 2 || m != 3 {
 		t.Fatalf("vod 1 = hits=%d day=%d week=%d month=%d, want 15/1/2/3", h, d, w, m)

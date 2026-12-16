@@ -6,10 +6,15 @@ import (
 	"time"
 )
 
-// Runner executes one registry entry's command and returns its status (nil =
-// exit 0 = success). The tick runner never lets one entry's failure abort the
-// loop; it reports the failure and continues to the next due entry.
-type Runner func(ctx context.Context, entry Entry) error
+// Runner executes one registry entry's command and returns its captured
+// command output plus its status (nil error = exit 0 = success, mirroring v11
+// RunJob's [$exitCode, $text]). The output is the command's stdout text, which
+// the schedule.run worker records verbatim into schedule_run.output regardless
+// of success (v11 RunJob writes mb_substr($text, 0, 20000) unconditionally);
+// the tick runner discards it and only uses the error. The tick runner never
+// lets one entry's failure abort the loop; it reports the failure and continues
+// to the next due entry.
+type Runner func(ctx context.Context, entry Entry) (string, error)
 
 // ScheduleTickRunner is the single-process scheduler loop body (v11
 // `php think schedule:tick`, called by the host every ~60s). It walks the
@@ -121,7 +126,7 @@ func (t *ScheduleTickRunner) Tick(ctx context.Context) (TickReport, error) {
 			}
 		}
 
-		if err := t.runner(ctx, d.entry); err != nil {
+		if _, err := t.runner(ctx, d.entry); err != nil {
 			report.Failures = append(report.Failures, TickFailure{Key: key, Err: err.Error()})
 			continue
 		}

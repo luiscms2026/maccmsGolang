@@ -154,7 +154,8 @@ func (w *Worker) pop(ctx context.Context) (scheduleRunPayload, bool, error) {
 //
 //  1. 读 run：不存在（重复投递已 ack）或非 running（看门狗复位/重复投递）直接返回；
 //  2. 查注册表：未登记 key 置 failed（可见失败，绝不静默跳过）；
-//  3. 执行 Runner：error → 置 failed；nil → 置 success；
+//  3. 执行 Runner：error → 置 failed；nil → 置 success；命令输出（无论成功/失败）
+//     截断后写入 run.output（v11 RunJob 无条件写 mb_substr($text, 0, 20000)）；
 //  4. FinishRun 同时复位锁（单事务，条件更新）。
 //
 // run 行里的 ScheduleKey 是权威来源（队列 payload 的 Key 是生产者写入的，可能
@@ -177,14 +178,29 @@ func (w *Worker) process(ctx context.Context, payload scheduleRunPayload) error 
 	entry, ok := w.registry.Get(key)
 	if !ok {
 		return w.store.FinishRun(ctx, key, run.ID, RunStatusFailed,
-			fmt.Sprintf("unregistered schedule key %q", key), w.now())
+			truncateRunOutput(fmt.Sprintf("unregistered schedule key %q", key)), w.now())
 	}
 
-	runErr := w.runner(ctx, entry)
+	output, runErr := w.runner(ctx, entry)
 	if runErr != nil {
-		return w.store.FinishRun(ctx, key, run.ID, RunStatusFailed, runErr.Error(), w.now())
+		return w.store.FinishRun(ctx, key, run.ID, RunStatusFailed, truncateRunOutput(runErr.Error()), w.now())
 	}
-	return w.store.FinishRun(ctx, key, run.ID, RunStatusSuccess, "", w.now())
+	return w.store.FinishRun(ctx, key, run.ID, RunStatusSuccess, truncateRunOutput(output), w.now())
+}
+
+// maxRunOutput is the run.output column cap in characters (v11 RunJob
+// mb_substr($text, 0, 20000)).
+const maxRunOutput = 20000
+
+// truncateRunOutput bounds a command output to maxRunOutput runes so a runaway
+// command cannot overflow the schedule_run.output column; it never corrupts a
+// multi-byte rune boundary.
+func truncateRunOutput(s string) string {
+	r := []rune(s)
+	if len(r) <= maxRunOutput {
+		return s
+	}
+	return string(r[:maxRunOutput])
 }
 
 // queueKey 返回物理列表键，与 ValkeyEnqueuer.queueKey 完全一致（生产者写、消费

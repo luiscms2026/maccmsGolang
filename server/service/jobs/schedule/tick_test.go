@@ -74,12 +74,12 @@ func TestIsDueUnknownType(t *testing.T) {
 // recordingTickRunner returns a Runner that records each invoked key and fails
 // any key in failKeys with a synthetic error.
 func recordingTickRunner(invoked *[]string, failKeys map[string]bool) Runner {
-	return func(_ context.Context, e Entry) error {
+	return func(_ context.Context, e Entry) (string, error) {
 		*invoked = append(*invoked, e.Key)
 		if failKeys[e.Key] {
-			return errors.New("synthetic command failure")
+			return "", errors.New("synthetic command failure")
 		}
-		return nil
+		return "", nil
 	}
 }
 
