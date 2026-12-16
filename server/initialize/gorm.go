@@ -35,53 +35,62 @@ func Gorm() *gorm.DB {
 }
 
 func RegisterTables() {
-	if global.GVA_CONFIG.System.DisableAutoMigrate {
-		global.GVA_LOG.Info("auto-migrate is disabled, skipping table registration")
-		return
-	}
-
 	db := global.GVA_DB
-	err := db.AutoMigrate(
 
-		system.SysApi{},
-		system.SysIgnoreApi{},
-		system.SysUser{},
-		system.SysBaseMenu{},
-		system.JwtBlacklist{},
-		system.SysAuthority{},
-		system.SysDictionary{},
-		system.SysOperationRecord{},
-		system.SysAutoCodeHistory{},
-		system.SysDictionaryDetail{},
-		system.SysBaseMenuParameter{},
-		system.SysBaseMenuBtn{},
-		system.SysAuthorityBtn{},
-		system.SysAutoCodePackage{},
-		system.SysExportTemplate{},
-		system.Condition{},
-		system.JoinTemplate{},
-		system.SysParams{},
-		system.SysVersion{},
-		system.SysError{},
-		system.SysApiToken{},
-		system.SysLoginLog{},
+	if !global.GVA_CONFIG.System.DisableAutoMigrate {
+		err := db.AutoMigrate(
 
-		example.ExaFile{},
-		example.ExaCustomer{},
-		example.ExaFileChunk{},
-		example.ExaFileUploadAndDownload{},
-		example.ExaAttachmentCategory{},
-	)
-	if err != nil {
-		global.GVA_LOG.Error("register table failed", zap.Error(err))
+			system.SysApi{},
+			system.SysIgnoreApi{},
+			system.SysUser{},
+			system.SysBaseMenu{},
+			system.JwtBlacklist{},
+			system.SysAuthority{},
+			system.SysDictionary{},
+			system.SysOperationRecord{},
+			system.SysAutoCodeHistory{},
+			system.SysDictionaryDetail{},
+			system.SysBaseMenuParameter{},
+			system.SysBaseMenuBtn{},
+			system.SysAuthorityBtn{},
+			system.SysAutoCodePackage{},
+			system.SysExportTemplate{},
+			system.Condition{},
+			system.JoinTemplate{},
+			system.SysParams{},
+			system.SysVersion{},
+			system.SysError{},
+			system.SysApiToken{},
+			system.SysLoginLog{},
+
+			example.ExaFile{},
+			example.ExaCustomer{},
+			example.ExaFileChunk{},
+			example.ExaFileUploadAndDownload{},
+			example.ExaAttachmentCategory{},
+		)
+		if err != nil {
+			global.GVA_LOG.Error("register table failed", zap.Error(err))
+			os.Exit(1)
+		}
+
+		err = bizModel()
+		if err != nil {
+			global.GVA_LOG.Error("register biz_table failed", zap.Error(err))
+			os.Exit(1)
+		}
+	} else {
+		global.GVA_LOG.Info("auto-migrate is disabled, skipping GVA/biz AutoMigrate (versioned migrations still apply)")
+	}
+
+	// 版本化迁移（F00 版本账本）：业务表（open_app/admin_audit/sys_users.username
+	// UK）由 versionledger 显式 DDL 管理，与 AutoMigrate 开关无关——DisableAutoMigrate
+	// 只关 GVA/biz AutoMigrate，不关项目自己的版本化迁移。幂等：重启/重载重放 0
+	// 增量。
+	if _, err := runSchemaMigrations(db, businessMigrations()); err != nil {
+		global.GVA_LOG.Error("versioned schema migrations failed", zap.Error(err))
 		os.Exit(1)
 	}
 
-	err = bizModel()
-
-	if err != nil {
-		global.GVA_LOG.Error("register biz_table failed", zap.Error(err))
-		os.Exit(1)
-	}
 	global.GVA_LOG.Info("register table success")
 }
