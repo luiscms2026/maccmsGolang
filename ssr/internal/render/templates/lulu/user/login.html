@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body class="auth-ui auth-ui-page">
+<div class="auth-page-layout">
+  <div class="auth-page-form">
+    <div class="auth-logo"><a href="/" title="{{.SiteName}}">{{.SiteName}}</a></div>
+    <h1 class="auth-page-title">{{or .PageTitle "登录"}}</h1>
+    <form method="post" id="fm-login" class="auth-panel auth-panel-login" action="/api/auth/login">
+      <div class="auth-field-label"><label for="user_name">账号</label></div>
+      <div class="auth-group">
+        <input type="text" id="user_name" name="name" class="auth-control" placeholder="输入手机号或登录账号" autocomplete="username">
+      </div>
+      <div class="auth-field-label"><label for="user_pwd">密码</label></div>
+      <div class="auth-group">
+        <input type="password" id="user_pwd" name="password" class="auth-control" placeholder="输入您的登录密码" autocomplete="current-password">
+      </div>
+      {{if .InviteCode}}
+      <div class="auth-field-label"><label for="invite_code">邀请码（可选）</label></div>
+      <div class="auth-group">
+        <input type="text" id="invite_code" name="invite_code" class="auth-control" value="{{.InviteCode}}" placeholder="请输入邀请码（可选）">
+      </div>
+      {{end}}
+      {{if .OAuthError}}
+      <p class="error-tip" id="error_tip_oauth">{{.OAuthError}}</p>
+      {{end}}
+      <button type="submit" id="btn_submit_login" class="auth-btn auth-btn-submit">登录 / 注册</button>
+      {{if .OAuthProviders}}
+      <div class="auth-oauth">
+        <h2 class="auth-oauth__title">您还可以用以下方式登录</h2>
+        <ul class="auth-oauth__list">
+        {{range .OAuthProviders}}<li><a class="auth-oauth__{{.Code}}" href="/api/oauth/{{.Code}}/authorize" aria-label="{{.Name}}登录">{{.Name}}</a></li>{{end}}
+        </ul>
+      </div>
+      {{end}}
+    </form>
+  </div>
+</div>
+</body>
+</html>

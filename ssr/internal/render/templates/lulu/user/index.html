@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body class="mine-page-body">
+<header class="mine-shell-header">
+  <div class="mine-shell-header__inner">
+    <a class="mine-shell-header__brand" href="/" aria-label="返回首页">{{.SiteName}}</a>
+    <div class="mine-shell-header__actions">
+      <a href="/user/info" aria-label="查看设置" title="查看设置">设置</a>
+    </div>
+  </div>
+</header>
+
+<main class="mine-page" data-size="content">
+  <section class="mine-page__account" aria-labelledby="mine-page-title">
+    <div class="mine-page__profile">
+      {{if .Portrait}}
+      <img class="mine-page__avatar" src="{{.Portrait}}" alt="{{.SiteName}}">
+      {{else}}
+      <span class="mine-page__avatar mine-page__avatar--placeholder" aria-hidden="true"></span>
+      {{end}}
+      <div class="mine-page__identity">
+        <h1 id="mine-page-title" class="mine-page__name">{{if .User}}{{.User.DisplayName}}{{else}}未登录{{end}}</h1>
+        <div class="mine-page__meta">
+          {{if .User}}
+          <span class="mine-page__status">已登录</span>
+          <span class="mine-page__group">{{.User.GroupLabel}}</span>
+          <span class="mine-page__idline">ID：{{.User.ID}}</span>
+          {{else}}
+          <span class="mine-page__status">游客</span>
+          <a class="mine-page__login" href="/user/login">去登录</a>
+          <span class="mine-page__idline">登录后同步余额、记录与账号设置</span>
+          {{end}}
+        </div>
+      </div>
+      <a class="mine-page__profile-edit" href="{{if .User}}/user/info{{else}}/user/login{{end}}" aria-label="编辑账号信息">编辑</a>
+    </div>
+
+    <div class="mine-page__membership" aria-labelledby="membership-title">
+      <div class="mine-page__membership-copy">
+        <h2 id="membership-title">{{if .VipActive}}会员权益已生效{{else}}开通会员{{end}}</h2>
+        <p>{{if .VipActive}}有效期至 {{.VipEndAt}}{{else}}畅看全站会员专享内容，免试看限制{{end}}</p>
+      </div>
+      <a href="/user/upgrade" class="mine-page__membership-cta">{{if .User}}{{if .VipActive}}续费会员{{else}}立即开通{{end}}{{else}}查看套餐{{end}}</a>
+    </div>
+
+    <div class="mine-page__wallet" aria-labelledby="wallet-title">
+      <h2 id="wallet-title">我的余额</h2>
+      <div class="mine-page__amount">
+        <strong class="mine-page__points">{{if .User}}{{.User.Points}}{{else}}0{{end}}</strong>
+        <span>金币</span>
+      </div>
+      <a href="/user/orders" class="mine-page__orders-link">充值记录</a>
+    </div>
+  </section>
+
+  <section class="mine-page__shortcuts" aria-labelledby="quick-access-title">
+    <h2 id="quick-access-title" class="mine-page__visually-hidden">快捷入口</h2>
+    {{if .Shortcuts}}
+    <ul class="mine-page__shortcut-list">
+    {{range .Shortcuts}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}
+    </ul>
+    {{else}}
+    <p class="mine-page__shortcut-empty">暂无快捷入口</p>
+    {{end}}
+  </section>
+
+  <section class="mine-page__services" aria-labelledby="services-title">
+    <h2 id="services-title">账号管理</h2>
+    <a href="{{if .User}}/user/info{{else}}/user/login{{end}}" class="mine-page__service">登录信息</a>
+    <a href="/user/login" class="mine-page__service">切换账号</a>
+    {{if .User}}<a href="/user/logout" class="mine-page__service">退出登录</a>{{end}}
+  </section>
+</main>
+</body>
+</html>
