@@ -11,12 +11,15 @@
 // without touching this package. Tests run against the in-memory store with
 // synthetic values only; no database, network or real data is involved.
 //
-// Out of scope for this slice (kept for later slices / cross-domain wiring):
-// admin CRUD and the `status`/`wd` admin list filters, create/update/delete
-// and their `bumpDomain('link')` cache invalidation, caching (Valkey TTL is
-// the integrator's concern; the v11 read path degrades to a direct query when
-// the cache is unavailable), and the `Content-Language` response header (the
-// HTTP adapter echoes `lang`). The `type` validation belongs here because
+// The admin CRUD slice (create/update/delete/delete-many/update-many), the
+// field-level validation, the back-link check and the write-after
+// `bumpDomain('link')` cache-invalidation sink live in admin.go. Out of scope
+// for the package (kept for later slices / cross-domain wiring): the admin
+// list endpoint with its `status`/`wd` filters, the HTTP adapter/routing and
+// permission points, caching itself (Valkey TTL is the integrator's concern;
+// the v11 read path degrades to a direct query when the cache is unavailable),
+// the i18n write on create/update, and the `Content-Language` response header
+// (the HTTP adapter echoes `lang`). The `type` validation belongs here because
 // "type must be 0/1 or absent, otherwise 422" is the public-list filter
 // contract and there is no existing links validate package to host it.
 package links
@@ -42,6 +45,10 @@ func Code(err error) string {
 	switch {
 	case errors.Is(err, ErrTypeInvalid):
 		return CodeTypeInvalid
+	case errors.Is(err, ErrValidationFailed):
+		return CodeValidationFailed
+	case errors.Is(err, ErrNotFound):
+		return CodeNotFound
 	default:
 		return ""
 	}
@@ -86,14 +93,43 @@ type Store interface {
 	Names(ctx context.Context, ids []int32, lang string) (map[int32]string, error)
 }
 
-// Service implements the D03 friend-link public-list slice.
+// Service implements the D03 friend-link slice: the public list plus the admin
+// CRUD, field-level validation and back-link check (admin.go). The fetcher and
+// invalidator are injected dependencies, wired by the integrator; nil is a
+// no-op fetcher / no-op invalidation.
 type Service struct {
-	store Store
+	store       Store
+	admin       AdminStore
+	fetcher     Fetcher
+	invalidator CacheInvalidator
 }
 
-// New returns a Service backed by the given store.
-func New(store Store) *Service {
-	return &Service{store: store}
+// Option configures a Service.
+type Option func(*Service)
+
+// WithFetcher injects the back-link HTTP fetcher (v11 SafeHttpClient).
+func WithFetcher(f Fetcher) Option {
+	return func(s *Service) { s.fetcher = f }
+}
+
+// WithInvalidator injects the write-after cache-invalidation sink.
+func WithInvalidator(c CacheInvalidator) Option {
+	return func(s *Service) { s.invalidator = c }
+}
+
+// New returns a Service backed by the given store, applying any options. The
+// admin CRUD slice is available only when store also implements AdminStore
+// (MemoryStore does; a public-read-only adapter does not, and admin calls then
+// report ErrAdminUnsupported).
+func New(store Store, opts ...Option) *Service {
+	s := &Service{store: store}
+	if a, ok := store.(AdminStore); ok {
+		s.admin = a
+	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // ParseTypeFilter parses the raw `type` query parameter of GET /api/links.
@@ -197,19 +233,25 @@ func pickName(useDefault bool, defaultValue, translated string) (string, bool) {
 // development only; it is not shared across processes and must not be used to
 // persist real data.
 type MemoryStore struct {
-	mu    sync.RWMutex
-	byID  map[int32]*Link
-	names map[string]map[int32]string
+	mu     sync.RWMutex
+	byID   map[int32]*Link
+	names  map[string]map[int32]string
+	nextID int32
 }
 
-// NewMemoryStore returns an in-memory store seeded with the given links.
+// NewMemoryStore returns an in-memory store seeded with the given links. The
+// next auto-increment id is max(seed ids)+1, or 1 for an empty seed.
 func NewMemoryStore(seed ...Link) *MemoryStore {
 	m := &MemoryStore{
-		byID:  make(map[int32]*Link, len(seed)),
-		names: make(map[string]map[int32]string),
+		byID:   make(map[int32]*Link, len(seed)),
+		names:  make(map[string]map[int32]string),
+		nextID: 1,
 	}
 	for _, l := range seed {
 		cp := l
+		if cp.ID >= m.nextID {
+			m.nextID = cp.ID + 1
+		}
 		m.byID[cp.ID] = &cp
 	}
 	return m
@@ -259,4 +301,91 @@ func (m *MemoryStore) Names(_ context.Context, ids []int32, lang string) (map[in
 		}
 	}
 	return out, nil
+}
+
+// FindByID implements AdminStore.
+func (m *MemoryStore) FindByID(_ context.Context, id int32) (*Link, bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	l, ok := m.byID[id]
+	if !ok {
+		return nil, false, nil
+	}
+	cp := *l
+	return &cp, true, nil
+}
+
+// Insert implements AdminStore, assigning the next auto-increment id.
+func (m *MemoryStore) Insert(_ context.Context, attrs LinkAttrs) (*Link, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.nextID++
+	l := &Link{
+		ID:     m.nextID,
+		Type:   attrs.Type,
+		Name:   attrs.Name,
+		URL:    attrs.URL,
+		Logo:   attrs.Logo,
+		Sort:   attrs.Sort,
+		Status: attrs.Status,
+	}
+	m.byID[l.ID] = l
+	cp := *l
+	return &cp, nil
+}
+
+// Update implements AdminStore.
+func (m *MemoryStore) Update(_ context.Context, id int32, attrs LinkAttrs) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l, ok := m.byID[id]
+	if !ok {
+		return ErrNotFound
+	}
+	l.Type = attrs.Type
+	l.Name = attrs.Name
+	l.URL = attrs.URL
+	l.Logo = attrs.Logo
+	l.Sort = attrs.Sort
+	l.Status = attrs.Status
+	return nil
+}
+
+// UpdateMany implements AdminStore: applies every update under one lock so the
+// batch is atomic (all-or-nothing).
+func (m *MemoryStore) UpdateMany(_ context.Context, updates []LinkUpdate) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, u := range updates {
+		l, ok := m.byID[u.ID]
+		if !ok {
+			return ErrNotFound
+		}
+		l.Type = u.Attrs.Type
+		l.Name = u.Attrs.Name
+		l.URL = u.Attrs.URL
+		l.Logo = u.Attrs.Logo
+		l.Sort = u.Attrs.Sort
+		l.Status = u.Attrs.Status
+	}
+	return nil
+}
+
+// DeleteMany implements AdminStore: physically deletes the links and cascades
+// their link_i18n names, returning the number of link rows deleted.
+func (m *MemoryStore) DeleteMany(_ context.Context, ids []int32) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, id := range ids {
+		if _, ok := m.byID[id]; !ok {
+			continue
+		}
+		delete(m.byID, id)
+		for lang := range m.names {
+			delete(m.names[lang], id)
+		}
+		n++
+	}
+	return n, nil
 }
