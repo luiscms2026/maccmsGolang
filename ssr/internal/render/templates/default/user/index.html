@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="user-index-body">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left" class="dl-bl">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        {{if .Member}}<li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>{{end}}
+        </ul>
+      </nav>
+    </div>
+    <div id="right" class="dr-no">
+      <div class="co-right co-right-bg">
+      {{if .Member}}
+        <div class="user-info-stats" aria-label="账户概览">
+          <div class="user-info-stats__deck">
+            <div class="user-info-stats__card">
+              <span class="user-info-stats__label">金币</span>
+              <span class="user-info-stats__val user-info-stats__val--metric">{{.Member.Points}}</span>
+            </div>
+            <div class="user-info-stats__card">
+              <span class="user-info-stats__label">到期</span>
+              {{if .Member.GroupIsFree}}<span class="user-info-stats__val user-info-stats__val--accent">永久有效</span>{{else}}<span class="user-info-stats__val user-info-stats__val--metric">{{.Member.EndTime}}</span>{{end}}
+            </div>
+            <div class="user-info-stats__card">
+              <span class="user-info-stats__label">会员组</span>
+              <span class="user-info-stats__val user-info-stats__val--group">{{if .Member.IsVIP}}<i class="iconfont user_vip" aria-hidden="true">&#xe638;</i> {{end}}{{.Member.GroupName}}</span>
+            </div>
+          </div>
+        </div>
+      {{else}}
+        <section class="guest-vip-section">
+          <h3 class="guest-vip-title">{{or .Guest.Title "会员专享权益"}}</h3>
+          {{if .Guest.Benefits}}
+          <div class="guest-vip-benefits">
+          {{range .Guest.Benefits}}<div class="guest-vip-benefit">{{.}}</div>{{end}}
+          </div>
+          {{else}}
+          <p class="guest-vip-empty">暂无会员权益</p>
+          {{end}}
+          {{if .Guest.Plans}}
+          <div class="guest-vip-pricing">
+          {{range .Guest.Plans}}<div class="guest-vip-plan{{if .Hot}} hot{{end}}"><span class="name">{{.Name}}</span><span class="price">{{.Tag}}</span></div>{{end}}
+          </div>
+          {{end}}
+          <button type="button" class="guest-vip-cta">{{or .Guest.CTA "查看套餐并开通会员"}}</button>
+        </section>
+      {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
