@@ -38,7 +38,13 @@ func initMysqlDatabase(m config.Mysql) *gorm.DB {
 	}
 	// 数据库配置
 	general := m.GeneralDB
-	if db, err := gorm.Open(mysql.New(mysqlConfig), internal.Gorm.Config(general)); err != nil {
+	// TranslateError:true 使 MySQL 1062（唯一键冲突）等驱动错误映射为
+	// gorm.ErrDuplicatedKey。受控首管初始化（bootstrap.Initialize）的并发
+	// backstop 依赖该映射把“输掉的并发 INSERT”归并为幂等收敛，而不是退化为
+	// 原始驱动错误（回滚报错）。
+	gormConfig := internal.Gorm.Config(general)
+	gormConfig.TranslateError = true
+	if db, err := gorm.Open(mysql.New(mysqlConfig), gormConfig); err != nil {
 		panic(err)
 	} else {
 		db.InstanceSet("gorm:table_options", "ENGINE="+m.Engine)
