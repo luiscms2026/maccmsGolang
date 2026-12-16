@@ -622,3 +622,264 @@ func TestCodeAndHTTPStatus(t *testing.T) {
 		}
 	}
 }
+
+// ---- list / detail (V38250 / V38291 / V38686) ---------------------------
+
+// applyCash submits one pending withdrawal and returns its id (test helper).
+func applyCash(t *testing.T, svc *Service, uid, points int64, bankNo string) int64 {
+	t.Helper()
+	v, err := svc.Apply(context.Background(), uid, points, "工商银行", bankNo, "收款人")
+	if err != nil {
+		t.Fatalf("Apply(uid=%d points=%d) err = %v", uid, points, err)
+	}
+	return v.ID
+}
+
+func TestListOwnOnlyOwnRows(t *testing.T) {
+	svc, _, _ := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000, 8: 10000})
+
+	applyCash(t, svc, 7, 300, "62220001")
+	applyCash(t, svc, 7, 500, "62220002")
+	applyCash(t, svc, 8, 700, "62220003")
+
+	rows, total, err := svc.ListOwn(context.Background(), 7, 1, 20)
+	if err != nil {
+		t.Fatalf("ListOwn err = %v", err)
+	}
+	if total != 2 || len(rows) != 2 {
+		t.Fatalf("total/len = %d/%d, want 2/2", total, len(rows))
+	}
+	for _, r := range rows {
+		if r.UserID != 7 {
+			t.Fatalf("own list leaked another member's row: %+v", r)
+		}
+		if r.AuditedBy != nil {
+			t.Fatalf("member list must not expose audited_by, got %v", *r.AuditedBy)
+		}
+	}
+	// newest first.
+	if rows[0].ID <= rows[1].ID {
+		t.Fatalf("list not newest-first: ids %d then %d", rows[0].ID, rows[1].ID)
+	}
+}
+
+func TestListOwnPagination(t *testing.T) {
+	svc, _, _ := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 100000})
+	var ids []int64
+	for i := 0; i < 5; i++ {
+		ids = append(ids, applyCash(t, svc, 7, 100, "62220000"))
+	}
+
+	rows, total, err := svc.ListOwn(context.Background(), 7, 1, 2)
+	if err != nil || total != 5 || len(rows) != 2 {
+		t.Fatalf("page1: total/len/err = %d/%d/%v, want 5/2/nil", total, len(rows), err)
+	}
+	if rows[0].ID != ids[4] || rows[1].ID != ids[3] {
+		t.Fatalf("page1 ids = %d,%d, want %d,%d (newest first)", rows[0].ID, rows[1].ID, ids[4], ids[3])
+	}
+
+	rows, _, _ = svc.ListOwn(context.Background(), 7, 3, 2)
+	if len(rows) != 1 || rows[0].ID != ids[0] {
+		t.Fatalf("page3 len/id = %d/%d, want 1/%d", len(rows), rows[0].ID, ids[0])
+	}
+
+	// a non-positive page normalizes to page 1 (v11 defaults), no panic.
+	if rows, _, _ := svc.ListOwn(context.Background(), 7, 0, 0); len(rows) == 0 || rows[0].ID != ids[4] {
+		t.Fatalf("normalized page0/perPage0 len/first = %d/%d, want 20/first", len(rows), rows[0].ID)
+	}
+}
+
+func TestListAdminFilters(t *testing.T) {
+	svc, _, _ := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000, 8: 10000})
+	id1 := applyCash(t, svc, 7, 300, "62220001")
+	applyCash(t, svc, 7, 400, "62220002")
+	applyCash(t, svc, 8, 500, "63330001")
+	if _, err := svc.Approve(context.Background(), id1, 1); err != nil {
+		t.Fatalf("Approve err = %v", err)
+	}
+
+	pending := StatusPending
+	rows, total, err := svc.List(context.Background(), ListFilter{Status: &pending}, 1, 20)
+	if err != nil || total != 2 {
+		t.Fatalf("status=pending list total/err = %d/%v, want 2/nil", total, err)
+	}
+	for _, r := range rows {
+		if r.Status != StatusPending {
+			t.Fatalf("status filter leaked a non-pending row: %+v", r)
+		}
+		if r.AuditedBy == nil {
+			t.Fatalf("admin list must expose audited_by")
+		}
+	}
+
+	uid8 := int64(8)
+	rows, total, _ = svc.List(context.Background(), ListFilter{UserID: &uid8}, 1, 20)
+	if total != 1 || len(rows) != 1 || rows[0].UserID != 8 {
+		t.Fatalf("user_id filter total/row = %d/%+v, want 1 row for user 8", total, rows)
+	}
+
+	rows, total, _ = svc.List(context.Background(), ListFilter{Keyword: "6333"}, 1, 20)
+	if total != 1 || len(rows) != 1 || rows[0].BankNo != "63330001" {
+		t.Fatalf("keyword filter total/row = %d/%+v, want 1 row bank_no=63330001", total, rows)
+	}
+}
+
+func TestShowOwnOwnership(t *testing.T) {
+	svc, _, _ := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000, 8: 10000})
+	id := applyCash(t, svc, 7, 300, "62220001")
+
+	v, err := svc.ShowOwn(context.Background(), 7, id)
+	if err != nil || v.ID != id {
+		t.Fatalf("ShowOwn(owner) = %+v err=%v, want id=%d", v, err, id)
+	}
+	if v.AuditedBy != nil {
+		t.Fatalf("member detail must not expose audited_by, got %v", *v.AuditedBy)
+	}
+
+	if _, err := svc.ShowOwn(context.Background(), 8, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ShowOwn(other member) err = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.ShowOwn(context.Background(), 7, 999999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ShowOwn(missing) err = %v, want ErrNotFound", err)
+	}
+}
+
+// ---- batch (V38790 / V38739) ---------------------------------------------
+
+func TestBatchApprovePartialSuccess(t *testing.T) {
+	svc, _, ledger := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000})
+	id1 := applyCash(t, svc, 7, 300, "n1")
+	id2 := applyCash(t, svc, 7, 300, "n2")
+	id3 := applyCash(t, svc, 7, 300, "n3")
+	if _, err := svc.Approve(context.Background(), id1, 1); err != nil {
+		t.Fatalf("Approve(id1) err = %v", err)
+	}
+
+	res, err := svc.BatchApprove(context.Background(), []int64{id1, id2, id3, 999}, 1)
+	if err != nil {
+		t.Fatalf("BatchApprove err = %v", err)
+	}
+	if len(res.Approved) != 2 || len(res.Skipped) != 2 {
+		t.Fatalf("approved/skipped = %v/%v, want 2/2", res.Approved, res.Skipped)
+	}
+	if res.Approved[0] != id2 || res.Approved[1] != id3 {
+		t.Fatalf("approved = %v, want [%d %d]", res.Approved, id2, id3)
+	}
+	if res.Skipped[0] != id1 || res.Skipped[1] != 999 {
+		t.Fatalf("skipped = %v, want [%d 999]", res.Skipped, id1)
+	}
+
+	// id1 was settled once (single approve), id2/id3 once each (batch): 3 total,
+	// no double settlement.
+	if len(ledger.settleCalls) != 3 {
+		t.Fatalf("settleCalls = %d, want 3", len(ledger.settleCalls))
+	}
+
+	// re-batch over the now-settled ids: every id skipped, nothing re-settled.
+	res2, err := svc.BatchApprove(context.Background(), []int64{id1, id2, id3}, 2)
+	if err != nil {
+		t.Fatalf("re-batch err = %v", err)
+	}
+	if len(res2.Approved) != 0 || len(res2.Skipped) != 3 {
+		t.Fatalf("re-batch approved/skipped = %v/%v, want 0/3", res2.Approved, res2.Skipped)
+	}
+	if len(ledger.settleCalls) != 3 {
+		t.Fatalf("settleCalls after re-batch = %d, want 3 (no double settle)", len(ledger.settleCalls))
+	}
+}
+
+func TestBatchApproveDeduplicates(t *testing.T) {
+	svc, _, ledger := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000})
+	id := applyCash(t, svc, 7, 300, "n1")
+
+	res, err := svc.BatchApprove(context.Background(), []int64{id, id, id}, 1)
+	if err != nil {
+		t.Fatalf("BatchApprove err = %v", err)
+	}
+	if len(res.Approved) != 1 || len(res.Skipped) != 0 {
+		t.Fatalf("approved/skipped = %v/%v, want 1/0 (input duplicates collapse)", res.Approved, res.Skipped)
+	}
+	if len(ledger.settleCalls) != 1 {
+		t.Fatalf("settleCalls = %d, want 1", len(ledger.settleCalls))
+	}
+}
+
+func TestBatchDeletePartialSuccess(t *testing.T) {
+	svc, store, ledger := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000})
+	id1 := applyCash(t, svc, 7, 300, "n1")
+	id2 := applyCash(t, svc, 7, 300, "n2")
+	id3 := applyCash(t, svc, 7, 300, "n3")
+	if _, err := svc.Approve(context.Background(), id1, 1); err != nil {
+		t.Fatalf("Approve(id1) err = %v", err)
+	}
+
+	deleted, err := svc.BatchDelete(context.Background(), []int64{id1, id2, id3, 999})
+	if err != nil {
+		t.Fatalf("BatchDelete err = %v", err)
+	}
+	if deleted != 3 {
+		t.Fatalf("deleted = %d, want 3", deleted)
+	}
+
+	// Only the two still-pending rows (id2, id3) unfreeze; id1 was already
+	// settled, so its delete must not return points a second time.
+	if ledger.unfreezeCalls != 2 {
+		t.Fatalf("unfreezeCalls = %d, want 2", ledger.unfreezeCalls)
+	}
+	if len(ledger.settleCalls) != 1 {
+		t.Fatalf("settleCalls = %d, want 1", len(ledger.settleCalls))
+	}
+
+	ledger.mu.Lock()
+	points, froze := ledger.points[7], ledger.froze[7]
+	ledger.mu.Unlock()
+	if points != 9700 || froze != 0 {
+		t.Fatalf("points/froze = %d/%d, want 9700/0 (id1 settled, id2/id3 returned)", points, froze)
+	}
+
+	for _, id := range []int64{id1, id2, id3} {
+		if _, found, _ := store.Find(context.Background(), id); found {
+			t.Fatalf("row %d still present after batch delete", id)
+		}
+	}
+}
+
+func TestBatchDeleteUnfreezeFailureRollsBack(t *testing.T) {
+	svc, store, ledger := newService(t, Config{Enabled: true, Ratio: 10, MinPoints: 1},
+		map[int64]int64{7: 10000})
+	id := applyCash(t, svc, 7, 300, "n1")
+
+	ledger.unfreezeErr = errLedgerInternal
+	deleted, err := svc.BatchDelete(context.Background(), []int64{id})
+	if !errors.Is(err, errLedgerInternal) {
+		t.Fatalf("err = %v, want ledger internal error", err)
+	}
+	if deleted != 0 {
+		t.Fatalf("deleted = %d, want 0 after rollback", deleted)
+	}
+	if _, found, _ := store.Find(context.Background(), id); !found {
+		t.Fatal("row must be restored after unfreeze failure")
+	}
+}
+
+func TestEscapeLike(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"abc", "abc"},
+		{"100%", `100\%`},
+		{"a_b", `a\_b`},
+		{`a\b`, `a\\b`},
+	}
+	for _, c := range cases {
+		if got := escapeLike(c.in); got != c.want {
+			t.Errorf("escapeLike(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

@@ -55,6 +55,25 @@ type Store interface {
 	// Cancel atomically advances the pending row to StatusCanceled (own row,
 	// filtered by user_id) and unfreezes the points through ledger.
 	Cancel(ctx context.Context, id, userID int64, ledger Ledger) (*Cash, error)
+	// ListOwn returns the member's own rows newest-first, paginated (v11
+	// listOwn). Only rows whose user_id equals userID are returned.
+	ListOwn(ctx context.Context, userID int64, page, perPage int) ([]*Cash, int64, error)
+	// List returns the admin list filtered/paginated newest-first (v11
+	// adminList); the status filter drives the v11 idx_status_time path.
+	List(ctx context.Context, f ListFilter, page, perPage int) ([]*Cash, int64, error)
+	// ShowOwn returns one of the member's own rows by id AND user_id, or
+	// found=false (v11 showOwn merged "not found / not yours" 404 semantics).
+	ShowOwn(ctx context.Context, id, userID int64) (*Cash, bool, error)
+	// BatchApprove approves ids per-row, reusing the single-row status=0
+	// conditional update + settleFrozen (v11 approveMany). Ids whose row
+	// already left status=0 — or does not exist — are skipped and never
+	// re-settled; any other error fails the batch immediately.
+	BatchApprove(ctx context.Context, ids []int64, adminID int64, ledger Ledger) (BatchResult, error)
+	// BatchDelete physically deletes ids per-row (v11 deleteRows/adminDelete).
+	// A still-pending row is deleted under the status=0 gate and its frozen
+	// points unfrozen; a row that already left status=0 is deleted without
+	// touching funds. Returns the number of rows actually deleted.
+	BatchDelete(ctx context.Context, ids []int64, ledger Ledger) (int64, error)
 }
 
 // Service implements the D09 withdrawal slice: apply plus the mutually
@@ -167,4 +186,61 @@ func (s *Service) Cancel(ctx context.Context, userID, id int64) (*CashView, erro
 		return nil, err
 	}
 	return row.view(false), nil
+}
+
+// ListOwn returns the member's own withdrawal rows newest-first, paginated
+// (v11 listOwn / GET /api/cash). The member-facing view omits audited_by.
+func (s *Service) ListOwn(ctx context.Context, userID int64, page, perPage int) ([]*CashView, int64, error) {
+	rows, total, err := s.store.ListOwn(ctx, userID, page, perPage)
+	if err != nil {
+		return nil, 0, err
+	}
+	return viewList(rows, false), total, nil
+}
+
+// List returns the admin withdrawal list filtered/paginated newest-first
+// (v11 adminList / GET /admin/cash). The admin-facing view exposes audited_by.
+func (s *Service) List(ctx context.Context, f ListFilter, page, perPage int) ([]*CashView, int64, error) {
+	rows, total, err := s.store.List(ctx, f, page, perPage)
+	if err != nil {
+		return nil, 0, err
+	}
+	return viewList(rows, true), total, nil
+}
+
+// ShowOwn returns one of the member's own withdrawal rows (v11 showOwn /
+// GET /api/cash/{id}); a missing id or another member's row reports ErrNotFound.
+func (s *Service) ShowOwn(ctx context.Context, userID, id int64) (*CashView, error) {
+	row, found, err := s.store.ShowOwn(ctx, id, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrNotFound
+	}
+	return row.view(false), nil
+}
+
+// BatchApprove audits a batch of ids through (v11 approveMany /
+// POST /admin/cash/approve). Each id is processed once; rows that already left
+// status=0 (or don't exist) are skipped without a second settlement, matching
+// the v11 partial-success semantics.
+func (s *Service) BatchApprove(ctx context.Context, ids []int64, adminID int64) (BatchResult, error) {
+	return s.store.BatchApprove(ctx, ids, adminID, s.ledger)
+}
+
+// BatchDelete physically deletes a batch of ids (v11 adminDelete /
+// DELETE /admin/cash). Still-pending rows return their frozen points; rows that
+// already left status=0 are deleted without touching funds.
+func (s *Service) BatchDelete(ctx context.Context, ids []int64) (int64, error) {
+	return s.store.BatchDelete(ctx, ids, s.ledger)
+}
+
+// viewList maps raw rows to their formatted views.
+func viewList(rows []*Cash, forAdmin bool) []*CashView {
+	views := make([]*CashView, 0, len(rows))
+	for _, r := range rows {
+		views = append(views, r.view(forAdmin))
+	}
+	return views
 }

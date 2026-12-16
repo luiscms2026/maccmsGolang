@@ -125,6 +125,28 @@ func (c *Cash) view(forAdmin bool) *CashView {
 	return v
 }
 
+// ListFilter is the admin withdrawal list query, mirroring v11
+// CashService::adminList $filters: status / user_id / keyword (bank_no
+// substring, issue #822). All fields are optional; a zero filter selects every
+// row. Shape validation (422 for an out-of-range status or page/per_page) stays
+// with the HTTP adapter.
+type ListFilter struct {
+	// Status filters by cash.status; nil selects every status.
+	Status *Status
+	// UserID filters by owner; nil selects every member.
+	UserID *int64
+	// Keyword filters by bank_no substring; empty selects every row.
+	Keyword string
+}
+
+// BatchResult is the approveMany outcome (v11 `{approved, skipped}`): every id
+// is processed once (input duplicates collapse); ids whose row already left
+// status=0 — or does not exist — land in Skipped, the rest in Approved.
+type BatchResult struct {
+	Approved []int64
+	Skipped  []int64
+}
+
 // ApplyRequest carries everything the atomic apply transaction needs: the
 // owner, the points to freeze, the pre-computed money and the payee fields.
 type ApplyRequest struct {
