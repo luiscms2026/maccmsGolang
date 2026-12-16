@@ -57,7 +57,8 @@ def dispatch(selected):
 def revalidate(key,j,head):
     d=run.d
     run.require(head and j['status']=='staged' and j['base']==BASE,'not staged')
-    run.require((run.out/(j['reviewer']+'.log')).read_text().strip().splitlines()[-1].strip('`*')=='REVIEW_PASS','missing prior review')
+    verdict=(run.out/(j['reviewer']+'.log')).read_bytes().strip().splitlines()
+    run.require(verdict and verdict[-1].strip(b'`*')==b'REVIEW_PASS','missing prior review')
     d.git(d.repo,'merge-base','--is-ancestor',BASE,head)
     for label in (j['worker'],j['reviewer']):
         tree=run.root/'worktrees-flow'/label
@@ -67,9 +68,26 @@ def revalidate(key,j,head):
     tree=d.tree('flow',label,head)
     d.git(tree,'cherry-pick',j['sha'])
     run.require(d.clean(tree) and not d.git(tree,'diff','--name-only',j['sha'],'HEAD','--',j['path']),'replay drift')
-    (run.out/(label+'.log')).write_text(f"Replayed {j['sha']} from {j['worker']}.log on {head}. Mandatory fresh review; previous review {j['reviewer']}.log.\n"+(run.out/(j['worker']+'.log')).read_text())
+    prefix=f"Replayed {j['sha']} from {j['worker']}.log on {head}. Mandatory fresh review; previous review {j['reviewer']}.log.\n"
+    (run.out/(label+'.log')).write_bytes(prefix.encode()+(run.out/(j['worker']+'.log')).read_bytes())
     j.update(early_sha=j['sha'],early_worker=j['worker'],early_review=j['reviewer'],
              worker=label,sha=d.git(tree,'rev-parse','HEAD'),base=head,status='review')
+
+
+def resume_holds(state):
+    # Only the two known pre-signoff holds get a new attempt on the signed baseline.
+    jobs=state['jobs']
+    if not state['head'] or state.get('early_recovery'):return
+    player=jobs['T21']; theme=jobs['T37']
+    if player['status']=='hold' and player['note']=='early-12-dev-T21-2-1: RuntimeError index changed':
+        player.update(status='queued',note='从已签核基线新树重做；只读参考 worktrees-flow/early-12-dev-T21-2-1 的实现与审核。只保留 v11 契约，不恢复 v10 入口。严禁 git add、暂存、提交。')
+    if theme['status']=='hold' and 'early-12-dev-T37-3-1.log' in theme['note']:
+        path='server/service/builder/pagebuilder'
+        run.require('PB37' not in jobs and not any(pool.overlaps(path,t['path']) for t in jobs.values()),'builder path overlap')
+        jobs['PB37']=pool.task('G',path,'D06 T37 前置：参照 v11 PageBuilderHomepageSanitizer、ThemePreset、PageScaffolder、PageBuilderPresetApplier 和早期 T37 日志，补可供 SaveStep 调用的页面树种子、页面清洗与预设应用。按现有模型验证 page/preset/preset_reset/homepage 的正反例，测试非法输入不污染原草稿。禁止动 themedesign 和共享注册。',10,[])
+        theme.update(status='queued',needs=['PB37'],early_attempts=theme['attempt'],attempt=0,
+                     note='仅在PB37签核整合后重做；只读参考 worktrees-flow/early-12-dev-T37-3-1、early-12-review-T37-1-1.log，补齐缺失的页面/预设处理和五项回归，禁止伪接线。')
+    state['early_recovery']=True
 
 
 def main():
@@ -96,7 +114,7 @@ def main():
             state['volume']=(run.out/'early-volume').read_text().strip()
         volume=run.web_prepare()
         d.common+=f''' 第九轮尚未签核，本次仅作者允许的独立开发，不整合。禁止写公共路由、注册、菜单、迁移、锁文件、公共模型和共享组件，不依赖未合入任务或读取其工作树。只按v11，不恢复v10。缺前置明确 NEEDS 任务号或 BLOCKED，禁止假接线。Vue 用 node:22-bookworm --network none 只读 -v {volume}:/deps:ro，复制为容器内 node_modules，禁读 .env，实测 SFC 编译、ESLint 和 *.test.js 交互逻辑，不碰共享请求层。主题按原Twig、页面矩阵核对真实渲染、转义、无JS首屏。接口见 {run.root}/docs/reference/internal-page-contract.md。审核须容器复跑及可逆故障注入。'''
-        threading.Thread(target=d.monitor,daemon=True).start()
+        threading.Thread(target=d.monitor,name='flow-monitor',daemon=True).start()
         run.checkpoint();d.log('STAGING ONLY',BASE,sorted(selected))
         dispatch(selected)
         d.log('STAGING DRAINED; WAIT close9 approval',pool.progress(state)['totals'])
@@ -105,6 +123,9 @@ def main():
     while not audit.is_file() or not audit.read_text().strip().endswith('\nREVIEW_PASS'):
         time.sleep(20)
     run.takeover()
+    resume_holds(state);run.checkpoint()
+    if not any(t.name=='flow-monitor' for t in threading.enumerate()):
+        threading.Thread(target=run.d.monitor,name='flow-monitor',daemon=True).start()
     run.volume=run.web_prepare()
     run.d.common+=f' Vue断网只读挂载 -v {run.volume}:/deps:ro，容器内复制为 node_modules，实测SFC、ESLint、交互 *.test.js。对 replay 变更必须在新HEAD重新容器测试、故障注入及复核实际调用和兼容性，不能沿用旧结论。'
     if (close/'verify.sh').is_file():run.d.old=close

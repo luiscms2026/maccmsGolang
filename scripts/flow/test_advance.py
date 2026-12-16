@@ -34,6 +34,21 @@ class Early(unittest.TestCase):
         j['path']='server/service/vod/episode'
         with self.assertRaisesRegex(RuntimeError,'conflict'):advance.select({'T21':j},['server/service/vod/episode/foo.go'])
 
+    def test_recovery_is_once_and_waits_for_accepted_dependency(self):
+        state=pool.seed({10:[('T21','A','server/service/vod/playerconfig','players'),('T37','G','server/service/builder/themedesign','theme')]})
+        jobs=state['jobs']
+        jobs['T21'].update(status='hold',attempt=2,note='early-12-dev-T21-2-1: RuntimeError index changed')
+        jobs['T37'].update(status='hold',attempt=3,note='early-12-dev-T37-3-1.log')
+        advance.resume_holds(state)
+        self.assertNotIn('PB37',jobs)
+        state['head']='signed';advance.resume_holds(state)
+        self.assertEqual(jobs['T21']['attempt'],2)
+        self.assertFalse(pool.ready(jobs,'T37','dev'))
+        jobs['PB37']['status']='integrated'
+        self.assertTrue(pool.ready(jobs,'T37','dev'))
+        jobs['T21']['status']='hold';advance.resume_holds(state)
+        self.assertEqual(jobs['T21']['status'],'hold')
+
     def test_replay_must_reenter_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
@@ -41,9 +56,10 @@ class Early(unittest.TestCase):
             d.clean.return_value=True
             d.git.side_effect=[None,'old','old','','','','new']
             job=dict(worker='writer',reviewer='reviewer',status='staged',base=advance.BASE,sha='old',path='web/src/view/foo')
-            (out/'writer.log').write_text('IMPLEMENTED')
-            (out/'reviewer.log').write_text('REVIEW_PASS')
+            (out/'writer.log').write_bytes(b'\x8f\nIMPLEMENTED')
+            (out/'reviewer.log').write_bytes(b'\xff\nREVIEW_PASS')
             with patch.multiple(run,create=True,state={'run':1},d=d,out=out):
                 advance.revalidate('C1',job,'approved')
             self.assertEqual((job['status'],job['sha'],job['base']),('review','new','approved'))
             self.assertEqual(job['early_sha'],'old')
+            self.assertTrue((out/'replay-1-C1.log').read_bytes().endswith(b'\x8f\nIMPLEMENTED'))
