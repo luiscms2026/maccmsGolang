@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="vod-search-body">
+<div id="vodSearchPage">
+  <div class="member-wrap">
+    <div class="container">
+      <div class="row">
+        <div class="left_row fl">
+          <div class="pannel search_box clearfix">
+            <div class="pannel_head clearfix">
+              <h3 class="title">搜索到与“<em>{{.Keyword}}</em>”相关的 <em class="mac_total">{{.Total}}</em> 条结果</h3>
+            </div>
+            <div class="wrapper_fl wrapper_tm">
+              <ul class="screen_list sx_tz vod-search-sort clearfix">
+                <li{{if eq .CurrentBy "time"}} class="hl_fl"{{end}}><a href="{{.Sort.Time}}">按最新</a></li>
+                <li{{if eq .CurrentBy "hits"}} class="hl_fl"{{end}}><a href="{{.Sort.Hits}}">按最热</a></li>
+                <li{{if eq .CurrentBy "score"}} class="hl_fl"{{end}}><a href="{{.Sort.Score}}">按评分</a></li>
+              </ul>
+            </div>
+            {{if .Items}}
+            <ul id="search-results" class="vodlist clearfix">
+            {{range .Items}}
+              <li class="searchlist_item">
+                <div class="searchlist_img">
+                  <a class="vodlist_thumb" href="{{.URL}}" title="{{.Title}}"{{if .Thumb}} style="background-image:url('{{.Thumb}}')"{{end}}></a>
+                </div>
+                <div class="searchlist_titbox">
+                  <h4 class="vodlist_title">
+                    <a href="{{.URL}}" title="{{.Title}}">
+                      <span class="info_right">{{if .ModuleLabel}}{{.ModuleLabel}}{{else}}资源{{end}}</span>{{.Title}}
+                    </a>
+                  </h4>
+                  <p class="vodlist_sub">状态：{{if .Remarks}}{{.Remarks}}{{else}}暂无{{end}}</p>
+                  <p class="vodlist_sub">评分：{{if gt .Score 0.0}}{{.Score}}{{else}}暂无{{end}}</p>
+                  <p class="vodlist_sub">更新：{{if .UpdatedAt}}{{.UpdatedAt}}{{else}}暂无{{end}}</p>
+                  <div class="seebtn"><a class="ck_detail" href="{{.DetailURL}}">详细信息</a></div>
+                </div>
+              </li>
+            {{end}}
+            </ul>
+            {{else}}
+            <div id="vodSearchEmpty">
+              <div class="no-data">
+                <p class="nodata-txt">暂无内容~~</p>
+              </div>
+            </div>
+            {{end}}
+            {{if gt .TotalPages 1}}
+            <div id="vodSearchPagination">
+              <div class="mac-paging">
+                <ul class="page text_center clearfix">
+                  <li>{{if .Prev}}<a href="{{.Prev}}" rel="prev"{{if le .Page 1}} class="btns_disad"{{end}}>上一页</a>{{end}}</li>
+                  <li class="page_info">第 {{.Page}} / {{.TotalPages}} 页</li>
+                  <li>{{if .Next}}<a href="{{.Next}}" rel="next"{{if ge .Page .TotalPages}} class="btns_disad"{{end}}>下一页</a>{{end}}</li>
+                </ul>
+              </div>
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
