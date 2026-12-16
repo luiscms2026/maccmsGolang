@@ -366,5 +366,9 @@ func TestD18(t *testing.T) {
 		t.Run("ClaimFresh", TestClaimFresh)
 		t.Run("ClaimRacedLoser", TestClaimRacedLoser)
 		t.Run("ClaimConcurrentMutualExclusion", TestClaimConcurrentMutualExclusion)
+		t.Run("ListForUserOnlyEnabled", TestListForUserOnlyEnabledTasks)
+		t.Run("ListForUserDailyToday", TestListForUserDailyUsesTodayRow)
+		t.Run("ListForUserOnboardingSingleRow", TestListForUserOnboardingSingleRow)
+		t.Run("ListForUserNoRowDefaults", TestListForUserNoRowDefaults)
 	})
 }

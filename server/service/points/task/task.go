@@ -34,8 +34,11 @@
 // (Repository.ClaimLog then Ledger.Record), where the integrator must bind
 // both calls into one *gorm.DB transaction itself.
 //
+// The read-only task list for GET /api/tasks (enabled tasks + the member's
+// current-period progress) lives in Service.ListForUser (list.go).
+//
 // Out of scope here and left to other slices: the 0→1 progress increment
-// (TaskProgressService), the task list/CRUD and i18n, and the PointsLedger
+// (TaskProgressService), the task admin CRUD and i18n, and the PointsLedger
 // business-type whitelist. The HTTP adapter maps the machine codes below 1:1
 // to responses (task_not_found 404, task_not_ready 422).
 package task
@@ -111,11 +114,15 @@ type Task struct {
 	Target int64
 }
 
-// TaskLog is the minimal view of a task_log row the claim transition reads:
-// the row's claim state and the points already issued for it.
+// TaskLog is the minimal view of a task_log row the read paths use: the row's
+// claim state, the progress count and the points already issued for it. The
+// claim transition reads Status and Points only; the task list (Service.
+// ListForUser) reads Progress and Status. A GORM adapter populates whichever
+// fields its query selects; the others stay zero.
 type TaskLog struct {
-	Status Status
-	Points int64
+	Status   Status
+	Progress int64
+	Points   int64
 }
 
 // ClaimResult is the service-level result of a claim, mirroring the v11
