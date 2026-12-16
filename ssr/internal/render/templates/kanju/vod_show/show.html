@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.Title}} - {{.SiteName}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}{{if and .Lang .Href}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}{{end}}
+</head>
+<body>
+<div class="k-page">
+<header class="k-page__bar">
+<a class="k-page__back" href="/" aria-label="返回">‹</a>
+<span class="k-page__bar-title">{{.Title}}</span>
+</header>
+<h1 class="k-page__title">{{.Title}}</h1>
+
+{{if .Children}}
+<nav class="k-chips k-chips--filters" aria-label="筛选" data-k-filter>
+<a href="{{.Base}}">全部</a>
+{{range .ChildChips}}<a href="{{$.Base}}?tid={{.ID}}">{{.Name}}</a>{{end}}
+</nav>
+<nav class="k-chips k-chips--filters" aria-label="年份" data-k-filter>
+<span class="k-chips__label">年份</span>
+<a href="{{.Base}}">全部</a>
+{{range .FilterYears}}<a href="{{$.Base}}?year={{.}}">{{.}}</a>{{end}}
+</nav>
+{{end}}
+
+{{if .Items}}
+<div class="k-grid" data-k-inf-target{{if .Pagination.HasMore}} data-k-infinite data-k-endpoint="/api/vods" data-k-page="{{.Pagination.PageValue}}" data-k-total="{{.Pagination.TotalPages}}" data-k-perpage="{{.Pagination.PerPageValue}}" data-k-kind="card"{{end}}>
+{{range .Items}}{{template "card" .}}{{end}}
+</div>
+{{if .Pagination.HasMore}}<div class="k-loadmore"><span class="k-page__hint" data-k-inf-hint>加载中…</span></div>{{end}}
+{{else}}
+<div class="k-rail-empty">{{or .EmptyText "暂无内容"}}</div>
+{{end}}
+</div>
+</body>
+</html>
+
+{{define "card"}}<a class="k-lcard" href="{{.Href}}">
+<span class="k-lcard__poster"{{if and .CoverW .CoverH}} style="aspect-ratio: {{.CoverW}} / {{.CoverH}}; --k-cover-ratio: {{.CoverW}} / {{.CoverH}}; height: auto;"{{end}}>
+{{if .PicValue}}<img class="k-lcard__img" src="{{.PicValue}}" alt="{{.NameValue}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="/static/images/placeholder/poster-1.svg" alt="{{.NameValue}}" loading="lazy" decoding="async">{{end}}
+{{if .Locked}}<span class="k-lcard__locks">
+{{if .TypeIsVipExclusive}}<span class="k-lcard__lock k-lcard__lock--vip" title="会员专属"><span>会员</span></span>{{end}}
+{{if .CoinPrice}}<span class="k-lcard__lock k-lcard__lock--coins" title="积分价格"><span>{{.CoinPrice}}</span></span>{{end}}
+</span>{{end}}
+{{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+</span>
+{{if .NameValue}}<span class="k-lcard__title">{{.NameValue}}</span>{{end}}
+{{if .SubValue}}<span class="k-lcard__meta">{{.SubValue}}</span>{{end}}
+</a>{{end}}
