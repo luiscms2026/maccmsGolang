@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+<link rel="stylesheet" href="/theme/lulu/asset/css/lulu-search.css">
+</head>
+<body>
+<div class="lulu-search" data-lulu-search data-wd="{{.WD}}">
+
+  <header class="lulu-search__header">
+    <div class="lulu-search__header-inner">
+      <div class="site-header__compact-bar has-mobile-search">
+        <a class="site-header__compact-button is-back is-previous" href="/" aria-label="返回上一层" title="返回上一层"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" data-slot="icon"><path fill-rule="evenodd" d="M11.03 3.97a.75.75 0 0 1 0 1.06l-6.22 6.22H21a.75.75 0 0 1 0 1.5H4.81l6.22 6.22a.75.75 0 1 1-1.06 1.06l-7.5-7.5a.75.75 0 0 1 0-1.06l7.5-7.5a.75.75 0 0 1 1.06 0Z" clip-rule="evenodd"></path></svg></a>
+        <strong class="site-header__compact-title">搜索</strong>
+        <form class="video-search-form video-search-form--header site-header__mobile-search" method="get" action="/search" role="search" autocomplete="off">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-slot="icon"><path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"></path></svg>
+          <input type="hidden" name="module" value="{{.ModuleValue}}">
+          <input type="search" name="wd" enterkeyhint="search" autocomplete="off" aria-label="搜索视频" placeholder="{{.Placeholder}}" value="{{.WD}}">
+          <button class="video-search-form__submit" type="submit"> 搜索 </button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <div class="vv-page-layout search-page" data-size="wide">
+{{if .RateLimited}}
+
+    <div class="search-page__rate" role="alert" data-k-search-rate data-retry-after="{{.RetryAfterN}}">
+      <h2>搜索过于频繁</h2>
+      <p>请稍后再试，或换个关键词。</p>
+      <p class="search-page__rate-acts">
+        <button type="button" data-k-search-retry>重试</button>
+        <a href="/vod/last">浏览片库</a>
+      </p>
+    </div>
+    <nav class="search-page__hot" aria-label="热搜">
+      {{range .HotWordsN}}<a href="{{$.HotWordHref .}}">{{.}}</a>{{end}}
+    </nav>
+
+{{else if .WD}}
+
+    <div class="search-results-page">
+      <header class="search-results-page__header">
+        <div class="search-results-page__title-wrap">
+          <span>SEARCH RESULTS</span>
+          <div class="search-results-page__title-row">
+            <h1>「{{.WD}}」</h1>
+            {{if gt .TotalPagesN 1}}<small class="search-results-page__count">第 {{.HeaderPage}} / {{.TotalPagesN}} 页{{if gt .TotalN 0}} · 共 {{.TotalN}} 条{{end}}</small>
+            {{else if gt .TotalN 0}}<small class="search-results-page__count">共 {{.TotalN}} 条结果</small>{{end}}
+          </div>
+        </div>
+        <nav class="lulu-search__tabs" aria-label="搜索内容类型">
+          {{range .Tabs}}<a class="lulu-search__tab{{if .On}} is-active{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}><span>{{.Label}}</span>{{if and $.Mixed (ne .Key "all") (gt .Count 0)}}<em class="lulu-search__tab-num">{{.Count}}</em>{{end}}</a>{{end}}
+        </nav>
+      </header>
+
+      <section class="vv-video-list vv-video-list--grid">
+{{if .Items}}
+{{if .Mixed}}
+        {{range .Groups}}
+        <div class="lulu-search__group" data-search-group="{{.Module}}" data-layout-kind="{{.Layout}}">
+          <div class="lulu-search__group-head">
+            <div class="lulu-search__group-title">
+              <span class="lulu-search__group-dot" data-mod="{{.Module}}" aria-hidden="true"></span>
+              <h2>{{.Section}}</h2>
+              <span class="lulu-search__group-count">{{len .Items}}</span>
+            </div>
+            <a class="lulu-search__group-more" href="{{.MoreHref}}">只看{{.Section}} →</a>
+          </div>
+          <div class="vv-collection-layout vv-collection-layout--grid vv-collection-layout--{{.Layout}} vv-video-list__items" data-layout="grid" data-card-orient="{{.Layout}}" data-mixed="1" role="list" aria-label="{{.Section}}搜索结果列表">
+            {{range .Items}}
+            <div class="vv-collection-layout__item vv-video-list__item" role="listitem">
+              <a class="vv-video-card vv-video-card--{{.Layout}}" href="{{$.CardHref .}}" aria-label="{{.Name}}" style="{{.CardStyle}}">
+                <span class="vv-video-card__cover">
+                  <span class="vv-image vv-image--loaded" data-state="loaded">
+                    <img class="vv-image__element" src="{{.Src}}" alt="{{.Name}}" loading="lazy" decoding="async" style="object-fit: cover;">
+                  </span>
+                  {{if .CleanCategory}}<span class="vv-video-card__category">{{.CleanCategory}}</span>{{end}}
+                  <span class="lulu-search__mod" data-mod="{{.ModuleN}}">{{.ModLabel}}</span>
+                </span>
+                <span class="vv-video-card__body">
+                  <span class="vv-video-card__title">{{.Name}}</span>
+                  {{if .CleanTags}}<span class="vv-video-card__meta"><span class="vv-video-card__tags">{{range .CleanTags}}<span class="vv-video-card__tag">{{.}}</span>{{end}}</span></span>{{end}}
+                </span>
+              </a>
+            </div>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+{{else}}
+        <div class="vv-collection-layout vv-collection-layout--grid vv-collection-layout--{{.ModuleLayout}} vv-video-list__items" data-layout="grid" data-card-orient="{{.ModuleLayout}}" role="list" aria-label="{{.SectionLabel}}搜索结果列表">
+          {{range .Items}}
+          <div class="vv-collection-layout__item vv-video-list__item" role="listitem">
+            <a class="vv-video-card vv-video-card--{{.Layout}}" href="{{$.CardHref .}}" aria-label="{{.Name}}" style="{{.CardStyle}}">
+              <span class="vv-video-card__cover">
+                <span class="vv-image vv-image--loaded" data-state="loaded">
+                  <img class="vv-image__element" src="{{.Src}}" alt="{{.Name}}" loading="lazy" decoding="async" style="object-fit: cover;">
+                </span>
+                {{if .CleanCategory}}<span class="vv-video-card__category">{{.CleanCategory}}</span>{{end}}
+              </span>
+              <span class="vv-video-card__body">
+                <span class="vv-video-card__title">{{.Name}}</span>
+                {{if .CleanTags}}<span class="vv-video-card__meta"><span class="vv-video-card__tags">{{range .CleanTags}}<span class="vv-video-card__tag">{{.}}</span>{{end}}</span></span>{{end}}
+              </span>
+            </a>
+          </div>
+          {{end}}
+        </div>
+{{end}}
+{{if gt .TotalPagesN 1}}
+        <nav class="lulu-browse__pager search-results-page__pagination" aria-label="分页导航" data-lulu-pager data-page="{{.CurrentPage}}" data-total="{{.TotalPagesN}}" data-page-url="{{.PageURLTemplate}}" data-page-sp="-">
+          {{if .PrevHref}}<a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{.PrevHref}}" rel="prev" aria-label="上一页">上一页</a>
+          {{else}}<button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>{{end}}
+          <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+            {{if .PagerShowFirst}}<a class="lulu-browse__pager-num" role="listitem" href="{{.PageHref 1}}">1</a>{{if .PagerShowLeftDots}}<span class="lulu-browse__pager-ellipsis" aria-hidden="true">…</span>{{end}}{{end}}
+            {{range .PagerNums}}{{if eq . $.CurrentPage}}<span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.}}</span>{{else}}<a class="lulu-browse__pager-num" role="listitem" href="{{$.PageHref .}}">{{.}}</a>{{end}}{{end}}
+            {{if .PagerShowLast}}{{if .PagerShowRightDots}}<span class="lulu-browse__pager-ellipsis" aria-hidden="true">…</span>{{end}}<a class="lulu-browse__pager-num" role="listitem" href="{{.PageHref .TotalPagesN}}">{{.TotalPagesN}}</a>{{end}}
+          </div>
+          <p class="lulu-browse__pager-summary" aria-live="polite"><span class="lulu-browse__pager-summary-cur">{{.CurrentPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{.TotalPagesN}}</span></p>
+          {{if .NextHref}}<a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{.NextHref}}" rel="next" aria-label="下一页">下一页</a>
+          {{else}}<button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>{{end}}
+          <div class="lulu-browse__pager-jump">
+            <label class="lulu-browse__pager-jump-label" for="lulu-pg-jump">跳至</label>
+            <div class="lulu-browse__pager-jump-field">
+              <input type="number" class="lulu-browse__pager-input" id="lulu-pg-jump" min="1" max="{{.TotalPagesN}}" value="{{.CurrentPage}}" inputmode="numeric" pattern="[0-9]*" aria-label="页码" data-lulu-pager-input>
+              <span class="lulu-browse__pager-total" aria-hidden="true">/ {{.TotalPagesN}}</span>
+              <button type="button" class="lulu-browse__pager-btn lulu-browse__pager-btn--jump" data-lulu-pager-jump>跳转</button>
+            </div>
+          </div>
+        </nav>
+{{end}}
+{{else}}
+        <div class="search-results-page__empty" role="status">
+          <strong class="search-results-page__empty-title">没有找到相关内容</strong>
+          <p class="search-results-page__empty-desc">换个关键词试试，或检查输入是否正确。</p>
+        </div>
+{{end}}
+      </section>
+    </div>
+
+{{else}}
+
+    <header class="search-page__intro">
+      <span>SEARCH</span>
+      <h1>{{.IntroTitle}}</h1>
+      <p>{{.Placeholder}}</p>
+    </header>
+    <form class="video-search-form video-search-form--prominent search-page__form" method="get" action="/search" role="search" autocomplete="off">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-slot="icon"><path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"></path></svg>
+      <input type="hidden" name="module" value="{{.ModuleValue}}">
+      <input type="search" name="wd" enterkeyhint="search" autocomplete="off" aria-label="搜索视频" placeholder="{{.Placeholder}}" value="" autofocus>
+      <button class="video-search-form__submit" type="submit"> 搜索 </button>
+    </form>
+    <div class="search-page__discovery">
+      <section class="search-page__section search-page__history" aria-labelledby="search-history-title" data-lulu-search-history>
+        <header class="search-page__section-header">
+          <div>
+            <span>HISTORY</span>
+            <h2 id="search-history-title">搜索历史</h2>
+          </div>
+        </header>
+        <p class="search-page__section-empty" data-lulu-history-empty>暂无搜索记录</p>
+      </section>
+    </div>
+
+{{end}}
+  </div>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="site-footer__inner">
+      <div class="site-footer__identity">
+        {{if .Brand}}<strong class="site-footer__title">{{.Brand}}</strong>{{end}}
+        <div class="site-footer__meta">
+          <span>© 2026{{if .Brand}} {{.Brand}}{{end}}</span>
+        </div>
+      </div>
+      <aside class="adult-content-warning site-footer__adult-warning" role="note" aria-label="成年內容警告" lang="zh-Hant">
+        <header class="adult-content-warning__header">
+          <span class="adult-content-warning__age" aria-hidden="true">18+</span>
+          <div>
+            <strong class="adult-content-warning__title">成人內容提示</strong>
+            <span class="adult-content-warning__subtitle"> 僅限已達當地法定年齡人士瀏覽 </span>
+          </div>
+        </header>
+        <div class="adult-content-warning__content">
+          <p> 警告：如果您未滿18歲或您當地法律許可之法定年齡、或是對情色反感或是衛道人士建議您離開本站！ 本站歸類為限制級、限定為成年者已具有完整行為能力且願接受本站內影音內容、及各項條款之網友才可瀏覽，未滿18歲謝絕進入。 </p>
+          <p> 本站已遵照「iWIN網路內容防護機構」進行分類，如有家長發現未成年兒童 / 少年瀏覽此站、請按照此方法過濾本站內容『網站分級制度』 </p>
+        </div>
+      </aside>
+    </div>
+  </footer>
+
+</div>
+</body>
+</html>
