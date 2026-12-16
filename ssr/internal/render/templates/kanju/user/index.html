@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{or .Title "会员中心"}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page k-page--member">
+  <header class="k-page__bar">
+    <span class="k-page__bar-title">{{or .Title "会员中心"}}</span>
+  </header>
+
+  {{if .User}}
+  <section class="k-formstats" aria-label="账户概览">
+    <div class="k-formstats__card">
+      <span class="k-formstats__label">金币</span>
+      <span class="k-formstats__val">{{.User.Points}}</span>
+    </div>
+    <div class="k-formstats__card">
+      <span class="k-formstats__label">会员组</span>
+      <span class="k-formstats__val">{{or .User.GroupName "—"}}</span>
+    </div>
+    <div class="k-formstats__card">
+      <span class="k-formstats__label">到期</span>
+      <span class="k-formstats__val">{{.User.ExpireLabel}}</span>
+    </div>
+  </section>
+  {{else}}
+  <section class="k-vip-section" aria-label="会员专享权益">
+    <h1 class="k-vip-section__title">会员专享权益</h1>
+    {{if .Benefits}}
+    <ul class="k-vip-section__benefits">
+    {{range .Benefits}}<li class="k-vip-section__benefit">{{.Title}}</li>{{end}}
+    </ul>
+    {{else}}
+    <p class="k-rail-empty">暂无内容</p>
+    {{end}}
+    {{if .Plans}}
+    <div class="k-vip-section__plans">
+    {{range .Plans}}<div class="k-plan{{if .Hot}} k-plan--hot{{end}}">
+      <span class="k-plan__name">{{.Name}}</span>
+      <span class="k-plan__tag">{{.Tag}}</span>
+    </div>{{end}}
+    </div>
+    {{end}}
+    <a class="k-btn k-btn--primary" href="/user/upgrade">查看套餐并开通会员</a>
+  </section>
+  {{end}}
+</div>
+</body>
+</html>
