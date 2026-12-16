@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -296,6 +297,12 @@ func (f failingStore) SetUseCounts(context.Context, map[int32]int32) error {
 	return f.err
 }
 func (f failingStore) Delete(context.Context, []int32) error { return f.err }
+func (f failingStore) Update(context.Context, int32, string, string) (*Tag, error) {
+	return nil, f.err
+}
+func (f failingStore) SetRefs(context.Context, int8, int32, []int32) error {
+	return f.err
+}
 
 func TestStoreFailurePropagates(t *testing.T) {
 	boom := errors.New("store unavailable")
@@ -310,6 +317,12 @@ func TestStoreFailurePropagates(t *testing.T) {
 	}
 	if err := svc.Recount(ctx); !errors.Is(err, boom) {
 		t.Fatalf("Recount error = %v, want %v", err, boom)
+	}
+	if _, err := svc.Update(ctx, 1, "y"); !errors.Is(err, boom) {
+		t.Fatalf("Update error = %v, want %v", err, boom)
+	}
+	if err := svc.Sync(ctx, 1, 1, []string{"z"}); !errors.Is(err, boom) {
+		t.Fatalf("Sync error = %v, want %v", err, boom)
 	}
 }
 
@@ -381,5 +394,340 @@ func TestDeleteIgnoresStaleUseCount(t *testing.T) {
 	}
 	if _, found, _ := store.FindByID(ctx, 1); found {
 		t.Fatalf("tag with stale use_count but no reference must be deleted")
+	}
+}
+
+// --- Update (rename) -------------------------------------------------------
+
+func TestUpdateRenames(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	tag, err := svc.Create(ctx, "旧名")
+	if err != nil {
+		t.Fatalf("Create(旧名): %v", err)
+	}
+
+	got, err := svc.Update(ctx, tag.ID, "热血")
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got.Name != "热血" {
+		t.Fatalf("renamed name = %q, want %q", got.Name, "热血")
+	}
+	if got.Slug != "re-xue" {
+		t.Fatalf("renamed slug = %q, want %q", got.Slug, "re-xue")
+	}
+	if got.ID != tag.ID {
+		t.Fatalf("id changed to %d, want %d", got.ID, tag.ID)
+	}
+
+	// The rename must be visible through the store.
+	byID, found, err := store.FindByID(ctx, tag.ID)
+	if err != nil || !found {
+		t.Fatalf("FindByID after rename: found=%v err=%v", found, err)
+	}
+	if byID.Name != "热血" || byID.Slug != "re-xue" {
+		t.Fatalf("persisted row = %q/%q, want 热血/re-xue", byID.Name, byID.Slug)
+	}
+}
+
+// TestUpdateRenameSlugConflictAppendsSuffix is the acceptance "改名为已有 slug
+// 冲突→自动后缀不报错": renaming a tag to a name whose slug is already taken
+// by a different tag must append a numeric suffix instead of failing.
+func TestUpdateRenameSlugConflictAppendsSuffix(t *testing.T) {
+	svc, _ := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	// "好" occupies slug "hao".
+	if _, err := svc.Create(ctx, "好"); err != nil {
+		t.Fatalf("Create(好): %v", err)
+	}
+	victim, err := svc.Create(ctx, "旧名") // hash slug, name "旧名" free
+	if err != nil {
+		t.Fatalf("Create(旧名): %v", err)
+	}
+
+	got, err := svc.Update(ctx, victim.ID, "hao")
+	if err != nil {
+		t.Fatalf("Update rename with slug conflict: %v", err)
+	}
+	if got.Name != "hao" {
+		t.Fatalf("renamed name = %q, want %q", got.Name, "hao")
+	}
+	if got.Slug != "hao-2" {
+		t.Fatalf("renamed slug = %q, want %q (auto suffix)", got.Slug, "hao-2")
+	}
+}
+
+// TestUpdateRenameDuplicateName is the acceptance "重名→tag_name_duplicate":
+// renaming onto another tag's name is rejected.
+func TestUpdateRenameDuplicateName(t *testing.T) {
+	svc, _ := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	if _, err := svc.Create(ctx, "热血"); err != nil {
+		t.Fatalf("Create(热血): %v", err)
+	}
+	other, err := svc.Create(ctx, "旧名")
+	if err != nil {
+		t.Fatalf("Create(旧名): %v", err)
+	}
+
+	if _, err := svc.Update(ctx, other.ID, "热血"); !errors.Is(err, ErrNameDuplicate) {
+		t.Fatalf("Update error = %v, want ErrNameDuplicate", err)
+	}
+}
+
+func TestUpdateUnknownID(t *testing.T) {
+	svc, _ := newSvc(pinyinFake)
+	if _, err := svc.Update(context.Background(), 70000, "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Update error = %v, want ErrNotFound", err)
+	}
+}
+
+// TestUpdateKeepsOwnNameAndSlugIsIdempotent: renaming a tag to its own name is
+// a no-op (self-exclusion in both uk_name and uk_slug), never a conflict.
+func TestUpdateToSelfIsIdempotent(t *testing.T) {
+	svc, _ := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	tag, err := svc.Create(ctx, "热血")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	got, err := svc.Update(ctx, tag.ID, "热血")
+	if err != nil {
+		t.Fatalf("Update to self: %v", err)
+	}
+	if got.Slug != "re-xue" {
+		t.Fatalf("self-rename slug = %q, want %q", got.Slug, "re-xue")
+	}
+}
+
+// nameRaceUpdateStore lets the pre-check pass (FindByName reports false) while
+// the store still reports a name conflict on Update, simulating the uk_name
+// race window that v11 update() maps to tag_name_duplicate instead of a 500.
+type nameRaceUpdateStore struct {
+	*MemoryStore
+	findCalls int
+}
+
+func (s *nameRaceUpdateStore) FindByName(ctx context.Context, name string) (*Tag, bool, error) {
+	s.findCalls++
+	if s.findCalls == 1 {
+		return nil, false, nil
+	}
+	return s.MemoryStore.FindByName(ctx, name)
+}
+
+func TestUpdateMapsRaceNameConflictToDuplicate(t *testing.T) {
+	// Seed "热血" (id 1) and a second tag (id 2) to rename. The first
+	// FindByName pre-check returns false (race window), but Update hits the
+	// seeded name's uk_name.
+	store := NewMemoryStore(
+		Tag{ID: 1, Name: "热血", Slug: "re-xue"},
+		Tag{ID: 2, Name: "旧名", Slug: "t-old"},
+	)
+	svc := New(&nameRaceUpdateStore{MemoryStore: store}, pinyinFake)
+
+	_, err := svc.Update(context.Background(), 2, "热血")
+	if !errors.Is(err, ErrNameDuplicate) {
+		t.Fatalf("Update error = %v, want ErrNameDuplicate (race-mapped)", err)
+	}
+}
+
+// --- sync / resolveIds / attachIds -----------------------------------------
+
+func TestSyncWritesContentTagsInOrder(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	// "  乙  标签 " and "乙 标签" both normalize to "乙 标签" (one tag); the
+	// de-dup keeps first-seen order: 乙 标签 (sort 1), 甲标签 (sort 2).
+	if err := svc.Sync(ctx, 1, 100, []string{"  乙  标签 ", "甲标签", "乙 标签"}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+
+	ids := store.Refs(1, 100)
+	if len(ids) != 2 {
+		t.Fatalf("content_tag rows = %v, want 2", ids)
+	}
+	first, _, err := store.FindByID(ctx, ids[0])
+	if err != nil || first == nil {
+		t.Fatalf("FindByID(%d): %v", ids[0], err)
+	}
+	second, _, err := store.FindByID(ctx, ids[1])
+	if err != nil || second == nil {
+		t.Fatalf("FindByID(%d): %v", ids[1], err)
+	}
+	if first.Name != "乙 标签" || second.Name != "甲标签" {
+		t.Fatalf("order = [%q, %q], want [乙 标签, 甲标签]", first.Name, second.Name)
+	}
+}
+
+func TestSyncIdempotent(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	if err := svc.Sync(ctx, 1, 200, []string{"a", "b"}); err != nil {
+		t.Fatalf("first Sync: %v", err)
+	}
+	if err := svc.Sync(ctx, 1, 200, []string{"a", "b"}); err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+	if got := store.Refs(1, 200); len(got) != 2 {
+		t.Fatalf("content_tag rows = %v, want 2 (idempotent)", got)
+	}
+}
+
+func TestSyncReplacesDroppedTags(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	if err := svc.Sync(ctx, 1, 300, []string{"a", "b"}); err != nil {
+		t.Fatalf("first Sync: %v", err)
+	}
+	if err := svc.Sync(ctx, 1, 300, []string{"b", "c"}); err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+
+	ids := store.Refs(1, 300)
+	if len(ids) != 2 {
+		t.Fatalf("content_tag rows = %v, want 2", ids)
+	}
+	names := make([]string, 0, 2)
+	for _, id := range ids {
+		tag, _, err := store.FindByID(ctx, id)
+		if err != nil || tag == nil {
+			t.Fatalf("FindByID(%d): %v", id, err)
+		}
+		names = append(names, tag.Name)
+	}
+	sort.Strings(names)
+	if names[0] != "b" || names[1] != "c" {
+		t.Fatalf("names = %v, want [b c]", names)
+	}
+}
+
+func TestSyncFiltersEmptyNames(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	if err := svc.Sync(ctx, 1, 400, []string{"", "   ", "有效标签"}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if got := store.Refs(1, 400); len(got) != 1 {
+		t.Fatalf("content_tag rows = %v, want 1", got)
+	}
+}
+
+func TestSyncOverlongNameRejected(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	long := strings.Repeat("汉", nameMaxLength+1)
+	if err := svc.Sync(ctx, 1, 401, []string{long}); !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Sync error = %v, want ErrValidationFailed", err)
+	}
+	if got := store.Refs(1, 401); len(got) != 0 {
+		t.Fatalf("content_tag rows = %v, want 0 (no partial write)", got)
+	}
+}
+
+// TestSyncThenDeleteReferencedTagInUse is the acceptance "sync 后 content_tag
+// 行数正确且删除仍被引用标签→tag_in_use": a tag linked by sync cannot be
+// deleted while the reference remains.
+func TestSyncThenDeleteReferencedTagInUse(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	if err := svc.Sync(ctx, 1, 500, []string{"被引用"}); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	tag, found, err := store.FindByName(ctx, "被引用")
+	if err != nil || !found {
+		t.Fatalf("FindByName(被引用): found=%v err=%v", found, err)
+	}
+
+	if err := svc.Delete(ctx, []int32{tag.ID}); !errors.Is(err, ErrTagInUse) {
+		t.Fatalf("Delete error = %v, want ErrTagInUse", err)
+	}
+	if _, found, _ := store.FindByID(ctx, tag.ID); !found {
+		t.Fatalf("referenced tag must not be deleted")
+	}
+}
+
+func TestSyncDereferenceThenDeleteSucceeds(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	if err := svc.Sync(ctx, 1, 501, []string{"a", "b"}); err != nil {
+		t.Fatalf("first Sync: %v", err)
+	}
+	// Re-sync dropping "a": the a reference row is removed but the tag row stays.
+	if err := svc.Sync(ctx, 1, 501, []string{"b"}); err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+
+	a, found, err := store.FindByName(ctx, "a")
+	if err != nil || !found {
+		t.Fatalf("tag a must remain as a dictionary row after deref: found=%v err=%v", found, err)
+	}
+	if err := svc.Delete(ctx, []int32{a.ID}); err != nil {
+		t.Fatalf("Delete after dereference: %v", err)
+	}
+}
+
+// aliasStore folds the name "a" to the pre-seeded "A" row, simulating the DB's
+// utf8mb4_0900_ai_ci collation where distinct strings resolve to one tag_id.
+// It proves ResolveIds de-duplicates by resolved tag_id, not by input string.
+type aliasStore struct {
+	*MemoryStore
+}
+
+func (s *aliasStore) FindByName(ctx context.Context, name string) (*Tag, bool, error) {
+	if name == "a" {
+		name = "A"
+	}
+	return s.MemoryStore.FindByName(ctx, name)
+}
+
+func TestResolveIdsDedupesByTagID(t *testing.T) {
+	store := NewMemoryStore(Tag{ID: 1, Name: "A", Slug: "a"})
+	svc := New(&aliasStore{MemoryStore: store}, pinyinFake)
+
+	ids, err := svc.ResolveIds(context.Background(), []string{"A", "a"})
+	if err != nil {
+		t.Fatalf("ResolveIds: %v", err)
+	}
+	if len(ids) != 1 || ids[0] != 1 {
+		t.Fatalf("ids = %v, want [1] (dedup by tag_id)", ids)
+	}
+}
+
+func TestAttachIdsReplacesRows(t *testing.T) {
+	svc, store := newSvc(pinyinFake)
+	ctx := context.Background()
+
+	ids, err := svc.ResolveIds(ctx, []string{"a", "b", "c"})
+	if err != nil {
+		t.Fatalf("ResolveIds: %v", err)
+	}
+	if err := svc.AttachIds(ctx, 1, 700, ids); err != nil {
+		t.Fatalf("AttachIds: %v", err)
+	}
+	if got := store.Refs(1, 700); len(got) != 3 {
+		t.Fatalf("content_tag rows = %v, want 3", got)
+	}
+
+	// Replace with just the middle id: old rows removed, one row remains with
+	// sort 1.
+	if err := svc.AttachIds(ctx, 1, 700, ids[1:2]); err != nil {
+		t.Fatalf("AttachIds subset: %v", err)
+	}
+	got := store.Refs(1, 700)
+	if len(got) != 1 || got[0] != ids[1] {
+		t.Fatalf("after subset content_tag rows = %v, want [%d]", got, ids[1])
 	}
 }
