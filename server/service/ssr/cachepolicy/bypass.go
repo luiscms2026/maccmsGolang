@@ -8,13 +8,13 @@ type Request struct {
 	// ThemeDesignPreview is true while the theme designer preview is active
 	// (v11: $request->themeDesignPreview !== null). A preview request must
 	// render fresh output and never read from or write to the page cache.
-	ThemeDesignPreview bool
+	ThemeDesignPreview bool `json:"theme_design_preview"`
 	// Authenticated is the login state (v11 auth0/auth1). It is a single bit,
 	// never a user id.
-	Authenticated bool
+	Authenticated bool `json:"authenticated"`
 	// PopedomFilter is true when content_list.popedom_filter is enabled; only
 	// then does the login state force a full cache bypass (condition 5).
-	PopedomFilter bool
+	PopedomFilter bool `json:"popedom_filter"`
 }
 
 // RenderOnly reports whether the request must bypass the page cache entirely:

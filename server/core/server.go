@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
@@ -35,8 +35,15 @@ func RunServer() {
 	}
 
 	// The internal listener is opt-in and never shares the admin/public engine.
+	// It is wired to the real site/content/cache adapters (pagewire), never to
+	// the F00 synthetic home: a missing database fails the listener explicitly.
 	if token, enabled := os.LookupEnv("SSR_INTERNAL_SERVICE_TOKEN"); enabled {
-		pages, err := internalpage.New(token, nil, cachewrite.New(cachewrite.Config{}))
+		wiring, err := pagewire.New(global.GVA_DB, global.GVA_REDIS, "")
+		if err != nil {
+			zap.L().Fatal("internal page wiring failed", zap.Error(err))
+			return
+		}
+		pages, err := internalpage.New(token, wiring.Resolve, wiring.Cache)
 		if err != nil {
 			zap.L().Fatal("invalid internal page configuration")
 			return

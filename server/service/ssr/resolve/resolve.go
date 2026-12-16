@@ -37,6 +37,9 @@ package resolve
 import (
 	"context"
 	"net/http"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 )
 
 // Kind values carried in Response.Kind.
@@ -64,6 +67,11 @@ type Response struct {
 	ContentType string `json:"content_type,omitempty"`
 	Body        []byte `json:"body,omitempty"`
 	Page        *Page  `json:"page,omitempty"`
+	// License is the optional short-lived cache licence granted with a miss
+	// (F00 不发放缓存许可；production 授权后随 miss 回传)。The SSR echoes it
+	// verbatim to POST /internal/v1/pages/cache; the cachewrite service then
+	// re-checks every field before writing.
+	License *cachewrite.License `json:"license,omitempty"`
 }
 
 // Page mirrors ssr/internal/page.Model.
@@ -123,6 +131,11 @@ type Result struct {
 	ContentType string
 	Body        []byte
 	Page        *Page
+	// PageType selects the cache TTL and Tags are the content tags granted
+	// for a miss (cache.md §5, e.g. home, content:vod:42). They are used only
+	// by the licence issuer; a zero PageType falls back to cachepolicy.PageDetail.
+	PageType cachepolicy.PageType
+	Tags     []string
 }
 
 // ContentResolver resolves a matched, permitted route to its content: a cache
@@ -140,8 +153,9 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
-	sites   SiteResolver
-	content ContentResolver
+	sites    SiteResolver
+	content  ContentResolver
+	licenses *LicenseIssuer
 }
 
 // New returns a Service. A nil provider is treated as its safe default: a nil
@@ -150,6 +164,15 @@ type Service struct {
 // home on the home route, never a panic or a hard error.
 func New(sites SiteResolver, content ContentResolver) *Service {
 	return &Service{sites: sites, content: content}
+}
+
+// WithLicenses attaches the optional cache-licence issuer. Without it the
+// service never grants a licence (F00 behaviour); with it, a rendered miss of
+// real content carries the short-lived cache licence that the SSR echoes back
+// to the cache write endpoint.
+func (s *Service) WithLicenses(l *LicenseIssuer) *Service {
+	s.licenses = l
+	return s
 }
 
 // Resolve judges one page request and returns the verdict. It never returns a
@@ -221,7 +244,13 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	case KindReject:
 		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil
 	case KindMiss:
-		return s.missOrSynthetic(r, req, res.Page), nil
+		resp := s.missOrSynthetic(r, req, res.Page)
+		// A licence is granted only for a real content miss (res.Page != nil),
+		// never for the synthetic home, and only when the issuer is configured.
+		if res.Page != nil && s.licenses != nil {
+			resp.License = s.licenses.Issue(ctx, site, lang, rest, req, res.PageType, res.Tags)
+		}
+		return resp, nil
 	default:
 		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}
