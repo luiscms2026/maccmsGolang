@@ -96,10 +96,12 @@ type QuoteResult struct {
 // purchasable, or the resolved price is below 1 (v11 rejects a price < 1 with
 // group_upgrade_invalid). It performs no I/O.
 //
-// Note the deliberate asymmetry with the full upgrade(): quotePrice rejects a
-// price < 1 (including points_free groups), while upgrade() keeps v10's
-// behavior of granting a zero-price group without charge. This slice only owns
-// the quotation path.
+// The full upgrade() (Service.Upgrade) reuses Quote via QuotePrice, so the two
+// entry points share one authoritative pricing rule and both reject a price
+// below 1 (including points_free groups and unpriced tiers) with
+// group_upgrade_invalid — the S0900 slice requirement. (v11's own upgrade()
+// zero-price-grants free groups per the v10 D93 ruling; that ruling is not
+// applied here, where the spec pins 价<1 → group_upgrade_invalid.)
 func Quote(g Group, duration string, now time.Time) (QuoteResult, error) {
 	if DurationDays(duration) == 0 || !g.Purchasable() {
 		return QuoteResult{}, ErrGroupUpgradeInvalid
