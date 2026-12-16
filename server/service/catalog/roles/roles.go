@@ -39,6 +39,9 @@ const (
 	CodeValidationFailed = "validation_failed"
 	CodeRoleVodInvalid   = "role_vod_invalid"
 	CodeRoleActorInvalid = "role_actor_invalid"
+	// CodeNotFound is the v11 not_found 404 code used by the CRUD slice for a
+	// missing (or, on update, a recycled) role id.
+	CodeNotFound = "not_found"
 )
 
 // Sentinel errors. They are returned directly (unwrapped) so callers can use
@@ -47,6 +50,7 @@ var (
 	ErrValidationFailed = errors.New("roles: validation_failed")
 	ErrVodInvalid       = errors.New("roles: role_vod_invalid")
 	ErrActorInvalid     = errors.New("roles: role_actor_invalid")
+	ErrNotFound         = errors.New("roles: not_found")
 )
 
 // Code returns the v11 machine code for err, or "" when err is not one of this
@@ -59,6 +63,8 @@ func Code(err error) string {
 		return CodeRoleVodInvalid
 	case errors.Is(err, ErrActorInvalid):
 		return CodeRoleActorInvalid
+	case errors.Is(err, ErrNotFound):
+		return CodeNotFound
 	default:
 		return ""
 	}
