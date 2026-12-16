@@ -6,6 +6,27 @@ import coordinate as c
 
 
 class TeamChecks(TestCase):
+    def test_signed_fixture(self):
+        import tempfile
+        from pathlib import Path
+        d=Mock(); d.git.return_value='a'*40; d.clean.return_value=True
+        header='HEAD '+d.git.return_value+'\n'
+        ok='All module checks passed. docker/e2e binary requires the separate Compose run.\n'
+        warning='mysql: [Warning] Using a password on the command line interface can be insecure.\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/'approved-head').write_text(d.git.return_value+'\n')
+            (folder/'final-review.log').write_text('REVIEW_PASS\n')
+            for prefix in ['',warning*2]:
+                (folder/'verify.log').write_text(prefix+header+ok)
+                self.assertEqual(c.signed(d,folder,folder),d.git.return_value)
+            for bad in ['error\n'+header+ok,warning+'HEAD '+'b'*40+'\n'+ok,header*2+ok,header,header+ok+'FAIL\n']:
+                (folder/'verify.log').write_text(bad)
+                with self.assertRaises(RuntimeError):c.signed(d,folder,folder)
+            (folder/'verify.log').write_text(header+ok)
+            (folder/'final-review.log').write_text('HOLD\n')
+            with self.assertRaises(RuntimeError):c.signed(d,folder,folder)
+
     def test_scope(self):
         waves = c.plans()
         self.assertEqual([sum(k.startswith('T') for k, *_ in rows) for rows in waves.values()], [26, 14])

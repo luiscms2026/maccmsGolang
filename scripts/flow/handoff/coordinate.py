@@ -47,8 +47,15 @@ def plans():
 def signed(d, folder, tree):
     head=d.git(tree,'rev-parse','HEAD')
     audit=(folder/'final-review.log').read_text(errors='replace').strip().splitlines()
-    build=(folder/'verify.log').read_text()
-    require(d.clean(tree) and (folder/'approved-head').read_text().strip()==head and audit[-1].strip('`*')=='REVIEW_PASS' and build.startswith('HEAD '+head+'\n') and 'All module checks passed.' in build, 'approval mismatch '+str(folder))
+    lines=(folder/'verify.log').read_text().splitlines()
+    # Fixture startup can emit this exact MySQL warning before the single HEAD line.
+    warning='mysql: [Warning] Using a password on the command line interface can be insecure.'
+    while lines and lines[0]==warning:
+        lines.pop(0)
+    require(d.clean(tree) and (folder/'approved-head').read_text().strip()==head
+            and audit and audit[-1].strip('`*')=='REVIEW_PASS'
+            and lines and lines[0]=='HEAD '+head and sum(s.startswith('HEAD ') for s in lines)==1
+            and lines[-1].startswith('All module checks passed.'), 'approval mismatch '+str(folder))
     return head
 
 
