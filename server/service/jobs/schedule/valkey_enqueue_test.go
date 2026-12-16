@@ -72,6 +72,21 @@ func TestValkeyEnqueuerNilClientFailsClosed(t *testing.T) {
 	}
 }
 
+// TestValkeyEnqueuerFromRedisNilFailsClosed pins the exported production
+// constructor: NewValkeyEnqueuerFromRedis(nil, prefix) must fail closed —
+// return a non-nil Enqueuer that surfaces an error on Enqueue — rather than
+// panic on a nil go-redis command surface. A mis-wired integrator therefore
+// gets a recovered run + 500 (never a crash, never a false success).
+func TestValkeyEnqueuerFromRedisNilFailsClosed(t *testing.T) {
+	enq := NewValkeyEnqueuerFromRedis(nil, "")
+	if enq == nil {
+		t.Fatal("NewValkeyEnqueuerFromRedis(nil) returned nil Enqueuer")
+	}
+	if err := enq(context.Background(), 1, "buffer_flush"); err == nil {
+		t.Fatal("Enqueue(nil redis client) error = nil, want error (fail closed)")
+	}
+}
+
 // TestValkeyEnqueuerPushFailureReturnsError asserts a Valkey failure is
 // surfaced as an error (so Trigger recovers the run and never reports false
 // success).

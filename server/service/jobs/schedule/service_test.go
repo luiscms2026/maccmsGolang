@@ -142,6 +142,54 @@ func TestTriggerEnqueueFailureRecoversRun(t *testing.T) {
 	}
 }
 
+// TestTriggerEnqueueFailureWithCanceledContextRecovers pins the compensation
+// context fix: when the request context becomes canceled mid-flight (e.g. the
+// client disconnected while the enqueue was in progress), the enqueue failure
+// recovery must still mark the run failed and reset the lock — it must not
+// reuse the canceled request context, which would fail the FailRun transaction
+// immediately and leave the run stuck running until the watchdog.
+func TestTriggerEnqueueFailureWithCanceledContextRecovers(t *testing.T) {
+	db := openTestDB(t)
+	seedLockRow(t, db, "buffer_flush", "idle", 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	svc := NewService(DefaultRegistry(), NewGormStore(db), func(_ context.Context, _ int64, _ string) error {
+		// Simulate the client disconnecting while the trigger is in flight:
+		// the enqueue observes the cancelation and fails with context.Canceled.
+		cancel()
+		return context.Canceled
+	})
+	svc.now = func() time.Time { return time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC) }
+
+	if _, err := svc.Trigger(ctx, "buffer_flush", 42); err == nil {
+		t.Fatal("Trigger(canceled ctx + failing enqueue) error = nil, want error")
+	}
+
+	// The committed run must be recovered (failed + finished_at), not stuck
+	// running.
+	var row scheduleRunRow
+	if err := db.Where("schedule_key = ?", "buffer_flush").First(&row).Error; err != nil {
+		t.Fatalf("read run: %v", err)
+	}
+	if row.Status != RunStatusFailed || row.FinishedAt == nil {
+		t.Fatalf("recovered run = %+v, want failed with finished_at", row)
+	}
+
+	// The lock must be reset to idle so a subsequent trigger can proceed.
+	var lk scheduleLockRow
+	if err := db.Where("schedule_key = ?", "buffer_flush").First(&lk).Error; err != nil {
+		t.Fatalf("read lock: %v", err)
+	}
+	if lk.Status != "idle" || lk.CurrentRunID != nil {
+		t.Fatalf("lock = %+v, want idle with nil current_run_id", lk)
+	}
+
+	// A subsequent trigger with a healthy enqueuer + fresh context succeeds.
+	svc.enqueue = func(_ context.Context, _ int64, _ string) error { return nil }
+	if _, err := svc.Trigger(context.Background(), "buffer_flush", 7); err != nil {
+		t.Fatalf("Trigger after recovery error = %v, want success", err)
+	}
+}
+
 func TestTriggerRunningReturnsAlreadyRunning(t *testing.T) {
 	svc, store := newMemoryService()
 	now := svc.now()

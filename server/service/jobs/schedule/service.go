@@ -62,27 +62,48 @@ func (s *ScheduleService) Trigger(ctx context.Context, key string, adminID int64
 	// pointing at it). Queue delivery is the second half of the contract and
 	// must never be silently skipped: a missing enqueuer or a failed push
 	// recovers the committed run (mark failed + reset the lock) and returns an
-	// error, so the caller reports 500 rather than a false 201 success.
+	// error, so the caller reports 500 rather than a false 201 success. The
+	// recovery runs on a context detached from the request (the enqueue may
+	// have failed *because* the request was canceled), so the compensation
+	// transaction itself cannot be canceled mid-flight.
 	if s.enqueue == nil {
-		s.recoverEnqueueFailure(ctx, key, run.ID, "enqueue schedule.run failed: enqueuer not wired")
+		if recErr := s.recoverEnqueueFailure(ctx, key, run.ID, "enqueue schedule.run failed: enqueuer not wired"); recErr != nil {
+			return Run{}, fmt.Errorf("%w (recovery failed: %v)", ErrEnqueueUnavailable, recErr)
+		}
 		return Run{}, ErrEnqueueUnavailable
 	}
 	if err := s.enqueue(ctx, run.ID, key); err != nil {
-		s.recoverEnqueueFailure(ctx, key, run.ID, "enqueue schedule.run failed: "+err.Error())
+		if recErr := s.recoverEnqueueFailure(ctx, key, run.ID, "enqueue schedule.run failed: "+err.Error()); recErr != nil {
+			return Run{}, fmt.Errorf("schedule: enqueue run %d for %q: %w (recovery failed: %v)", run.ID, key, err, recErr)
+		}
 		return Run{}, fmt.Errorf("schedule: enqueue run %d for %q: %w", run.ID, key, err)
 	}
 	return run, nil
 }
 
+// recoveryTimeout bounds the compensation transaction that recovers a run whose
+// queue delivery failed. It is long enough for a normal database round trip but
+// short enough to never block a request's teardown indefinitely.
+const recoveryTimeout = 5 * time.Second
+
 // recoverEnqueueFailure compensates a trigger whose queue delivery failed after
 // the trigger transaction already committed. It marks the run failed and resets
 // the schedule_lock to idle (conditional on the lock still pointing at this
 // run), mirroring RunJob's finally reset, so the key never stays stuck running
-// until the watchdog. A recovery failure is deliberately best-effort: Trigger
-// already returns the enqueue error, and the watchdog remains the backstop for
-// a run the compensation could not reach.
-func (s *ScheduleService) recoverEnqueueFailure(ctx context.Context, key string, runID int64, output string) {
-	_ = s.store.FailRun(ctx, key, runID, s.now(), output)
+// until the watchdog.
+//
+// The compensation runs on a context detached from the request: the enqueue may
+// have failed because the request was canceled (client disconnect), and reusing
+// the canceled ctx would make FailRun's transaction fail immediately and leave
+// the run stuck running until the watchdog. The detached context is bounded by
+// recoveryTimeout so a wedged database cannot block the teardown indefinitely.
+// A recovery failure is returned (not swallowed) so Trigger can surface it in
+// its error; the watchdog remains the backstop for a run the compensation could
+// not reach.
+func (s *ScheduleService) recoverEnqueueFailure(ctx context.Context, key string, runID int64, output string) error {
+	recoverCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recoveryTimeout)
+	defer cancel()
+	return s.store.FailRun(recoverCtx, key, runID, s.now(), output)
 }
 
 // SetEnabled implements PUT /admin/schedules/{key}/enabled. Only toggleable

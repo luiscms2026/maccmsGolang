@@ -22,6 +22,7 @@ package schedule
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/redis/go-redis/v9"
@@ -104,7 +105,16 @@ type redisQueueClient struct {
 	cmd redis.Cmdable
 }
 
+// errNilRedisClient is returned when the adapted go-redis command surface is
+// nil (a missing dependency), so a NewValkeyEnqueuerFromRedis(nil, ...) wired
+// by a mis-configured integrator fails closed at Enqueue time instead of
+// panicking on a nil Cmdable call.
+var errNilRedisClient = errors.New("schedule: valkey enqueuer: nil redis client")
+
 func (r redisQueueClient) RPush(ctx context.Context, key string, values ...any) error {
+	if r.cmd == nil {
+		return errNilRedisClient
+	}
 	args := make([]any, 0, len(values))
 	args = append(args, values...)
 	return r.cmd.RPush(ctx, key, args...).Err()
