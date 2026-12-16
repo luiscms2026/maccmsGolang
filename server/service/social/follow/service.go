@@ -5,10 +5,12 @@ import (
 	"time"
 )
 
-// Service implements the D11 follow/unfollow slice: the mutual-state
-// transition and duplicate-follow idempotency.
+// Service implements the D11 follow/unfollow write slice (the mutual-state
+// transition and duplicate-follow idempotency) and the read/query slice
+// (following/followers lists, mutual/status relations and per-user counts).
 type Service struct {
 	repo     Repository
+	queries  Querier
 	counters Counters
 	now      func() time.Time
 }
@@ -16,11 +18,21 @@ type Service struct {
 // New returns a Service backed by repo. A nil counters falls back to a no-op so
 // the pure state machine can be exercised without the async counter sink. now
 // defaults to time.Now and is overridable for tests.
+//
+// The read slice (Following/Followers/Mutual/Status/counts) is available only
+// when repo also implements Querier — the GORM Store does. A bare Repository
+// (as in the wave-6 cross-package fixture, which supplies only
+// UserExists/TransactPair) still supports the write slice; the read methods
+// return errNoQuerier in that case.
 func New(repo Repository, counters Counters) *Service {
 	if counters == nil {
 		counters = noopCounters{}
 	}
-	return &Service{repo: repo, counters: counters, now: time.Now}
+	svc := &Service{repo: repo, counters: counters, now: time.Now}
+	if q, ok := repo.(Querier); ok {
+		svc.queries = q
+	}
+	return svc
 }
 
 // Follow implements POST /api/follow/{id}. It mirrors v11 FollowService::follow:
