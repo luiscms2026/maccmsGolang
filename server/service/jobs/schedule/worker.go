@@ -51,7 +51,8 @@ type Worker struct {
 // NewWorker 返回一个消费 schedule.run 队列的 Worker。registry 决定 key 是否登记
 // 与命令名；store 读写 schedule_run / schedule_lock；runner 执行登记命令；queue
 // 是 BLPop 命令面；prefix 是队列键前缀（空串 = 裸 v11 键）。所有依赖都是必需的：
-// nil store/runner/queue 在消费时 fail-closed（返回错误），绝不静默跳过。
+// nil registry/store/runner/queue 在消费时 fail-closed（返回错误），绝不 panic、
+// 绝不静默跳过。
 func NewWorker(registry *Registry, store Store, runner Runner, queue queuePopClient, prefix string) *Worker {
 	return &Worker{
 		registry: registry,
@@ -75,6 +76,9 @@ func NewValkeyWorker(registry *Registry, store Store, runner Runner, cmd redis.C
 // 供调用方决定是否停止循环。任务执行失败本身已落 run 行（status=failed），不在此
 // 以 error 返回（与 v11 RunJob 把命令异常写入 run.output 而非向上抛一致）。
 func (w *Worker) RunOnce(ctx context.Context) (bool, error) {
+	if err := w.validateDeps(); err != nil {
+		return false, err
+	}
 	payload, popped, err := w.pop(ctx)
 	if err != nil {
 		return false, err
@@ -98,6 +102,25 @@ func (w *Worker) Run(ctx context.Context) error {
 		if _, err := w.RunOnce(ctx); err != nil {
 			return err
 		}
+	}
+}
+
+// validateDeps 在弹出任务前检查所有必需依赖（registry / store / runner / queue）
+// 是否已注入。任何一项为 nil 都返回错误（fail-closed），绝不 panic、绝不在弹出
+// 任务后才发现缺依赖（BLPop 是破坏性弹出，弹出后才发现缺依赖会让任务出队却无人
+// 处理、run/lock 卡 running）。
+func (w *Worker) validateDeps() error {
+	switch {
+	case w.registry == nil:
+		return errors.New("schedule: worker registry not wired (missing dependency)")
+	case w.store == nil:
+		return errors.New("schedule: worker store not wired (missing dependency)")
+	case w.runner == nil:
+		return errors.New("schedule: worker runner not wired (missing dependency)")
+	case w.queue == nil:
+		return errors.New("schedule: worker queue client not wired (missing dependency)")
+	default:
+		return nil
 	}
 }
 
@@ -133,6 +156,11 @@ func (w *Worker) pop(ctx context.Context) (scheduleRunPayload, bool, error) {
 //  2. 查注册表：未登记 key 置 failed（可见失败，绝不静默跳过）；
 //  3. 执行 Runner：error → 置 failed；nil → 置 success；
 //  4. FinishRun 同时复位锁（单事务，条件更新）。
+//
+// run 行里的 ScheduleKey 是权威来源（队列 payload 的 Key 是生产者写入的，可能
+// 损坏或与 run 行不一致）：注册表查找与 FinishRun 都按 run.ScheduleKey 执行，这样
+// 不匹配的 payload 绝不会更新错误的锁行、也不会让真实锁卡 running（v11 RunJob 按
+// run 行自身的 schedule_key 回写）。
 func (w *Worker) process(ctx context.Context, payload scheduleRunPayload) error {
 	run, err := w.store.GetRun(ctx, payload.RunID)
 	if errors.Is(err, ErrRunNotFound) {
@@ -145,17 +173,18 @@ func (w *Worker) process(ctx context.Context, payload scheduleRunPayload) error 
 		return nil // 看门狗复位或重复投递，跳过
 	}
 
-	entry, ok := w.registry.Get(payload.Key)
+	key := run.ScheduleKey
+	entry, ok := w.registry.Get(key)
 	if !ok {
-		return w.store.FinishRun(ctx, payload.Key, run.ID, RunStatusFailed,
-			fmt.Sprintf("unregistered schedule key %q", payload.Key), w.now())
+		return w.store.FinishRun(ctx, key, run.ID, RunStatusFailed,
+			fmt.Sprintf("unregistered schedule key %q", key), w.now())
 	}
 
 	runErr := w.runner(ctx, entry)
 	if runErr != nil {
-		return w.store.FinishRun(ctx, payload.Key, run.ID, RunStatusFailed, runErr.Error(), w.now())
+		return w.store.FinishRun(ctx, key, run.ID, RunStatusFailed, runErr.Error(), w.now())
 	}
-	return w.store.FinishRun(ctx, payload.Key, run.ID, RunStatusSuccess, "", w.now())
+	return w.store.FinishRun(ctx, key, run.ID, RunStatusSuccess, "", w.now())
 }
 
 // queueKey 返回物理列表键，与 ValkeyEnqueuer.queueKey 完全一致（生产者写、消费

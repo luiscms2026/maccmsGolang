@@ -37,6 +37,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -355,10 +356,10 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		}
 	})
 
-	// ---- Phase 4: trigger → enqueue → Worker consume (closed loop) ----
+	// ---- Phase 4: trigger → enqueue → production Worker consume (closed loop) ----
 	queueKey := "{queues:" + schedule.ScheduleRunQueueName + "}"
 
-	t.Run("schedule_trigger_worker_closed_loop", func(t *testing.T) {
+	t.Run("schedule_trigger_production_worker_closed_loop", func(t *testing.T) {
 		// First trigger: 201 and exactly one observable RPUSH.
 		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
 			t.Fatalf("POST /admin/schedules/buffer_flush/run: status = %d, want 201 (body %s)", w.Code, w.Body.String())
@@ -390,35 +391,31 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 			t.Fatalf("queue length after repeat = %d, want 1 (no duplicate enqueue)", len(items2))
 		}
 
-		// Real Worker consumes: run completed (success) + lock reset idle.
-		ran := false
-		runner := func(_ context.Context, entry schedule.Entry) error {
-			ran = true
-			if entry.Key != "buffer_flush" || entry.Command != "buffer:flush-all" {
-				t.Fatalf("runner got entry %+v, want buffer_flush/buffer:flush-all", entry)
-			}
-			// Real observable command side effect (stands in for wave10
-			// BufferFlushService.FlushAll's business-table write).
-			return rdb.Set(ctx, "h04:buffer_flush:ran", entry.Command, 0).Err()
-		}
-		worker := schedule.NewValkeyWorker(schedule.DefaultRegistry(), schedule.NewGormStore(db), runner, rdb, "")
+		// Real PRODUCTION consumer (initialize.NewScheduleWorker — the same
+		// assembly core.RunServer starts) consumes the queue. buffer:flush-all
+		// has no wave10 handler yet, so the production runner fails closed:
+		// the run reaches a visible terminal state (failed, command not
+		// implemented) and the lock resets — never stuck running, never a
+		// silent no-op. This proves the consumer is actually wired, not a
+		// test-only synthetic runner.
+		worker := initialize.NewScheduleWorker(db, rdb)
 		processed, err := worker.RunOnce(ctx)
 		if err != nil {
-			t.Fatalf("Worker.RunOnce: %v", err)
+			t.Fatalf("production Worker.RunOnce: %v", err)
 		}
 		if !processed {
-			t.Fatal("Worker.RunOnce processed = false, want true")
-		}
-		if !ran {
-			t.Fatal("worker runner not invoked")
+			t.Fatal("production Worker.RunOnce processed = false, want true")
 		}
 
 		run, err := schedule.NewGormStore(db).GetRun(ctx, payload.RunID)
 		if err != nil {
 			t.Fatalf("GetRun(%d): %v", payload.RunID, err)
 		}
-		if run.Status != schedule.RunStatusSuccess {
-			t.Fatalf("run status = %q, want success", run.Status)
+		if run.Status != schedule.RunStatusFailed {
+			t.Fatalf("run status = %q, want failed (wave10 handler not delivered, fail-closed)", run.Status)
+		}
+		if run.Output == nil || !strings.Contains(*run.Output, "command not implemented") {
+			t.Fatalf("run output = %v, want the fail-closed command-not-implemented error", run.Output)
 		}
 
 		// Lock reset to idle: a fresh trigger is again possible.
@@ -435,9 +432,12 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		}
 	})
 
-	t.Run("schedule_worker_command_failure_fails_closed", func(t *testing.T) {
-		// Trigger a fresh run, then consume it with a failing runner: the run
-		// is marked failed (visible) and the lock reset — never stuck running.
+	t.Run("schedule_worker_command_success_with_handler", func(t *testing.T) {
+		// Prove the worker machinery marks SUCCESS when a real handler exists:
+		// the same production GORM store + Valkey queue, with a real handler
+		// injected in place of the (wave10) BufferFlushService. When wave10
+		// delivers the handler, initialize.scheduleCommandRunner dispatches it
+		// and this path becomes the production success path.
 		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
 			t.Fatalf("POST: status = %d, want 201", w.Code)
 		}
@@ -453,27 +453,70 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 			t.Fatalf("decode payload: %v", err)
 		}
 
-		failing := schedule.NewValkeyWorker(schedule.DefaultRegistry(), schedule.NewGormStore(db),
-			func(context.Context, schedule.Entry) error {
-				return fmt.Errorf("command not implemented: buffer:flush-all")
+		succeeding := schedule.NewValkeyWorker(schedule.DefaultRegistry(), schedule.NewGormStore(db),
+			func(_ context.Context, e schedule.Entry) error {
+				if e.Key != "buffer_flush" || e.Command != "buffer:flush-all" {
+					t.Fatalf("handler got entry %+v, want buffer_flush/buffer:flush-all", e)
+				}
+				// Real observable command side effect (stands in for wave10
+				// BufferFlushService.FlushAll's business-table write).
+				return rdb.Set(ctx, "h04:buffer_flush:ran", e.Command, 0).Err()
 			},
 			rdb, "")
-		if _, err := failing.RunOnce(ctx); err != nil {
-			t.Fatalf("Worker.RunOnce(failing): %v", err)
+		if _, err := succeeding.RunOnce(ctx); err != nil {
+			t.Fatalf("Worker.RunOnce(succeeding): %v", err)
 		}
 		run, err := schedule.NewGormStore(db).GetRun(ctx, payload.RunID)
 		if err != nil {
 			t.Fatalf("GetRun: %v", err)
 		}
-		if run.Status != schedule.RunStatusFailed {
-			t.Fatalf("run status = %q, want failed", run.Status)
-		}
-		if run.Output == nil || *run.Output == "" {
-			t.Fatal("failed run output = empty, want the command error")
+		if run.Status != schedule.RunStatusSuccess {
+			t.Fatalf("run status = %q, want success", run.Status)
 		}
 		// Lock reset: next trigger succeeds.
 		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
-			t.Fatalf("POST after failed run: status = %d, want 201 (lock must be idle)", w.Code)
+			t.Fatalf("POST after success run: status = %d, want 201 (lock must be idle)", w.Code)
+		}
+		// Drain the fresh job so the queue is clean for the next sub-test.
+		if _, err := succeeding.RunOnce(ctx); err != nil {
+			t.Fatalf("drain Worker.RunOnce: %v", err)
+		}
+	})
+
+	t.Run("schedule_runs_and_enabled_routes", func(t *testing.T) {
+		// GET /admin/schedules/:key/runs returns the manual-run history (P2.3).
+		if w := do(engine, http.MethodGet, "/admin/schedules/buffer_flush/runs", tok); w.Code != http.StatusOK {
+			t.Fatalf("GET runs: status = %d, want 200 (body %s)", w.Code, w.Body.String())
+		}
+		// PUT /admin/schedules/:key/enabled on a toggleable task succeeds.
+		putReq := httptest.NewRequest(http.MethodPut, "/admin/schedules/update_check/enabled",
+			strings.NewReader(`{"enabled": false}`))
+		putReq.Header.Set("x-token", tok)
+		putReq.Header.Set("Content-Type", "application/json")
+		putW := httptest.NewRecorder()
+		engine.ServeHTTP(putW, putReq)
+		if putW.Code != http.StatusOK {
+			t.Fatalf("PUT update_check/enabled: status = %d, want 200 (body %s)", putW.Code, putW.Body.String())
+		}
+		// PUT on a non-toggleable task is rejected 422 schedule_not_toggleable.
+		putReq2 := httptest.NewRequest(http.MethodPut, "/admin/schedules/buffer_flush/enabled",
+			strings.NewReader(`{"enabled": false}`))
+		putReq2.Header.Set("x-token", tok)
+		putReq2.Header.Set("Content-Type", "application/json")
+		putW2 := httptest.NewRecorder()
+		engine.ServeHTTP(putW2, putReq2)
+		if putW2.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("PUT buffer_flush/enabled: status = %d, want 422 (body %s)", putW2.Code, putW2.Body.String())
+		}
+		// Re-enable update_check so the registry's toggleable state is restored.
+		putReq3 := httptest.NewRequest(http.MethodPut, "/admin/schedules/update_check/enabled",
+			strings.NewReader(`{"enabled": true}`))
+		putReq3.Header.Set("x-token", tok)
+		putReq3.Header.Set("Content-Type", "application/json")
+		putW3 := httptest.NewRecorder()
+		engine.ServeHTTP(putW3, putReq3)
+		if putW3.Code != http.StatusOK {
+			t.Fatalf("PUT update_check/enabled (re-enable): status = %d, want 200 (body %s)", putW3.Code, putW3.Body.String())
 		}
 	})
 }

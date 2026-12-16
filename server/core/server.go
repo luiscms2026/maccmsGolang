@@ -56,6 +56,12 @@ func RunServer() {
 		}()
 		defer internal.Close()
 	}
+
+	// schedule.run 消费者（v11 RunJob 等价）：真实生产装配，消费手动触发队列，把
+	// run 推进终态并复位 schedule_lock。缺 DB/Valkey 时 fail-closed（记日志不启动），
+	// 与 enqueuer 的 fail-closed 对称，绝不出现"触发 201 却永无消费者"的假成功。
+	initialize.StartScheduleWorker()
+
 	Router := initialize.Routers()
 	address := fmt.Sprintf(":%d", global.GVA_CONFIG.System.Addr)
 	mcpBaseURL := mcpTool.ResolveMCPServiceURL()

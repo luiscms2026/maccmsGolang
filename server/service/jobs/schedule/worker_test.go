@@ -245,6 +245,91 @@ func TestWorkerNilQueueFailsClosed(t *testing.T) {
 	}
 }
 
+// TestWorkerNilStoreFailsClosed 锁定缺失 store 依赖时 fail-closed：不 panic（原
+// 实现在 GetRun 处空指针 panic）、返回错误，且绝不弹出任何任务（破坏性 BLPop 之前
+// 即失败，任务不出队）。
+func TestWorkerNilStoreFailsClosed(t *testing.T) {
+	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: 1, Key: "buffer_flush"})}
+	w := NewWorker(DefaultRegistry(), nil, func(context.Context, Entry) error { return nil }, queue, "")
+	if _, err := w.RunOnce(context.Background()); err == nil {
+		t.Fatal("RunOnce(nil store) error = nil, want error (fail closed)")
+	}
+	if queue.calls != 0 {
+		t.Fatalf("BLPop calls = %d, want 0 (must not pop before dependency check)", queue.calls)
+	}
+}
+
+// TestWorkerNilRunnerFailsClosed 锁定缺失 runner 依赖时 fail-closed：不 panic（原
+// 实现在 runner 调用处空指针 panic）、返回错误，且绝不弹出任务。
+func TestWorkerNilRunnerFailsClosed(t *testing.T) {
+	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: 1, Key: "buffer_flush"})}
+	w := NewWorker(DefaultRegistry(), NewMemoryStore(), nil, queue, "")
+	if _, err := w.RunOnce(context.Background()); err == nil {
+		t.Fatal("RunOnce(nil runner) error = nil, want error (fail closed)")
+	}
+	if queue.calls != 0 {
+		t.Fatalf("BLPop calls = %d, want 0 (must not pop before dependency check)", queue.calls)
+	}
+}
+
+// TestWorkerNilRegistryFailsClosed 锁定缺失 registry 依赖时 fail-closed：不 panic
+// （原实现在 registry.Get 处空指针 panic）、返回错误，且绝不弹出任务。
+func TestWorkerNilRegistryFailsClosed(t *testing.T) {
+	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: 1, Key: "buffer_flush"})}
+	w := NewWorker(nil, NewMemoryStore(), func(context.Context, Entry) error { return nil }, queue, "")
+	if _, err := w.RunOnce(context.Background()); err == nil {
+		t.Fatal("RunOnce(nil registry) error = nil, want error (fail closed)")
+	}
+	if queue.calls != 0 {
+		t.Fatalf("BLPop calls = %d, want 0 (must not pop before dependency check)", queue.calls)
+	}
+}
+
+// TestWorkerProcessUsesRunScheduleKey 锁定 P2 修复：payload.Key 与 run 行
+// ScheduleKey 不一致时，注册表查找与 FinishRun 都按 run.ScheduleKey 执行，锁复位
+// 命中真实锁行（而不是 payload 里那个损坏 key 的错误锁行）。
+func TestWorkerProcessUsesRunScheduleKey(t *testing.T) {
+	store := NewMemoryStore()
+	store.SeedLock("buffer_flush", "idle", 0, true)
+	run := store.SeedRun(Run{
+		ScheduleKey: "buffer_flush",
+		TriggerType: triggerTypeManual,
+		Status:      RunStatusRunning,
+		StartedAt:   time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC),
+	})
+	store.mu.Lock()
+	id := run.ID
+	lk := store.locks["buffer_flush"]
+	lk.status = RunStatusRunning
+	lk.currentRunID = &id
+	store.mu.Unlock()
+
+	// payload.Key 故意与 run 行不一致（模拟损坏/不匹配投递）。
+	queue := &fakePopClient{cmd: popValue(t, "{queues:schedule.run}", scheduleRunPayload{RunID: run.ID, Key: "other_key"})}
+	w := NewWorker(DefaultRegistry(), store, func(context.Context, Entry) error { return nil }, queue, "")
+	w.now = func() time.Time { return time.Date(2026, 9, 22, 0, 1, 0, 0, time.UTC) }
+
+	processed, err := w.RunOnce(context.Background())
+	if err != nil {
+		t.Fatalf("RunOnce error = %v", err)
+	}
+	if !processed {
+		t.Fatal("RunOnce processed = false, want true")
+	}
+
+	got, err := store.GetRun(context.Background(), run.ID)
+	if err != nil {
+		t.Fatalf("GetRun: %v", err)
+	}
+	if got.Status != RunStatusSuccess {
+		t.Fatalf("run status = %q, want success (run.ScheduleKey= buffer_flush is registered)", got.Status)
+	}
+	status, current, _, _ := store.Lock("buffer_flush")
+	if status != "idle" || current != 0 {
+		t.Fatalf("real lock = {status=%q current=%d}, want idle/0 (FinishRun keyed by run.ScheduleKey)", status, current)
+	}
+}
+
 // TestValkeyWorkerNilRedisFailsClosed 锁定生产构造函数 NewValkeyWorker(nil cmd)
 // 不 panic、返回带错误的命令（与生产者 NewValkeyEnqueuerFromRedis(nil) 对称）。
 func TestValkeyWorkerNilRedisFailsClosed(t *testing.T) {
