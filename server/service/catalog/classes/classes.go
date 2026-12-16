@@ -77,12 +77,32 @@ var (
 var ErrNameConflict = errors.New("classes: store uk_mid_name conflict")
 
 // Class is the minimal view of a `class` row needed by the dedupe/in-use
-// rules.
+// rules and the admin list view (id, name, mid, use_count, matching v11
+// KlassService::format).
 type Class struct {
 	ID       int32
 	Name     string
 	Mid      Mid
 	UseCount int32
+}
+
+// Page is the List result. Total counts every row matching the mid filter (not
+// just the current page), mirroring v11 KlassService::list's {items, total}
+// shape.
+type Page struct {
+	Items []Class
+	Total int
+}
+
+// ListQuery is the List filter/pagination input. Mid is nil for "no filter"
+// (all modules); a non-nil Mid narrows the result to that module's dictionary
+// only. Page is 1-indexed and PerPage is the page size; the HTTP adapter
+// enforces page>=1 and the per_page bound, mirroring v11 Pagination, so the
+// service treats an out-of-range page as an empty page rather than an error.
+type ListQuery struct {
+	Mid     *Mid
+	Page    int
+	PerPage int
 }
 
 // Store is the persistence boundary for the class dictionary. A GORM adapter
@@ -95,6 +115,10 @@ type Store interface {
 	FindByName(ctx context.Context, mid Mid, name string) (*Class, bool, error)
 	// FindByID returns the class with the given id, or found=false.
 	FindByID(ctx context.Context, id int32) (*Class, bool, error)
+	// List returns all classes ordered by id ascending, optionally narrowed to
+	// a single mid when mid is non-nil (mirroring v11 `order('id','asc')` with
+	// the optional `where('mid', $mid)`). Pagination is a service concern.
+	List(ctx context.Context, mid *Mid) ([]Class, error)
 	// Insert creates a class row, returning ErrNameConflict when the (mid,
 	// name) unique key is taken.
 	Insert(ctx context.Context, name string, mid Mid) (*Class, error)
@@ -116,6 +140,21 @@ type Service struct {
 // New returns a Service backed by the given store.
 func New(store Store) *Service {
 	return &Service{store: store}
+}
+
+// List returns the classes ordered by id ascending, optionally narrowed to a
+// single mid, paginated. Total counts every row matching the mid filter (not
+// just the current page), mirroring v11 KlassService::list. The mid value is
+// not re-validated here: v11 validates `mid` in the HTTP layer
+// (KlassListValidate, strict uint plus the allowed set) and the service just
+// applies the filter, so an out-of-set mid simply matches no rows.
+func (s *Service) List(ctx context.Context, q ListQuery) (Page, error) {
+	rows, err := s.store.List(ctx, q.Mid)
+	if err != nil {
+		return Page{}, err
+	}
+	items := paginate(rows, q.Page, q.PerPage)
+	return Page{Items: items, Total: len(rows)}, nil
 }
 
 // Create normalizes and validates the name and mid, rejects a duplicate
@@ -227,6 +266,25 @@ func validateName(name string) error {
 		return ErrValidationFailed
 	}
 	return nil
+}
+
+// paginate slices rows for a 1-indexed page of perPage items. A page past the
+// end returns an empty (non-nil) slice; page or perPage below 1 also return an
+// empty slice (the HTTP adapter enforces page>=1 and the per_page bound,
+// mirroring v11 Pagination).
+func paginate(rows []Class, page, perPage int) []Class {
+	if page < 1 || perPage < 1 {
+		return []Class{}
+	}
+	start := (page - 1) * perPage
+	if start >= len(rows) {
+		return []Class{}
+	}
+	end := start + perPage
+	if end > len(rows) {
+		end = len(rows)
+	}
+	return rows[start:end]
 }
 
 // dedupe collapses duplicate ids, preserving first-seen order (mirroring v11
