@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page k-browse" data-k-browse="type">
+<header class="k-page__bar">
+<a class="k-page__back" href="/vod" aria-label="返回">返回</a>
+<span class="k-page__bar-title">{{.DisplayName}}</span>
+</header>
+<h1 class="k-page__title">{{.DisplayName}}</h1>
+{{if .VisibleChildren}}
+<nav class="k-browse-chans" aria-label="筛选">
+<a class="k-browse-chans__item is-active" href="{{.Base}}">全部</a>
+{{range .VisibleChildren}}<a class="k-browse-chans__item" href="{{$.ChildHref .}}">{{.Name}}</a>{{end}}
+</nav>
+{{end}}
+{{$years := .YearChips}}
+{{if $years}}
+<nav class="k-chips k-chips--filters" aria-label="年份" data-k-filter>
+<span class="k-chips__label">年份</span>
+<a href="{{.Base}}">全部</a>
+{{range $years}}<a href="{{$.Base}}?year={{.}}">{{.}}</a>{{end}}
+</nav>
+{{end}}
+{{if .Items}}
+<div class="k-grid k-browse__grid" data-k-inf-target{{if .Infinite}} data-k-infinite data-k-endpoint="/api/vods" data-k-page="{{.PageValue}}" data-k-total="{{.TotalPages}}" data-k-perpage="{{.PerPageValue}}" data-k-kind="card"{{end}}>
+{{range .Items}}<a class="k-lcard" href="{{$.CardHref .}}"><span class="k-lcard__title">{{.Name}}</span></a>{{end}}
+</div>
+{{if .Infinite}}
+<div class="k-loadmore"><span class="k-page__hint" data-k-inf-hint>加载中…</span></div>
+{{else if gt .TotalPages 1}}
+<nav class="k-pager" aria-label="下一页">
+{{if gt .PageValue 1}}<a class="k-pager__btn" href="?page={{.PrevPage}}">上一页</a>{{end}}
+<span class="k-pager__now">{{.PageValue}} / {{.TotalPages}}</span>
+{{if lt .PageValue .TotalPages}}<a class="k-pager__btn" href="?page={{.NextPage}}">下一页</a>{{end}}
+</nav>
+{{end}}
+{{else}}
+<div class="k-rail-empty">{{.EmptyPlaceholder}}</div>
+{{end}}
+</div>
+</body>
+</html>
