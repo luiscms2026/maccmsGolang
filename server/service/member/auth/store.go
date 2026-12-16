@@ -3,22 +3,40 @@ package auth
 import (
 	"context"
 	"sync"
+	"time"
 )
+
+// memberStats holds the login-stat columns (login_ip/last_login_ip/
+// login_count/login_at/last_login_at) the MemoryStore tracks for
+// WriteMemberLoginStats, mirroring the `user` table columns.
+type memberStats struct {
+	LoginIP     string
+	LastLoginIP string
+	LoginCount  uint32
+	LoginAt     string
+	LastLoginAt string
+}
 
 // MemoryStore is an in-memory Store. It is intended for tests and local
 // development only; it is not shared across processes and must not be used to
 // persist real data. It mirrors the `user` table just enough for the auth
 // slice: name lookup (case-insensitive, standing in for utf8mb4_0900_ai_ci),
-// id lookup and password rewrite.
+// id lookup and password rewrite, the email lookup (matchEmail) and the login
+// statistics write-back.
 type MemoryStore struct {
 	mu    sync.RWMutex
 	users map[uint32]*User
+	stats map[uint32]*memberStats
 	next  uint32
 }
 
 // NewMemoryStore returns an empty in-memory store.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{users: make(map[uint32]*User), next: 1}
+	return &MemoryStore{
+		users: make(map[uint32]*User),
+		stats: make(map[uint32]*memberStats),
+		next:  1,
+	}
 }
 
 // Seed inserts an existing member for test setup. A nil User is ignored.
@@ -71,6 +89,30 @@ func (m *MemoryStore) FindByName(_ context.Context, name string) (*User, error) 
 	return nil, nil
 }
 
+// FindByEmail implements Store: the active (status===1) member whose email
+// matches case-insensitively; when several share the email, the smallest id
+// wins (mirroring the v11 email query's status=1 filter + order by id).
+// Returns nil when none.
+func (m *MemoryStore) FindByEmail(_ context.Context, email string) (*User, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var found *User
+	for _, u := range m.users {
+		if u.Status != StatusActive || !equalFoldASCII(u.Email, email) {
+			continue
+		}
+		if found == nil || u.ID < found.ID {
+			found = u
+		}
+	}
+	if found == nil {
+		return nil, nil
+	}
+	cp := *found
+	return &cp, nil
+}
+
 // FindByID implements Store.
 func (m *MemoryStore) FindByID(_ context.Context, id uint32) (*User, error) {
 	m.mu.RLock()
@@ -92,6 +134,29 @@ func (m *MemoryStore) RewritePassword(_ context.Context, id uint32, hash string)
 		return nil // absent row: nothing to rewrite (adapter parity with UPDATE 0 rows)
 	}
 	u.Password = hash
+	return nil
+}
+
+// WriteMemberLoginStats implements Store: login_count +1, login_at/ip <- this
+// login, last_login_at/ip <- the previous login_at/ip (mirroring the v11
+// single UPDATE's left-to-right assignment). An absent member is a no-op
+// (adapter parity with UPDATE 0 rows).
+func (m *MemoryStore) WriteMemberLoginStats(_ context.Context, id uint32, ip string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.users[id]; !ok {
+		return nil
+	}
+	s := m.stats[id]
+	if s == nil {
+		s = &memberStats{}
+		m.stats[id] = s
+	}
+	s.LastLoginAt = s.LoginAt
+	s.LastLoginIP = s.LoginIP
+	s.LoginCount++
+	s.LoginAt = time.Now().Format("2006-01-02 15:04:05")
+	s.LoginIP = ip
 	return nil
 }
 

@@ -30,11 +30,11 @@
 //     (v11 change-password/ban side effect).
 //
 // Out of scope for this slice (separate owners): the strict_rate_limit / v10
-// fixed-window login limiter (the auth rate-limit slice), the email-form
-// login-name lookup (matchEmail, v10 User::login), login-stat write-back
-// (writeMemberLoginStats) and access-log writes — those are the integrator's
-// concern and are deliberately not performed here. The ip parameter is carried
-// for those future callers and is otherwise unused.
+// fixed-window login limiter (the auth rate-limit slice) and access-log writes
+// — those are the integrator's concern and are deliberately not performed
+// here. The email-form login-name lookup (matchEmail, v10 User::login) and the
+// login-stat write-back (writeMemberLoginStats) are performed here; the ip
+// parameter feeds the login_ip write-back.
 package auth
 
 import (
@@ -42,6 +42,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"regexp"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -104,6 +105,10 @@ type User struct {
 	Name     string
 	Password string
 	Status   uint8
+	// Email is the member's email address. It is populated by the adapters so
+	// the email-form login-name lookup (matchEmail) can resolve a member by
+	// email; it is otherwise informational on the login envelope.
+	Email string
 }
 
 // LoginOut is the result of a successful credential login (v11
@@ -152,12 +157,26 @@ type Store interface {
 	// such member exists. The service passes the already-trimmed name.
 	FindByName(ctx context.Context, name string) (*User, error)
 
-	// FindByID returns the member with the given id, or nil when absent.
+	// FindByEmail returns the active (status===1) member with the given email
+	// address, or nil when none exists. email is not unique in v11, so the
+	// active account with the smallest id wins (the email lookup filters
+	// status inside the query). The comparison is collation-insensitive.
+	FindByEmail(ctx context.Context, email string) (*User, error)
+
+	// FindByID returns the member with the given id, or nil when absent. It is
+	// deliberately unfiltered: a pending (0) or banned (2) member is still
+	// returned with its three-state status so ResolveUser can reject it.
 	FindByID(ctx context.Context, id uint32) (*User, error)
 
 	// RewritePassword replaces the member's password column (legacy v10 md5 ->
 	// bcrypt after a successful legacy login).
 	RewritePassword(ctx context.Context, id uint32, hash string) error
+
+	// WriteMemberLoginStats writes back the login statistics after a
+	// successful credential login (v11 writeMemberLoginStats): login_count
+	// increments by one, last_login_at/ip receive the previous login_at/ip and
+	// login_at/ip receive this login's timestamp and ip.
+	WriteMemberLoginStats(ctx context.Context, id uint32, ip string) error
 }
 
 // TokenStore is the token persistence boundary (v11 Valkey auth:user:* keys:
@@ -239,7 +258,12 @@ func (s *Service) Login(ctx context.Context, name, password, ip string, captchaI
 
 	normalized := strings.Trim(name, phpTrimChars)
 
-	user, err := s.store.FindByName(ctx, normalized)
+	// issue #617: an email-form login name resolves by email (matchEmail, v10
+	// User::login); otherwise by the uk_name index. The email branch selects
+	// status===1 inside the query (email is not unique — the active account
+	// with the smallest id wins), while the name branch leaves status to the
+	// three-state gate below.
+	user, err := s.lookupUser(ctx, normalized)
 	if err != nil {
 		return LoginOut{}, err
 	}
@@ -272,6 +296,15 @@ func (s *Service) Login(ctx context.Context, name, password, ip string, captchaI
 		}
 	}
 
+	// issue #2044: write back the login statistics after the password/status
+	// gate passes and before the token is issued (v11 writeMemberLoginStats).
+	// A failed, pending or banned login never reaches this point. A store error
+	// here fails the login (this slice's fail-closed store-error handling; v11's
+	// writeMemberLoginStats is void and would swallow the same failure).
+	if err := s.store.WriteMemberLoginStats(ctx, user.ID, ip); err != nil {
+		return LoginOut{}, err
+	}
+
 	token, err := newToken()
 	if err != nil {
 		return LoginOut{}, err
@@ -285,6 +318,15 @@ func (s *Service) Login(ctx context.Context, name, password, ip string, captchaI
 	}
 
 	return LoginOut{Token: token, ExpiresIn: TokenTTL, User: user}, nil
+}
+
+// lookupUser resolves the login name to a member: an email-form name matches
+// by email (matchEmail), everything else by name.
+func (s *Service) lookupUser(ctx context.Context, name string) (*User, error) {
+	if isEmailLoginName(name) {
+		return s.store.FindByEmail(ctx, name)
+	}
+	return s.store.FindByName(ctx, name)
 }
 
 // ResolveUser mirrors v11 findUserByToken: token store lookup, then the
@@ -385,6 +427,18 @@ func newToken() (string, error) {
 // phpTrimChars is PHP trim()'s default character list (space, \t, \n, \r,
 // NUL, \v), used to normalize a submitted login name exactly as v11 does.
 const phpTrimChars = " \t\n\r\x00\x0B"
+
+// emailLoginNameRe mirrors v11 UserAuthService::V10_EMAIL_LOGIN_PATTERN
+// (app/common/service/UserAuthService.php:97): the unanchored PCRE
+// `\w+([-+.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*`. Go's `\w` is the ASCII
+// [0-9A-Za-z_] set like PHP's non-/u PCRE `\w`, and MatchString reproduces
+// preg_match(...)===1 (a match anywhere in the string).
+var emailLoginNameRe = regexp.MustCompile(`\w+([-+.]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*`)
+
+// isEmailLoginName reports whether name contains an email-form login name.
+func isEmailLoginName(name string) bool {
+	return emailLoginNameRe.MatchString(name)
+}
 
 // unavailableCaptcha is the nil-captcha fallback: always unavailable (v11
 // Valkey captcha backend is fail-closed).
