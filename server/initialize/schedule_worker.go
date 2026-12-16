@@ -7,16 +7,20 @@
 // 通过 Runner 执行登记命令，再把 run 置 success/failed 并复位 schedule_lock。
 // 没有本消费者时，手动触发会卡 running 直到看门狗 1800s（H04 P1#3 的闭环缺口）。
 //
-// 真实命令处理器（buffer:flush-all 的 BufferFlushService 等）属 wave10 D16，尚未
-// 交付：Runner 对未实现命令 fail-closed 返回错误（run 置 failed、输出可见），绝不
-// 静默 no-op、绝不返回假成功。wave10 交付处理器后在此 switch 追加分派即可。
+// 命令分发：scheduleCommandRunner 只按注册表 key 的精确映射分派到真实处理器
+// （现在只有 buffer_flush → 真实 BufferFlushService.FlushAll，即 v11
+// buffer:flush-all）。其余登记命令（vod:publish-due、meili:check-tasks 等）的
+// 处理器尚未交付，Runner 对其 fail-closed 返回错误（run 置 failed、输出可见），
+// 绝不静默 no-op、绝不返回假成功、绝不把命令名拼进任意命令执行或外访。
 package initialize
 
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
@@ -24,12 +28,35 @@ import (
 )
 
 // scheduleCommandRunner 返回 schedule.run 消费者的命令分发 Runner：把注册表条目
-// 的命令名映射到真实命令处理器。当前所有命令处理器均属 wave10 D16（未交付），
-// 故对每条命令都 fail-closed 返回错误——Worker 据此把 run 置 failed（可见失败），
-// 而不是卡 running 或假成功。
-func scheduleCommandRunner() schedule.Runner {
-	return func(_ context.Context, entry schedule.Entry) error {
-		return fmt.Errorf("schedule command not implemented: %s (%s)", entry.Command, entry.Key)
+// 的命令名映射到真实命令处理器。它只接受显式登记的 key（schedule.DefaultRegistry
+// 里的编译期字面量），按精确匹配分派；未知/未实现 key 一律 fail-closed 返回错误，
+// 绝不动态拼接命令名、绝不引入任意命令执行或第三方访问。
+//
+// 已交付处理器：
+//   - buffer_flush → buffer:flush-all → bufferflush.Service.FlushAll（真实批次
+//     刷写：锁 → RENAME 抽取 → 分块 → 业务表 upsert + buffer_flush_log → HDEL
+//     → 崩溃恢复去重；故障隔离按 name 逐个继续）。
+//
+// 未交付处理器（fail-closed，run 置 failed）：vod:publish-due、meili:check-tasks、
+// user:expire-vip、collect:dispatch-due、push:dispatch-due、search:hot-refresh、
+// update:check、user:profile-calc、cj:history-prune、notify:prune、chatroom:clean、
+// dashboard:refresh —— 全部返回「command not implemented」可见失败，绝不伪报成功。
+func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
+	// 真实 BufferFlushService 装配：与生产启动路径同构（真实 GORM 台账 + 真实
+	// Valkey 键 + 真实业务表 Flusher）。db/rdb 缺失时 FlushAll 自身 fail-closed。
+	flusher := bufferflush.New(bufferflush.DefaultRegistry(), db, rdb, "")
+
+	return func(ctx context.Context, entry schedule.Entry) error {
+		switch entry.Key {
+		case "buffer_flush":
+			_, err := flusher.FlushAll(ctx)
+			if err != nil {
+				return fmt.Errorf("buffer:flush-all: %w", err)
+			}
+			return nil
+		default:
+			return fmt.Errorf("schedule command not implemented: %s (%s)", entry.Command, entry.Key)
+		}
 	}
 }
 
@@ -41,26 +68,72 @@ func NewScheduleWorker(db *gorm.DB, rdb redis.Cmdable) *schedule.Worker {
 	return schedule.NewValkeyWorker(
 		schedule.DefaultRegistry(),
 		schedule.NewGormStore(db),
-		scheduleCommandRunner(),
+		scheduleCommandRunner(db, rdb),
 		rdb,
 		"",
 	)
 }
 
+// scheduleConsumer 是消费循环所需的窄入口：*schedule.Worker.Run 满足它，测试用
+// 假实现注入瞬态失败。
+type scheduleConsumer interface {
+	Run(ctx context.Context) error
+}
+
+// 瞬断恢复退避：首退 250ms，逐次翻倍，封顶 5s。v11 think-queue worker 用
+// --sleep/--tries 表达同类语义；这里等价为「无限重试 + 有界退避」，消费者绝不因
+// 一次 BLPop/DB 瞬态错误永久退出（否则已入队 201 的 run 会卡 running 直到看门狗）。
+const (
+	initialWorkerBackoff = 250 * time.Millisecond
+	maxWorkerBackoff     = 5 * time.Second
+)
+
 // StartScheduleWorker 在后台启动 schedule.run 消费者（v11 RunJob 等价）。缺 DB 或
 // Valkey 时 fail-closed：记录 error 并直接返回，不启动一个必然 panic/空转的 worker；
 // 此时手动触发路径在 Trigger 的 enqueue 阶段同样 fail-closed（enqueuer 无 Valkey
 // 即 500），不会出现"返回 201 却永无消费者"的假成功。
+//
+// 启动后消费循环带瞬断恢复：任意 BLPop/FinishRun 瞬态基础设施错误只中止一次迭代，
+// 记日志后按退避重试，绝不永久退出 goroutine（P2.2 修复）。
 func StartScheduleWorker() {
 	if global.GVA_DB == nil || global.GVA_REDIS == nil {
 		global.GVA_LOG.Error("schedule worker: database or valkey not ready, consumer not started (fail-closed)")
 		return
 	}
 	worker := NewScheduleWorker(global.GVA_DB, global.GVA_REDIS)
-	go func() {
-		if err := worker.Run(context.Background()); err != nil {
-			global.GVA_LOG.Error("schedule worker stopped", zap.Error(err))
-		}
-	}()
+	go runScheduleConsumerLoop(worker, context.Background(), initialWorkerBackoff)
 	global.GVA_LOG.Info("schedule worker started")
+}
+
+// runScheduleConsumerLoop 驱动消费循环并做瞬断恢复：Run 因基础设施错误返回时
+// 记日志、按退避等待后重试；ctx 取消（仅测试路径）时返回。这是生产
+// StartScheduleWorker 启动的 goroutine 主体，抽成函数以便用假 consumer 做瞬断
+// 恢复回归；initial 是首退避时长，生产传 initialWorkerBackoff，测试传更小值以
+// 快速回归。
+func runScheduleConsumerLoop(consumer scheduleConsumer, ctx context.Context, initial time.Duration) error {
+	backoff := initial
+	for {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		err := consumer.Run(ctx)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		global.GVA_LOG.Error("schedule worker iteration failed, retrying", zap.Error(err), zap.Duration("backoff", backoff))
+		select {
+		case <-time.After(backoff):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if backoff < maxWorkerBackoff {
+			backoff *= 2
+			if backoff > maxWorkerBackoff {
+				backoff = maxWorkerBackoff
+			}
+		}
+	}
 }

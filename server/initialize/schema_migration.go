@@ -27,6 +27,7 @@ import (
 	"errors"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
@@ -84,14 +85,16 @@ func (g *schemaMigrationGate) InitializeData(ctx context.Context) (context.Conte
 
 // businessMigrations 返回本节点的有序版本化迁移列表（整合人串行 DDL 装配）。
 // 当前含 D17 open_app（version 20260920000101）、F00 受控首管 adminbootstrap
-// （admin_audit 20260921000101、sys_users.username UK 20260921000102）与 D16
-// schedule（schedule_lock/schedule_run 20260922000101）；后续域按版本递增追加。
-// 列表交给 versionledger.Service.Up 应用，乱序/重复版本会被拒绝，不静默漂移。
+// （admin_audit 20260921000101、sys_users.username UK 20260921000102）、D16
+// schedule（schedule_lock/schedule_run 20260922000101）与 D16 buffer 刷写台账
+// （buffer_flush_log 20260922000102）；后续域按版本递增追加。列表交给
+// versionledger.Service.Up 应用，乱序/重复版本会被拒绝，不静默漂移。
 func businessMigrations() []versionledger.Migration {
-	ms := make([]versionledger.Migration, 0, 5)
+	ms := make([]versionledger.Migration, 0, 6)
 	ms = append(ms, openapp.Migrations()...)
 	ms = append(ms, adminbootstrap.Migrations()...)
 	ms = append(ms, schedule.Migrations()...)
+	ms = append(ms, bufferflush.Migrations()...)
 	return ms
 }
 

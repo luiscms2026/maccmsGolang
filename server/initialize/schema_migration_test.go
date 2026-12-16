@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
@@ -41,13 +42,15 @@ var sqliteMigrations = []versionledger.Migration{
 
 // TestBusinessMigrationsAssembled 锁定整合人串行 DDL 装配：当前有序列表含 D17
 // open_app（version 20260920000101）、F00 受控首管 adminbootstrap（admin_audit
-// 20260921000101、sys_users.username UK 20260921000102）与 D16 schedule
-// （schedule_lock/schedule_run 20260922000101），与各域 Migrations() 逐项一致且
-// 严格升序（不复制、不遗漏、不改写版本）。
+// 20260921000101、sys_users.username UK 20260921000102）、D16 schedule
+// （schedule_lock/schedule_run 20260922000101）与 D16 buffer 刷写台账
+// （buffer_flush_log 20260922000102），与各域 Migrations() 逐项一致且严格升序
+// （不复制、不遗漏、不改写版本）。
 func TestBusinessMigrationsAssembled(t *testing.T) {
 	got := businessMigrations()
 	want := append(append(append([]versionledger.Migration{}, openapp.Migrations()...),
 		adminbootstrap.Migrations()...), schedule.Migrations()...)
+	want = append(want, bufferflush.Migrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -71,6 +74,9 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	}
 	if got[3].Version != schedule.ScheduleTablesVersion {
 		t.Fatalf("businessMigrations() missing schedule tables version %d", schedule.ScheduleTablesVersion)
+	}
+	if got[4].Version != bufferflush.BufferFlushLogVersion {
+		t.Fatalf("businessMigrations() missing buffer_flush_log version %d", bufferflush.BufferFlushLogVersion)
 	}
 }
 

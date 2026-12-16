@@ -45,6 +45,8 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/bootstrap"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/buffer"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
@@ -293,9 +295,13 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		if wildcard != 1 {
 			t.Fatalf("super-admin wildcard rows = %d, want 1", wildcard)
 		}
-		// 版本化迁移：open_app + admin_audit + username UK + schedule 共 4 版。
-		if n := countRows(t, db, "schema_migrations"); n != 4 {
-			t.Fatalf("schema_migrations rows = %d, want 4", n)
+		// 版本化迁移：open_app + admin_audit + username UK + schedule +
+		// buffer_flush_log 共 5 版。
+		if n := countRows(t, db, "schema_migrations"); n != 5 {
+			t.Fatalf("schema_migrations rows = %d, want 5", n)
+		}
+		if !db.Migrator().HasTable("buffer_flush_log") {
+			t.Fatal("buffer_flush_log not created by migrations")
 		}
 		// schedule 表 + 锁行播种 + 索引。
 		if !db.Migrator().HasTable("schedule_lock") || !db.Migrator().HasTable("schedule_run") {
@@ -318,8 +324,8 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		global.GVA_CONFIG.System.DisableAutoMigrate = true
 		t.Cleanup(func() { global.GVA_CONFIG.System.DisableAutoMigrate = oldDisable })
 		initialize.RegisterTables()
-		if n := countRows(t, db, "schema_migrations"); n != 4 {
-			t.Fatalf("schema_migrations after restart path = %d, want still 4", n)
+		if n := countRows(t, db, "schema_migrations"); n != 5 {
+			t.Fatalf("schema_migrations after restart path = %d, want still 5", n)
 		}
 		if n := countRows(t, db, "schedule_lock"); int(n) != len(schedule.DefaultRegistry().Keys()) {
 			t.Fatalf("schedule_lock after restart path = %d, want still %d", n, len(schedule.DefaultRegistry().Keys()))
@@ -393,11 +399,10 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 
 		// Real PRODUCTION consumer (initialize.NewScheduleWorker — the same
 		// assembly core.RunServer starts) consumes the queue. buffer:flush-all
-		// has no wave10 handler yet, so the production runner fails closed:
-		// the run reaches a visible terminal state (failed, command not
-		// implemented) and the lock resets — never stuck running, never a
-		// silent no-op. This proves the consumer is actually wired, not a
-		// test-only synthetic runner.
+		// now dispatches to the real BufferFlushService.FlushAll (no buffered
+		// increments → no-op success), so the run reaches SUCCESS and the lock
+		// resets — never stuck running. This proves the consumer is actually
+		// wired, not a test-only synthetic runner.
 		worker := initialize.NewScheduleWorker(db, rdb)
 		processed, err := worker.RunOnce(ctx)
 		if err != nil {
@@ -411,11 +416,8 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetRun(%d): %v", payload.RunID, err)
 		}
-		if run.Status != schedule.RunStatusFailed {
-			t.Fatalf("run status = %q, want failed (wave10 handler not delivered, fail-closed)", run.Status)
-		}
-		if run.Output == nil || !strings.Contains(*run.Output, "command not implemented") {
-			t.Fatalf("run output = %v, want the fail-closed command-not-implemented error", run.Output)
+		if run.Status != schedule.RunStatusSuccess {
+			t.Fatalf("run status = %q, want success (buffer:flush-all dispatched to real FlushAll)", run.Status)
 		}
 
 		// Lock reset to idle: a fresh trigger is again possible.
@@ -432,54 +434,121 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		}
 	})
 
-	t.Run("schedule_worker_command_success_with_handler", func(t *testing.T) {
-		// Prove the worker machinery marks SUCCESS when a real handler exists:
-		// the same production GORM store + Valkey queue, with a real handler
-		// injected in place of the (wave10) BufferFlushService. When wave10
-		// delivers the handler, initialize.scheduleCommandRunner dispatches it
-		// and this path becomes the production success path.
-		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
-			t.Fatalf("POST: status = %d, want 201", w.Code)
+	t.Run("buffer_flush_production_end_to_end", func(t *testing.T) {
+		// 真实生产装配闭环：合成业务库 + 实际 Valkey 缓冲 → CounterBuffer.Incr
+		// → HTTP 手动触发 → StartScheduleWorker（生产消费者）消费 → 真实
+		// BufferFlushService.FlushAll 刷写业务表，且仅一次；run 置 success、锁释放。
+		for _, stmt := range []string{
+			`CREATE TABLE vod (id INT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(255) NOT NULL DEFAULT '', hits INT UNSIGNED NOT NULL DEFAULT 0, hits_day INT UNSIGNED NOT NULL DEFAULT 0, hits_week INT UNSIGNED NOT NULL DEFAULT 0, hits_month INT UNSIGNED NOT NULL DEFAULT 0, hits_at DATETIME NULL DEFAULT NULL, PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+			`CREATE TABLE live (id INT UNSIGNED NOT NULL AUTO_INCREMENT, name VARCHAR(255) NOT NULL DEFAULT '', hits INT UNSIGNED NOT NULL DEFAULT 0, hits_day INT UNSIGNED NOT NULL DEFAULT 0, hits_week INT UNSIGNED NOT NULL DEFAULT 0, hits_month INT UNSIGNED NOT NULL DEFAULT 0, hits_at DATETIME NULL DEFAULT NULL, PRIMARY KEY (id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		} {
+			if err := db.Exec(stmt).Error; err != nil {
+				t.Fatalf("create counter table: %v", err)
+			}
 		}
-		items, _ := rdb.LRange(ctx, queueKey, 0, -1).Result()
-		if len(items) != 1 {
-			t.Fatalf("queue length = %d, want 1", len(items))
-		}
-		var payload struct {
-			RunID int64  `json:"run_id"`
-			Key   string `json:"key"`
-		}
-		if err := json.Unmarshal([]byte(items[0]), &payload); err != nil {
-			t.Fatalf("decode payload: %v", err)
+		for _, stmt := range []string{
+			`INSERT INTO vod (id, name, hits, hits_day, hits_week, hits_month, hits_at) VALUES (1, 's', 100, 10, 20, 30, NOW())`,
+			`INSERT INTO vod (id, name, hits, hits_day, hits_week, hits_month, hits_at) VALUES (2, 's', 0, 0, 0, 0, NULL)`,
+			`INSERT INTO live (id, name, hits, hits_day, hits_week, hits_month, hits_at) VALUES (1, 's', 5, 1, 2, 3, '2026-01-01 00:00:00')`,
+		} {
+			if err := db.Exec(stmt).Error; err != nil {
+				t.Fatalf("seed counter row: %v", err)
+			}
 		}
 
-		succeeding := schedule.NewValkeyWorker(schedule.DefaultRegistry(), schedule.NewGormStore(db),
-			func(_ context.Context, e schedule.Entry) error {
-				if e.Key != "buffer_flush" || e.Command != "buffer:flush-all" {
-					t.Fatalf("handler got entry %+v, want buffer_flush/buffer:flush-all", e)
+		// 真实写侧：CounterBuffer.Incr 落到真实 Valkey 计数哈希（业务增量）。
+		cb := buffer.NewCounterBuffer(bufferflush.DefaultRegistry(), rdb, "")
+		for _, inc := range [][4]string{
+			{"vod_hits", "1", "hits", "7"},
+			{"vod_hits_total", "2", "hits", "5"},
+			{"live_hits", "1", "hits", "4"},
+		} {
+			n, err := strconv.ParseUint(inc[3], 10, 32)
+			if err != nil {
+				t.Fatalf("parse increment: %v", err)
+			}
+			if err := cb.Incr(ctx, inc[0], inc[1], inc[2], uint32(n)); err != nil {
+				t.Fatalf("CounterBuffer.Incr(%s,%s,%s): %v", inc[0], inc[1], inc[2], err)
+			}
+		}
+
+		// 真实生产消费者（StartScheduleWorker：core.RunServer 启动同一路径，用
+		// global.GVA_DB / global.GVA_REDIS 装配）。不手工替换 Runner。
+		initialize.StartScheduleWorker()
+
+		triggerAndAwait := func() {
+			t.Helper()
+			w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok)
+			if w.Code != http.StatusCreated {
+				t.Fatalf("POST buffer_flush/run: status = %d, want 201 (body %s)", w.Code, w.Body.String())
+			}
+			var body struct {
+				Data struct {
+					ID int64 `json:"id"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Data.ID == 0 {
+				t.Fatalf("trigger response run id: body=%s err=%v", w.Body.String(), err)
+			}
+			gs := schedule.NewGormStore(db)
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				run, err := gs.GetRun(ctx, body.Data.ID)
+				if err != nil {
+					t.Fatalf("GetRun(%d): %v", body.Data.ID, err)
 				}
-				// Real observable command side effect (stands in for wave10
-				// BufferFlushService.FlushAll's business-table write).
-				return rdb.Set(ctx, "h04:buffer_flush:ran", e.Command, 0).Err()
-			},
-			rdb, "")
-		if _, err := succeeding.RunOnce(ctx); err != nil {
-			t.Fatalf("Worker.RunOnce(succeeding): %v", err)
+				if run.Status != schedule.RunStatusRunning {
+					if run.Status != schedule.RunStatusSuccess {
+						t.Fatalf("run %d status = %q, want success (output %v)", body.Data.ID, run.Status, run.Output)
+					}
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("run %d stuck running (worker did not consume)", body.Data.ID)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
 		}
-		run, err := schedule.NewGormStore(db).GetRun(ctx, payload.RunID)
-		if err != nil {
-			t.Fatalf("GetRun: %v", err)
+
+		readCounters := func(table string, id int) (h, d, w, m uint32) {
+			t.Helper()
+			var row struct {
+				Hits      uint32 `gorm:"column:hits"`
+				HitsDay   uint32 `gorm:"column:hits_day"`
+				HitsWeek  uint32 `gorm:"column:hits_week"`
+				HitsMonth uint32 `gorm:"column:hits_month"`
+			}
+			if err := db.Raw("SELECT hits, hits_day, hits_week, hits_month FROM "+table+" WHERE id = ?", id).Scan(&row).Error; err != nil {
+				t.Fatalf("read %s %d: %v", table, id, err)
+			}
+			return row.Hits, row.HitsDay, row.HitsWeek, row.HitsMonth
 		}
-		if run.Status != schedule.RunStatusSuccess {
-			t.Fatalf("run status = %q, want success", run.Status)
+
+		triggerAndAwait()
+
+		// vod 1: vod_hits 滚动口径，同日 → 四列 +7。
+		if h, d, w, m := readCounters("vod", 1); h != 107 || d != 17 || w != 27 || m != 37 {
+			t.Fatalf("vod 1 = hits=%d day=%d week=%d month=%d, want 107/17/27/37", h, d, w, m)
 		}
-		// Lock reset: next trigger succeeds.
-		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
-			t.Fatalf("POST after success run: status = %d, want 201 (lock must be idle)", w.Code)
+		// vod 2: vod_hits_total 只加 hits 一列。
+		if h, d, w, m := readCounters("vod", 2); h != 5 || d != 0 || w != 0 || m != 0 {
+			t.Fatalf("vod 2 = hits=%d day=%d week=%d month=%d, want 5/0/0/0", h, d, w, m)
 		}
-		// Drain the fresh job so the queue is clean for the next sub-test.
-		if _, err := succeeding.RunOnce(ctx); err != nil {
-			t.Fatalf("drain Worker.RunOnce: %v", err)
+		// live 1: live_hits 非滚动 → 四列无条件 +4。
+		if h, d, w, m := readCounters("live", 1); h != 9 || d != 5 || w != 6 || m != 7 {
+			t.Fatalf("live 1 = hits=%d day=%d week=%d month=%d, want 9/5/6/7", h, d, w, m)
+		}
+
+		// 锁已释放：再次触发返回 201 且第二轮空刷不重复计数。
+		triggerAndAwait()
+		if h, d, w, m := readCounters("vod", 1); h != 107 || d != 17 || w != 27 || m != 37 {
+			t.Fatalf("vod 1 after second flush = hits=%d day=%d week=%d month=%d, want unchanged 107/17/27/37 (no double count)", h, d, w, m)
+		}
+		if h, _, _, _ := readCounters("vod", 2); h != 5 {
+			t.Fatalf("vod 2 after second flush = %d, want unchanged 5", h)
+		}
+		if h, _, _, _ := readCounters("live", 1); h != 9 {
+			t.Fatalf("live 1 after second flush = %d, want unchanged 9", h)
 		}
 	})
 
