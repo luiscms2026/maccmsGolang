@@ -10,21 +10,32 @@
 //	P1#2 (pages):    the internal page listener stays OFF the public/admin
 //	       engine (both resolve and cache paths return 404 there);
 //	P1#3 (queue):    the schedule trigger enqueues a real job onto the real
-//	       Valkey {queues:schedule.run} list (no nil / no-op enqueuer), and a
-//	       repeat trigger is refused 422 without a second enqueue.
+//	       Valkey {queues:schedule.run} list AND the real Worker consumes it,
+//	       completing the run and resetting the lock — a genuine closed loop,
+//	       not a producer-only half.
+//
+// The schema and first super-admin are produced by the REAL startup path —
+// service/system.InitDBService.InitDB (admin_seed_gate → versioned migrations →
+// source/system seeds including the controlled bootstrap.Initialize +
+// grantSuperAdminWildcard) — never by hand-written DDL or a hand-seeded
+// super-admin. The startup-migration path is additionally exercised through
+// initialize.RegisterTables with DisableAutoMigrate (idempotent replay).
 //
 // It is gated on H04_TEST_MYSQL_DSN / H04_TEST_VALKEY_ADDR exactly like the
-// other integration slices (integration/bootstrap, service/ssr/pagewire): unset
-// → skip (the unit run has no external service); set but unreachable → fail
-// (never silently pass).
+// other integration slices: unset → skip (the unit run has no external
+// service); set but unreachable → fail (never silently pass).
 package h04
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -32,115 +43,47 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/bootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/go-sql-driver/mysql"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/songzhibin97/gkit/cache/local_cache"
+	"github.com/spf13/viper"
 	"go.uber.org/zap"
-	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
-	"gorm.io/gorm/logger"
 )
 
 const (
 	superAuthorityID = uint(888) // D01 super-admin (casbin_rule "888","*","*")
 	testAESKeyHex    = "2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a"
+	strongPassword   = "StrongPass1" // v11 PasswordPolicy: 8-72 bytes, letter+digit
 )
 
-// schemaDDL is the minimal synthetic schema for the cross-group router assembly
-// on MySQL: D01 identity (sys_users/casbin_rule), D16 schedule (schedule_lock/
-// schedule_run) and D17 open_app. It mirrors the real v11 column shapes the
-// three adapters read/write; the tables themselves are created here only so the
-// router assembly has real rows to hit. open_app uses the same DDL as
-// service/schema/openapp (PK id, UK idx_app_key, status index).
-var schemaDDL = []string{
-	`CREATE TABLE sys_users (
-		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-		created_at DATETIME NULL,
-		updated_at DATETIME NULL,
-		deleted_at DATETIME NULL,
-		username VARCHAR(60) NOT NULL DEFAULT '',
-		password VARCHAR(255) NOT NULL DEFAULT '',
-		enable TINYINT NOT NULL DEFAULT 1,
-		authority_id INT NOT NULL DEFAULT 888,
-		PRIMARY KEY (id)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-	`CREATE TABLE casbin_rule (
-		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-		ptype VARCHAR(100) NOT NULL DEFAULT '',
-		v0 VARCHAR(100) NOT NULL DEFAULT '',
-		v1 VARCHAR(100) NOT NULL DEFAULT '',
-		v2 VARCHAR(100) NOT NULL DEFAULT '',
-		v3 VARCHAR(100) NOT NULL DEFAULT '',
-		v4 VARCHAR(100) NOT NULL DEFAULT '',
-		v5 VARCHAR(100) NOT NULL DEFAULT '',
-		PRIMARY KEY (id)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-	`CREATE TABLE schedule_lock (
-		schedule_key VARCHAR(100) NOT NULL,
-		status VARCHAR(20) NOT NULL DEFAULT 'idle',
-		current_run_id BIGINT NULL,
-		enabled TINYINT NOT NULL DEFAULT 1,
-		updated_at DATETIME NULL,
-		PRIMARY KEY (schedule_key)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-	`CREATE TABLE schedule_run (
-		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-		schedule_key VARCHAR(100) NOT NULL,
-		trigger_type VARCHAR(20) NOT NULL,
-		status VARCHAR(20) NOT NULL,
-		admin_id BIGINT NULL,
-		started_at VARCHAR(40) NOT NULL,
-		finished_at VARCHAR(40) NULL,
-		output TEXT NULL,
-		PRIMARY KEY (id)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
-	`CREATE TABLE open_app (
-		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-		name VARCHAR(80) NOT NULL,
-		app_key VARCHAR(64) NOT NULL,
-		app_secret VARCHAR(128) NOT NULL,
-		status TINYINT UNSIGNED NOT NULL DEFAULT 1,
-		scope TEXT NOT NULL,
-		daily_quota INT UNSIGNED NOT NULL DEFAULT 10000,
-		remark VARCHAR(255) NOT NULL DEFAULT '',
-		last_called_at DATETIME NULL,
-		created_at DATETIME NULL,
-		updated_at DATETIME NULL,
-		PRIMARY KEY (id),
-		UNIQUE KEY idx_app_key (app_key),
-		KEY idx_status (status)
-	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+// testDSNConfig carries the parsed isolated-MySQL connection settings. The DSN
+// is injected via environment only (synthetic, ephemeral, per run).
+type testDSNConfig struct {
+	user   string
+	pass   string
+	addr   string
+	dbName string
 }
 
-func openMySQL(t *testing.T) *gorm.DB {
+func mustDSN(t *testing.T) testDSNConfig {
 	t.Helper()
 	dsn := os.Getenv("H04_TEST_MYSQL_DSN")
 	if dsn == "" {
-		t.Skip("H04_TEST_MYSQL_DSN 未设置；需指向独立合成 MySQL 8.4 空库实例")
+		t.Skip("H04_TEST_MYSQL_DSN 未设置；需指向独立合成 MySQL 8.4 实例")
 	}
-	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
-		Logger:         logger.Default.LogMode(logger.Silent),
-		TranslateError: true,
-	})
+	cfg, err := mysql.ParseDSN(dsn)
 	if err != nil {
-		t.Fatalf("open mysql: %v", err)
+		t.Fatalf("parse H04_TEST_MYSQL_DSN: %v", err)
 	}
-	sqlDB, err := db.DB()
-	if err != nil {
-		t.Fatalf("db.DB(): %v", err)
-	}
-	sqlDB.SetMaxOpenConns(16)
-	sqlDB.SetMaxIdleConns(4)
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := sqlDB.Ping(); err != nil {
-		t.Fatalf("ping mysql: %v", err)
-	}
-	return db
+	return testDSNConfig{user: cfg.User, pass: cfg.Passwd, addr: cfg.Addr, dbName: cfg.DBName}
 }
 
 func openValkey(t *testing.T) *redis.Client {
@@ -160,55 +103,88 @@ func openValkey(t *testing.T) *redis.Client {
 	return rdb
 }
 
-func resetSchema(t *testing.T, db *gorm.DB) {
+// openAdminSQL opens a raw admin connection with no default database, used only
+// to create/drop the per-run isolated database (never to touch app data).
+func openAdminSQL(t *testing.T, cfg testDSNConfig) *sql.DB {
 	t.Helper()
-	for _, stmt := range []string{
-		`DROP TABLE IF EXISTS open_app`,
-		`DROP TABLE IF EXISTS schedule_run`,
-		`DROP TABLE IF EXISTS schedule_lock`,
-		`DROP TABLE IF EXISTS casbin_rule`,
-		`DROP TABLE IF EXISTS sys_users`,
-	} {
-		if err := db.Exec(stmt).Error; err != nil {
-			t.Fatalf("reset %s: %v", stmt, err)
-		}
+	dsn := fmt.Sprintf("%s:%s@tcp(%s)/", cfg.user, cfg.pass, cfg.addr)
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		t.Fatalf("open admin sql: %v", err)
 	}
-	for _, s := range schemaDDL {
-		if err := db.Exec(s).Error; err != nil {
-			t.Fatalf("create schema: %v", err)
-		}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Ping(); err != nil {
+		t.Fatalf("ping admin sql: %v", err)
 	}
+	return db
 }
 
-func seedSuperAdmin(t *testing.T, db *gorm.DB) {
+// freshDatabase returns a unique per-run database name and provisions it (drop
+// any leftover, create empty). The cleanup drops it so only this run's resource
+// is reclaimed.
+func freshDatabase(t *testing.T, admin *sql.DB) string {
 	t.Helper()
-	now := time.Now()
-	if err := db.Exec(
-		`INSERT INTO sys_users (created_at, updated_at, deleted_at, username, password, enable, authority_id)
-		 VALUES (?, ?, NULL, ?, ?, 1, ?)`,
-		now, now, "super", "x", superAuthorityID,
-	).Error; err != nil {
-		t.Fatalf("seed super admin: %v", err)
-	}
-	// The super-admin wildcard, mirroring source/system/user.go's
-	// grantSuperAdminWildcard: role 888 holds ("*","*") in casbin_rule, so the
-	// point-level permission chain (permissions.Set.IsWildcard) recognizes the
-	// super-admin. GVA stock casbin seed has no such wildcard, so the real
-	// first-admin path must grant it.
-	rules := permissions.NewSet(permissions.Wildcard).
-		ToCasbinRules(strconv.FormatUint(uint64(superAuthorityID), 10))
-	for _, r := range rules {
-		if err := db.Exec(`INSERT INTO casbin_rule (ptype, v0, v1, v2) VALUES ('p', ?, ?, ?)`,
-			r[0], r[1], r[2]).Error; err != nil {
-			t.Fatalf("seed casbin rule %v: %v", r, err)
+	name := fmt.Sprintf("h04_joint_%d", time.Now().UnixNano())
+	for _, stmt := range []string{
+		"DROP DATABASE IF EXISTS " + name,
+		"CREATE DATABASE " + name + " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci",
+	} {
+		if _, err := admin.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
 		}
 	}
-	// A schedule_lock row for the manual trigger target.
-	if err := db.Exec(
-		`INSERT INTO schedule_lock (schedule_key, status, enabled) VALUES ('buffer_flush', 'idle', 1)`,
-	).Error; err != nil {
-		t.Fatalf("seed schedule_lock: %v", err)
-	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec("DROP DATABASE IF EXISTS " + name)
+	})
+	return name
+}
+
+// setupGlobals points the production globals at the isolated stack and restores
+// them afterwards. It mirrors the state initializeSystem (main.go) establishes
+// before initialize.Routers() runs, plus a viper instance backed by a temp
+// config file so InitDB's WriteConfig can write without touching the host.
+func setupGlobals(t *testing.T, dbName string, rdb redis.UniversalClient) {
+	t.Helper()
+	oldDB := global.GVA_DB
+	oldRedis := global.GVA_REDIS
+	oldLog := global.GVA_LOG
+	oldVP := global.GVA_VP
+	oldCfg := global.GVA_CONFIG
+	oldCache := global.BlackCache
+	oldRoutes := global.GVA_ROUTERS
+	oldActiveDB := global.GVA_ACTIVE_DBNAME
+	t.Cleanup(func() {
+		global.GVA_DB = oldDB
+		global.GVA_REDIS = oldRedis
+		global.GVA_LOG = oldLog
+		global.GVA_VP = oldVP
+		global.GVA_CONFIG = oldCfg
+		global.BlackCache = oldCache
+		global.GVA_ROUTERS = oldRoutes
+		global.GVA_ACTIVE_DBNAME = oldActiveDB
+	})
+
+	v := viper.New()
+	v.SetConfigFile(filepath.Join(t.TempDir(), "config.yaml"))
+	v.SetConfigType("yaml")
+	global.GVA_VP = v
+
+	global.GVA_CONFIG.JWT.SigningKey = "joint-test-h04-signing-key"
+	global.GVA_CONFIG.JWT.ExpiresTime = "168h"
+	global.GVA_CONFIG.JWT.BufferTime = "24h"
+	global.GVA_CONFIG.JWT.Issuer = "joint-test-h04"
+	global.GVA_CONFIG.System.RouterPrefix = ""
+	global.GVA_CONFIG.Local.StorePath = filepath.Join(t.TempDir(), "assets")
+	global.GVA_CONFIG.System.UseRedis = false
+
+	global.GVA_REDIS = rdb
+	global.BlackCache = local_cache.NewCache(local_cache.SetDefaultExpire(24 * time.Hour))
+	global.GVA_LOG = zap.NewNop()
+	global.GVA_ROUTERS = nil
+	active := dbName
+	global.GVA_ACTIVE_DBNAME = &active
+
+	t.Setenv(initialize.OpenAppAESKeyEnv, testAESKeyHex)
 }
 
 func issueToken(t *testing.T, id uint, authorityID uint, username string) string {
@@ -238,45 +214,122 @@ func do(r *gin.Engine, method, path, token string) *httptest.ResponseRecorder {
 	return w
 }
 
-// setupGlobals points the production globals at the isolated stack and restores
-// them afterwards. It mirrors the state core.RunServer establishes before
-// initialize.Routers() runs.
-func setupGlobals(t *testing.T, db *gorm.DB, rdb redis.UniversalClient) {
+// superAdminRow returns the real super-admin id/username minted by the
+// controlled first-super-admin path.
+func superAdminRow(t *testing.T, db *gorm.DB) (uint, string) {
 	t.Helper()
-	oldDB, oldRedis, oldCfg, oldCache, oldLog, oldRoutes :=
-		global.GVA_DB, global.GVA_REDIS, global.GVA_CONFIG, global.BlackCache, global.GVA_LOG, global.GVA_ROUTERS
-	t.Cleanup(func() {
-		global.GVA_DB, global.GVA_REDIS, global.GVA_CONFIG, global.BlackCache, global.GVA_LOG, global.GVA_ROUTERS =
-			oldDB, oldRedis, oldCfg, oldCache, oldLog, oldRoutes
-	})
-	global.GVA_DB = db
-	global.GVA_REDIS = rdb
-	global.GVA_CONFIG.JWT.SigningKey = "joint-test-h04-signing-key"
-	global.GVA_CONFIG.JWT.ExpiresTime = "168h"
-	global.GVA_CONFIG.JWT.BufferTime = "24h"
-	global.GVA_CONFIG.JWT.Issuer = "joint-test-h04"
-	global.GVA_CONFIG.Local.StorePath = "/assets"
-	global.BlackCache = local_cache.NewCache(local_cache.SetDefaultExpire(24 * time.Hour))
-	global.GVA_LOG = zap.NewNop()
-	global.GVA_ROUTERS = nil
-	t.Setenv(initialize.OpenAppAESKeyEnv, testAESKeyHex)
+	var id uint
+	var username string
+	if err := db.Raw(`SELECT id, username FROM sys_users WHERE authority_id = ? AND enable = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1`,
+		bootstrap.SuperAdminAuthorityID).Row().Scan(&id, &username); err != nil {
+		t.Fatalf("query super-admin: %v", err)
+	}
+	if id == 0 {
+		t.Fatal("no super-admin row after InitDB")
+	}
+	return id, username
+}
+
+func countRows(t *testing.T, db *gorm.DB, table string) int64 {
+	t.Helper()
+	var n int64
+	if err := db.Raw("SELECT COUNT(*) FROM " + table).Scan(&n).Error; err != nil {
+		t.Fatalf("count %s: %v", table, err)
+	}
+	return n
+}
+
+func hasIndex(t *testing.T, db *gorm.DB, table, index string) bool {
+	t.Helper()
+	return db.Migrator().HasIndex(table, index)
 }
 
 // TestH04CrossGroupAssembly is the joint acceptance: the real production router
 // over a real MySQL + Valkey mounts all three H04 management surfaces, keeps the
 // internal page endpoints off the public engine, and wires the schedule trigger
-// to a real Valkey enqueuer (observable RPUSH, repeat trigger refused).
+// through a real Valkey enqueuer to a real Worker that completes the run.
 func TestH04CrossGroupAssembly(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	db := openMySQL(t)
+	cfg := mustDSN(t)
 	rdb := openValkey(t)
-	ctx := context.Background()
-	resetSchema(t, db)
-	seedSuperAdmin(t, db)
-	setupGlobals(t, db, rdb)
+	admin := openAdminSQL(t, cfg)
+	dbName := freshDatabase(t, admin)
+	setupGlobals(t, dbName, rdb)
 
+	// ---- Phase 1: real startup initialization (first-admin + migrations) ----
+	host, port, err := net.SplitHostPort(cfg.addr)
+	if err != nil {
+		t.Fatalf("split addr %q: %v", cfg.addr, err)
+	}
+	initConf := request.InitDB{
+		AdminPassword: strongPassword,
+		DBType:        "mysql",
+		Host:          host,
+		Port:          port,
+		UserName:      cfg.user,
+		Password:      cfg.pass,
+		DBName:        dbName,
+	}
+	if err := (&system.InitDBService{}).InitDB(initConf); err != nil {
+		t.Fatalf("InitDB: %v", err)
+	}
+	db := global.GVA_DB
+
+	t.Run("first_admin_and_migrations", func(t *testing.T) {
+		// 受控首管：启用超管（authority 888, enable 1）+ 一行系统审计。
+		if _, username := superAdminRow(t, db); username == "" {
+			t.Fatal("super-admin username empty")
+		}
+		if n := countRows(t, db, "admin_audit"); n != 1 {
+			t.Fatalf("admin_audit rows = %d, want 1", n)
+		}
+		// 超管通配授权（grantSuperAdminWildcard）：casbin_rule 持有 888,"*","*"。
+		var wildcard int64
+		if err := db.Raw(`SELECT COUNT(*) FROM casbin_rule WHERE ptype = 'p' AND v0 = ? AND v1 = '*' AND v2 = '*'`,
+			strconv.FormatUint(uint64(bootstrap.SuperAdminAuthorityID), 10)).Scan(&wildcard).Error; err != nil {
+			t.Fatalf("count wildcard: %v", err)
+		}
+		if wildcard != 1 {
+			t.Fatalf("super-admin wildcard rows = %d, want 1", wildcard)
+		}
+		// 版本化迁移：open_app + admin_audit + username UK + schedule 共 4 版。
+		if n := countRows(t, db, "schema_migrations"); n != 4 {
+			t.Fatalf("schema_migrations rows = %d, want 4", n)
+		}
+		// schedule 表 + 锁行播种 + 索引。
+		if !db.Migrator().HasTable("schedule_lock") || !db.Migrator().HasTable("schedule_run") {
+			t.Fatal("schedule_lock / schedule_run not created by migrations")
+		}
+		if n := countRows(t, db, "schedule_lock"); int(n) != len(schedule.DefaultRegistry().Keys()) {
+			t.Fatalf("schedule_lock rows = %d, want %d (one per registry key)", n, len(schedule.DefaultRegistry().Keys()))
+		}
+		if !hasIndex(t, db, "schedule_run", "idx_key_id") {
+			t.Fatal("schedule_run missing idx_key_id")
+		}
+		if !hasIndex(t, db, "sys_users", "uk_sys_users_username") {
+			t.Fatal("sys_users missing uk_sys_users_username")
+		}
+	})
+
+	// ---- Phase 2: startup migration path (DisableAutoMigrate, idempotent) ----
+	t.Run("startup_migration_idempotent", func(t *testing.T) {
+		oldDisable := global.GVA_CONFIG.System.DisableAutoMigrate
+		global.GVA_CONFIG.System.DisableAutoMigrate = true
+		t.Cleanup(func() { global.GVA_CONFIG.System.DisableAutoMigrate = oldDisable })
+		initialize.RegisterTables()
+		if n := countRows(t, db, "schema_migrations"); n != 4 {
+			t.Fatalf("schema_migrations after restart path = %d, want still 4", n)
+		}
+		if n := countRows(t, db, "schedule_lock"); int(n) != len(schedule.DefaultRegistry().Keys()) {
+			t.Fatalf("schedule_lock after restart path = %d, want still %d", n, len(schedule.DefaultRegistry().Keys()))
+		}
+	})
+
+	// ---- Phase 3: real router assembly ----
 	engine := initialize.Routers()
-	tok := issueToken(t, 1, superAuthorityID, "super")
+	adminID, username := superAdminRow(t, db)
+	tok := issueToken(t, adminID, superAuthorityID, username)
+	ctx := context.Background()
 
 	t.Run("management_routes_mounted", func(t *testing.T) {
 		for _, p := range []string{"/admin/admins", "/admin/schedules", "/admin/open-apps"} {
@@ -302,8 +355,10 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		}
 	})
 
-	t.Run("schedule_trigger_enqueues_real_job", func(t *testing.T) {
-		queueKey := "{queues:" + schedule.ScheduleRunQueueName + "}"
+	// ---- Phase 4: trigger → enqueue → Worker consume (closed loop) ----
+	queueKey := "{queues:" + schedule.ScheduleRunQueueName + "}"
+
+	t.Run("schedule_trigger_worker_closed_loop", func(t *testing.T) {
 		// First trigger: 201 and exactly one observable RPUSH.
 		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
 			t.Fatalf("POST /admin/schedules/buffer_flush/run: status = %d, want 201 (body %s)", w.Code, w.Body.String())
@@ -328,14 +383,97 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 
 		// Repeat trigger while still running: 422 and no second enqueue.
 		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("repeat POST /admin/schedules/buffer_flush/run: status = %d, want 422 (body %s)", w.Code, w.Body.String())
+			t.Fatalf("repeat POST: status = %d, want 422 (body %s)", w.Code, w.Body.String())
 		}
-		items2, err := rdb.LRange(ctx, queueKey, 0, -1).Result()
-		if err != nil {
-			t.Fatalf("LRANGE %s after repeat: %v", queueKey, err)
-		}
+		items2, _ := rdb.LRange(ctx, queueKey, 0, -1).Result()
 		if len(items2) != 1 {
 			t.Fatalf("queue length after repeat = %d, want 1 (no duplicate enqueue)", len(items2))
+		}
+
+		// Real Worker consumes: run completed (success) + lock reset idle.
+		ran := false
+		runner := func(_ context.Context, entry schedule.Entry) error {
+			ran = true
+			if entry.Key != "buffer_flush" || entry.Command != "buffer:flush-all" {
+				t.Fatalf("runner got entry %+v, want buffer_flush/buffer:flush-all", entry)
+			}
+			// Real observable command side effect (stands in for wave10
+			// BufferFlushService.FlushAll's business-table write).
+			return rdb.Set(ctx, "h04:buffer_flush:ran", entry.Command, 0).Err()
+		}
+		worker := schedule.NewValkeyWorker(schedule.DefaultRegistry(), schedule.NewGormStore(db), runner, rdb, "")
+		processed, err := worker.RunOnce(ctx)
+		if err != nil {
+			t.Fatalf("Worker.RunOnce: %v", err)
+		}
+		if !processed {
+			t.Fatal("Worker.RunOnce processed = false, want true")
+		}
+		if !ran {
+			t.Fatal("worker runner not invoked")
+		}
+
+		run, err := schedule.NewGormStore(db).GetRun(ctx, payload.RunID)
+		if err != nil {
+			t.Fatalf("GetRun(%d): %v", payload.RunID, err)
+		}
+		if run.Status != schedule.RunStatusSuccess {
+			t.Fatalf("run status = %q, want success", run.Status)
+		}
+
+		// Lock reset to idle: a fresh trigger is again possible.
+		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
+			t.Fatalf("POST after worker completes: status = %d, want 201 (lock must be idle)", w.Code)
+		}
+		// Drain the second run's queued job.
+		if _, err := worker.RunOnce(ctx); err != nil {
+			t.Fatalf("second Worker.RunOnce: %v", err)
+		}
+		left, _ := rdb.LLen(ctx, queueKey).Result()
+		if left != 0 {
+			t.Fatalf("queue length after drains = %d, want 0", left)
+		}
+	})
+
+	t.Run("schedule_worker_command_failure_fails_closed", func(t *testing.T) {
+		// Trigger a fresh run, then consume it with a failing runner: the run
+		// is marked failed (visible) and the lock reset — never stuck running.
+		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
+			t.Fatalf("POST: status = %d, want 201", w.Code)
+		}
+		items, _ := rdb.LRange(ctx, queueKey, 0, -1).Result()
+		if len(items) != 1 {
+			t.Fatalf("queue length = %d, want 1", len(items))
+		}
+		var payload struct {
+			RunID int64  `json:"run_id"`
+			Key   string `json:"key"`
+		}
+		if err := json.Unmarshal([]byte(items[0]), &payload); err != nil {
+			t.Fatalf("decode payload: %v", err)
+		}
+
+		failing := schedule.NewValkeyWorker(schedule.DefaultRegistry(), schedule.NewGormStore(db),
+			func(context.Context, schedule.Entry) error {
+				return fmt.Errorf("command not implemented: buffer:flush-all")
+			},
+			rdb, "")
+		if _, err := failing.RunOnce(ctx); err != nil {
+			t.Fatalf("Worker.RunOnce(failing): %v", err)
+		}
+		run, err := schedule.NewGormStore(db).GetRun(ctx, payload.RunID)
+		if err != nil {
+			t.Fatalf("GetRun: %v", err)
+		}
+		if run.Status != schedule.RunStatusFailed {
+			t.Fatalf("run status = %q, want failed", run.Status)
+		}
+		if run.Output == nil || *run.Output == "" {
+			t.Fatal("failed run output = empty, want the command error")
+		}
+		// Lock reset: next trigger succeeds.
+		if w := do(engine, http.MethodPost, "/admin/schedules/buffer_flush/run", tok); w.Code != http.StatusCreated {
+			t.Fatalf("POST after failed run: status = %d, want 201 (lock must be idle)", w.Code)
 		}
 	})
 }

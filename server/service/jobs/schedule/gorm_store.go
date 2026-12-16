@@ -55,9 +55,14 @@ type scheduleRunRow struct {
 // TableName pins the table to v11's schedule_run.
 func (scheduleRunRow) TableName() string { return "schedule_run" }
 
-// toRun maps a stored row onto the public Run view. Times are parsed in UTC —
-// the regression schema stores UTC wall-clock strings; the production adapter
-// should use the DB session time zone.
+// toRun maps a stored row onto the public Run view. Times are parsed flexibly:
+// the production MySQL dialector is opened with parseTime=true, so the driver
+// returns DATETIME columns as time.Time and database/sql re-formats them as
+// RFC3339Nano when scanned into a string column; the SQLite regression schema
+// returns the bare v11 'Y-m-d H:i:s' string. Both are accepted so the row
+// round-trips under either dialector (an unparseable value yields the zero
+// time, which the watchdog treats as stuck — same as v11's behaviour against a
+// corrupt row).
 func (r scheduleRunRow) toRun() Run {
 	run := Run{
 		ID:          r.ID,
@@ -66,16 +71,30 @@ func (r scheduleRunRow) toRun() Run {
 		Status:      r.Status,
 		AdminID:     r.AdminID,
 	}
-	if t, err := time.ParseInLocation(timeLayout, r.StartedAt, time.UTC); err == nil {
-		run.StartedAt = t
-	}
+	run.StartedAt = parseRunTime(r.StartedAt)
 	if r.FinishedAt != nil {
-		if t, err := time.ParseInLocation(timeLayout, *r.FinishedAt, time.UTC); err == nil {
-			run.FinishedAt = &t
-		}
+		t := parseRunTime(*r.FinishedAt)
+		run.FinishedAt = &t
 	}
 	run.Output = r.Output
 	return run
+}
+
+// parseRunTime parses one schedule_run datetime value read from the store. It
+// accepts the v11 'Y-m-d H:i:s' literal (SQLite regression schema) and the
+// RFC3339/RFC3339Nano text database/sql produces when a parseTime=true MySQL
+// dialector scans a DATETIME into a string column. An empty or unparseable
+// value returns the zero time.
+func parseRunTime(s string) time.Time {
+	if s == "" {
+		return time.Time{}
+	}
+	for _, layout := range []string{timeLayout, time.RFC3339Nano, time.RFC3339} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
 }
 
 // runToScheduleRunRow maps a public Run view onto a stored row.
@@ -175,17 +194,35 @@ func (s *GormStore) TriggerRun(ctx context.Context, key string, adminID int64, t
 	return out, nil
 }
 
-// FailRun implements Store. It compensates a trigger whose queue delivery
-// failed after TriggerRun committed: mark the run failed and reset the lock to
-// idle in one transaction, both conditional (the lock update is guarded by
-// current_run_id = runID so a superseding trigger's lock is never clobbered,
-// mirroring RunJob's finally reset).
+// FailRun implements Store. It delegates to FinishRun with the failed status
+// (the enqueue-failure compensation path).
 func (s *GormStore) FailRun(ctx context.Context, key string, runID int64, now time.Time, output string) error {
+	return s.FinishRun(ctx, key, runID, RunStatusFailed, output, now)
+}
+
+// GetRun implements Store.
+func (s *GormStore) GetRun(ctx context.Context, runID int64) (Run, error) {
+	var row scheduleRunRow
+	err := s.db.WithContext(ctx).Where("id = ?", runID).First(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Run{}, ErrRunNotFound
+	}
+	if err != nil {
+		return Run{}, err
+	}
+	return row.toRun(), nil
+}
+
+// FinishRun implements Store: mark the run terminal (success/failed) with
+// output and reset the schedule_lock to idle in one transaction. Both writes
+// are conditional (run guarded by status='running', lock guarded by
+// current_run_id=runID), mirroring v11 RunJob's status update + finally reset.
+func (s *GormStore) FinishRun(ctx context.Context, key string, runID int64, status string, output string, now time.Time) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.WithContext(ctx).Model(&scheduleRunRow{}).
 			Where("id = ? AND status = ?", runID, RunStatusRunning).
 			Updates(map[string]any{
-				"status":      RunStatusFailed,
+				"status":      status,
 				"finished_at": now.UTC().Format(timeLayout),
 				"output":      output,
 			}).Error; err != nil {

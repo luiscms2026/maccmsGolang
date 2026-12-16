@@ -99,6 +99,43 @@ func newGormService(t *testing.T) (*ScheduleService, *gorm.DB) {
 	return svc, db
 }
 
+// TestToRunParsesBothTimeFormats locks the schedule_run datetime round-trip:
+// the production MySQL dialector (parseTime=true) scans DATETIME columns as
+// time.Time, which database/sql re-formats to RFC3339Nano when the destination
+// is a string column; the SQLite regression schema returns the bare v11
+// 'Y-m-d H:i:s' literal. Both must parse to the same instant — a failure here
+// yields a zero StartedAt, which the watchdog misreads as "stuck" and lets a
+// duplicate trigger proceed instead of returning 422.
+func TestToRunParsesBothTimeFormats(t *testing.T) {
+	v11 := "2026-12-16 04:23:35"
+	rfc := "2026-12-16T04:23:35Z"
+
+	want := time.Date(2026, 12, 16, 4, 23, 35, 0, time.UTC)
+
+	for _, s := range []string{v11, rfc} {
+		row := scheduleRunRow{
+			ID:          1,
+			ScheduleKey: "buffer_flush",
+			TriggerType: triggerTypeManual,
+			Status:      RunStatusRunning,
+			StartedAt:   s,
+		}
+		got := row.toRun()
+		if !got.StartedAt.Equal(want) {
+			t.Fatalf("toRun(StartedAt=%q) = %v, want %v", s, got.StartedAt, want)
+		}
+	}
+
+	// Unparseable value degrades to the zero time (watchdog treats it as stuck),
+	// never a panic.
+	if got := parseRunTime("not a time"); !got.IsZero() {
+		t.Fatalf("parseRunTime(unparseable) = %v, want zero", got)
+	}
+	if got := parseRunTime(""); !got.IsZero() {
+		t.Fatalf("parseRunTime(empty) = %v, want zero", got)
+	}
+}
+
 // TestGormTriggerRoundTrip verifies the GORM adapter persists the run row and
 // updates the lock row over real SQL.
 func TestGormTriggerRoundTrip(t *testing.T) {

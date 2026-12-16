@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -12,11 +13,18 @@ import (
 // finished_at (PHP date('Y-m-d H:i:s')).
 const timeLayout = "2006-01-02 15:04:05"
 
-// Run status values (v11 integer enum surfaced as strings by ScheduleService).
+// Run status values (v11 integer enum surfaced as strings by ScheduleService;
+// the worker also writes the terminal success status, mirroring v11 RunJob).
 const (
 	RunStatusRunning = "running"
+	RunStatusSuccess = "success"
 	RunStatusFailed  = "failed"
 )
+
+// ErrRunNotFound is returned by Store.GetRun when no schedule_run row matches
+// the id. The worker treats it as an already-acked duplicate delivery (BLPop is
+// destructive, so there is nothing left to do).
+var ErrRunNotFound = errors.New("schedule: run not found")
 
 // triggerTypeManual is the only trigger_type written by this slice: v11 records
 // only manual triggers in schedule_run (the scheduler's automatic runs are not).
@@ -83,6 +91,19 @@ type Store interface {
 	// mirrors RunJob's finally reset, so a late compensation can never clobber a
 	// run a subsequent watchdog trigger has already superseded.
 	FailRun(ctx context.Context, key string, runID int64, now time.Time, output string) error
+
+	// GetRun returns the schedule_run row for runID, or ErrRunNotFound when no
+	// row matches. The worker reads the run before executing to skip duplicate
+	// deliveries and watchdog-reset runs (v11 RunJob's first guard).
+	GetRun(ctx context.Context, runID int64) (Run, error)
+
+	// FinishRun marks a running run as the given terminal status (success or
+	// failed) with output, and resets the schedule_lock to idle — the worker's
+	// equivalent of v11 RunJob's status update plus its finally lock reset. Both
+	// writes are conditional: the run update is guarded by status='running', and
+	// the lock reset by current_run_id=runID, so a late FinishRun can never
+	// clobber a superseding run or a lock another trigger already took over.
+	FinishRun(ctx context.Context, key string, runID int64, status string, output string, now time.Time) error
 }
 
 // evaluateTriggerLock applies the v11 trigger decision against an already-locked
@@ -252,8 +273,26 @@ func (m *MemoryStore) resetStuckLocked(lk *lockRow, now time.Time, watchdog time
 	m.runs[*lk.currentRunID] = cur
 }
 
-// FailRun implements Store.
-func (m *MemoryStore) FailRun(_ context.Context, key string, runID int64, now time.Time, output string) error {
+// FailRun implements Store. It delegates to FinishRun with the failed status
+// (the enqueue-failure compensation path).
+func (m *MemoryStore) FailRun(ctx context.Context, key string, runID int64, now time.Time, output string) error {
+	return m.FinishRun(ctx, key, runID, RunStatusFailed, output, now)
+}
+
+// GetRun implements Store.
+func (m *MemoryStore) GetRun(_ context.Context, runID int64) (Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.runs[runID]
+	if !ok {
+		return Run{}, ErrRunNotFound
+	}
+	return r, nil
+}
+
+// FinishRun implements Store: mark the run terminal (success/failed) and reset
+// the lock to idle, both conditional on the lock still pointing at this run.
+func (m *MemoryStore) FinishRun(_ context.Context, key string, runID int64, status string, output string, now time.Time) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -269,7 +308,7 @@ func (m *MemoryStore) FailRun(_ context.Context, key string, runID int64, now ti
 	if cur, ok := m.runs[runID]; ok && cur.Status == RunStatusRunning {
 		finished := now
 		out := output
-		cur.Status = RunStatusFailed
+		cur.Status = status
 		cur.FinishedAt = &finished
 		cur.Output = &out
 		m.runs[runID] = cur
