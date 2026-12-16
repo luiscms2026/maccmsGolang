@@ -47,12 +47,14 @@ import (
 	"time"
 )
 
-// Coupon is the minimal view of a `coupon` row needed by the validity-window
-// and usage-threshold rules. Value and MinPrice are the decimal(10,2) column
-// strings exactly as stored ("50.00", "0.90"); for scene=vip they are read as
-// whole points, for discount type Value is the 0<ratio<1 pay ratio.
+// Coupon is the minimal view of a `coupon` row needed by the validity-window,
+// usage-threshold and mine-list rules. Name is the display name (券名); Value
+// and MinPrice are the decimal(10,2) column strings exactly as stored
+// ("50.00", "0.90"); for scene=vip they are read as whole points, for discount
+// type Value is the 0<ratio<1 pay ratio.
 type Coupon struct {
 	ID       int64
+	Name     string // 优惠券名称 (display only; carried for the mine list join)
 	Type     string // TypeAmount | TypeDiscount
 	Value    string // decimal(10,2): face value (amount) or pay ratio (discount)
 	MinPrice string // decimal(10,2): minimum amount to use the coupon

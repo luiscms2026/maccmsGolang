@@ -319,5 +319,6 @@ func TestD18(t *testing.T) {
 		t.Run("ClaimConcurrentTwoUsers", TestClaimConcurrentTwoUsers)
 		t.Run("ClaimConcurrentPerUserLimit", TestClaimConcurrentPerUserLimit)
 		t.Run("ClaimConcurrentInventoryExhausted", TestClaimConcurrentInventoryExhausted)
+		t.Run("Mine", TestListMineDomain)
 	})
 }
