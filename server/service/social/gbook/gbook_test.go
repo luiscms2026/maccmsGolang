@@ -369,7 +369,11 @@ func TestStoreReleaseWindowOnStoreFailure(t *testing.T) {
 	}
 }
 
-type failingStore struct{}
+// failingStore embeds MemoryStore so it satisfies the full Store interface and
+// overrides only Create to simulate a persistence failure.
+type failingStore struct {
+	*MemoryStore
+}
 
 func (failingStore) Create(context.Context, *Row) (*Row, error) {
 	return nil, errors.New("db down")

@@ -3,6 +3,7 @@ package gbook
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -40,11 +41,53 @@ type Captcha interface {
 	Verify(id, code string) (bool, error)
 }
 
-// Store is the persistence boundary for the submit slice. A GORM adapter
-// implements it in production; MemoryStore backs tests and local dev.
+// Store is the persistence boundary. A GORM adapter implements it in
+// production; MemoryStore backs tests and local dev.
 type Store interface {
 	// Create inserts a new gbook row and returns it with its assigned id.
 	Create(ctx context.Context, row *Row) (*Row, error)
+
+	// List returns one page of gbook rows in the rid partition, ordered by
+	// created_at desc then id desc. When viewerID > 0 the page contains the
+	// status=1 rows plus the viewer's own rows (any status, matched by
+	// user_id); when viewerID <= 0 only status=1 rows are visible. offset and
+	// limit are 0-based. Visibility is the adapter's responsibility (the same
+	// convention as the comment Repository): the WHERE is
+	// `rid = ? AND (status = 1 OR user_id = ?)` for members and
+	// `rid = ? AND status = 1` for guests, mirroring v11 GbookService::list().
+	List(ctx context.Context, rid int64, viewerID int64, offset, limit int) ([]Row, error)
+
+	// Count returns the total number of rows matching the same visibility rule
+	// as List (for pagination).
+	Count(ctx context.Context, rid int64, viewerID int64) (int, error)
+
+	// GetByID returns the row with the given id and found=true, or found=false
+	// when it does not exist (mapping to v11 not_found, never an error).
+	GetByID(ctx context.Context, id int64) (*Row, bool, error)
+
+	// UpdateReply writes reply and, when repliedAt is non-nil, replied_at on
+	// the row with the given id, returning the updated row. Content and every
+	// other column are untouched (the admin reply never edits the body,
+	// mirroring v11 GbookService::reply()/adminUpdate()).
+	UpdateReply(ctx context.Context, id int64, reply string, repliedAt *string) (*Row, error)
+
+	// Approve sets status=1 on the given ids whose current status is 0 and
+	// returns the number of rows actually changed. Ids already approved or
+	// missing are no-ops, so repeated calls are idempotent (v11 conditional
+	// `whereIn(id, ids).where(status, 0).update(status=1)`).
+	Approve(ctx context.Context, ids []int64) (int, error)
+
+	// Reject sets status=0 on the given ids whose current status is 1 and
+	// returns the number of rows actually changed. Ids already hidden or
+	// missing are no-ops, so repeated calls are idempotent (v11 conditional
+	// `whereIn(id, ids).where(status, 1).update(status=0)`).
+	Reject(ctx context.Context, ids []int64) (int, error)
+
+	// Delete physically deletes the given ids and returns the number of rows
+	// deleted. A nil ids deletes every row (v11 一键清空, `all=1`); an empty
+	// non-nil slice is a no-op. The HTTP adapter validates ids are non-empty
+	// positive ints (<=1000) before this call.
+	Delete(ctx context.Context, ids []int64) (int, error)
 }
 
 // ConfigProvider returns the resolved `gbook` config for one request, mirroring
@@ -298,8 +341,160 @@ func (m *MemoryStore) Create(_ context.Context, row *Row) (*Row, error) {
 	return &cp, nil
 }
 
-// Snapshot returns a defensive copy of every stored row, keyed by id, for test
-// assertions. Rows are returned in ascending id order.
+// ridMatch reports whether a row belongs to the given rid partition, mirroring
+// v11 list()'s `where('rid', $rid)`: rid is the int-cast query value with no
+// clamping, so a negative or oversized rid matches no partition (row.RID is
+// uint32). Only [0, RidMax] is a real partition.
+func ridMatch(r uint32, rid int64) bool {
+	return rid >= 0 && rid <= RidMax && r == uint32(rid)
+}
+
+// visible reports whether a row is visible to the given viewer: status=1 rows
+// are always visible, and a positive viewerID also sees their own rows (any
+// status), mirroring v11 list()'s status=1 OR user_id=viewer rule.
+func visible(r *Row, viewerID int64) bool {
+	if r.Status == 1 {
+		return true
+	}
+	return viewerID > 0 && r.UserID == viewerID
+}
+
+// List implements Store, returning the matching rows in v11 list order
+// (created_at desc, id desc) for the offset/limit window.
+func (m *MemoryStore) List(_ context.Context, rid int64, viewerID int64, offset, limit int) ([]Row, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	out := make([]Row, 0)
+	for _, r := range m.rows {
+		if ridMatch(r.RID, rid) && visible(r, viewerID) {
+			out = append(out, *r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt != out[j].CreatedAt {
+			return out[i].CreatedAt > out[j].CreatedAt
+		}
+		return out[i].ID > out[j].ID
+	})
+
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(out) {
+		return nil, nil
+	}
+	end := offset + limit
+	if limit < 0 || end > len(out) {
+		end = len(out)
+	}
+	return out[offset:end], nil
+}
+
+// Count implements Store, returning the number of rows matching the same
+// visibility rule as List.
+func (m *MemoryStore) Count(_ context.Context, rid int64, viewerID int64) (int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	n := 0
+	for _, r := range m.rows {
+		if ridMatch(r.RID, rid) && visible(r, viewerID) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// GetByID implements Store, returning a defensive copy of the row or
+// found=false.
+func (m *MemoryStore) GetByID(_ context.Context, id int64) (*Row, bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	r, ok := m.rows[id]
+	if !ok {
+		return nil, false, nil
+	}
+	cp := *r
+	return &cp, true, nil
+}
+
+// UpdateReply implements Store: reply is always written, replied_at only when
+// non-nil. The content (and every other column) is never touched.
+func (m *MemoryStore) UpdateReply(_ context.Context, id int64, reply string, repliedAt *string) (*Row, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	r, ok := m.rows[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	r.Reply = reply
+	if repliedAt != nil {
+		cp := *repliedAt
+		r.RepliedAt = &cp
+	}
+	out := *r
+	return &out, nil
+}
+
+// Approve implements Store: status 0 -> 1 for the given ids, returning the
+// number of rows actually changed.
+func (m *MemoryStore) Approve(_ context.Context, ids []int64) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	n := 0
+	for _, id := range ids {
+		if r, ok := m.rows[id]; ok && r.Status == 0 {
+			r.Status = 1
+			n++
+		}
+	}
+	return n, nil
+}
+
+// Reject implements Store: status 1 -> 0 for the given ids, returning the
+// number of rows actually changed.
+func (m *MemoryStore) Reject(_ context.Context, ids []int64) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	n := 0
+	for _, id := range ids {
+		if r, ok := m.rows[id]; ok && r.Status == 1 {
+			r.Status = 0
+			n++
+		}
+	}
+	return n, nil
+}
+
+// Delete implements Store: nil ids deletes every row (一键清空), otherwise the
+// given ids are physically removed. It returns the number of rows deleted.
+func (m *MemoryStore) Delete(_ context.Context, ids []int64) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if ids == nil {
+		n := len(m.rows)
+		m.rows = make(map[int64]*Row)
+		m.next = 1
+		return n, nil
+	}
+	n := 0
+	for _, id := range ids {
+		if _, ok := m.rows[id]; ok {
+			delete(m.rows, id)
+			n++
+		}
+	}
+	return n, nil
+}
+
+// Snapshot returns a defensive copy of every stored row for test assertions,
+// in ascending id order.
 func (m *MemoryStore) Snapshot() []Row {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -307,5 +502,6 @@ func (m *MemoryStore) Snapshot() []Row {
 	for _, r := range m.rows {
 		out = append(out, *r)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }

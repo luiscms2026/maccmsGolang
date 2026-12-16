@@ -1,7 +1,11 @@
-// Package gbook implements the D11 social slice for the guestbook (留言板)
-// submit path: field validation (guest name, content, rid) and the audit
-// switch (config.gbook.audit -> status 0/1). It mirrors v11 GbookService::store
-// (app/common/service/social/GbookService.php:172) and its insertRow helper.
+// Package gbook implements the D11 social slice for the guestbook (留言板):
+// the submit path (field validation: guest name, content, rid; and the audit
+// switch config.gbook.audit -> status 0/1), the public list visibility
+// (status=1 rows plus a member's own pending/blocked rows), and the admin
+// reply/approve/reject/delete operations. It mirrors v11 GbookService::store/
+// list/reply/approve/reject/delete
+// (app/common/service/social/GbookService.php:172,91,404,524,539,549) and its
+// insertRow helper.
 //
 // The package is self-contained: persistence is expressed through the Store
 // interface, the word filter and rate limiter are injected interfaces, and the
@@ -10,10 +14,12 @@
 // without touching this package. Tests run against the in-memory store with
 // synthetic values only; no database, cache, network or real data is involved.
 //
-// Out of scope for this slice (kept for later slices): list/listMine visibility
-// (status=1 + own rows), admin reply/approve/reject/delete, report dedup and
-// the legacy api.php/gbook/submit entry (issue #694/#1775). The v10 GbookText
-// storage shape (double-escape on submit) is implemented in text.go.
+// Out of scope for this slice (kept for later slices): the member-centre
+// listMine (cross-rid "my messages"), the admin list/detail/content-edit
+// endpoints (adminList/adminShow/adminUpdate — the admin reply here never edits
+// the body), report dedup and the legacy api.php/gbook/submit entry (issue
+// #694/#1775). The v10 GbookText storage shape (double-escape on submit) is
+// implemented in text.go.
 package gbook
 
 import "errors"
@@ -49,6 +55,7 @@ const (
 	CodeTooManyRequests           = "too_many_requests"
 	CodeCaptchaInvalid            = "captcha_invalid"
 	CodeCaptchaServiceUnavailable = "captcha_service_unavailable"
+	CodeNotFound                  = "not_found"
 )
 
 // Sentinel errors. They are returned directly (unwrapped) so callers can use
@@ -61,6 +68,7 @@ var (
 	ErrTooManyRequests           = errors.New("gbook: too_many_requests")
 	ErrCaptchaInvalid            = errors.New("gbook: captcha_invalid")
 	ErrCaptchaServiceUnavailable = errors.New("gbook: captcha_service_unavailable")
+	ErrNotFound                  = errors.New("gbook: not_found")
 )
 
 // Code returns the v11 machine code for err, or "" when err is not one of this
@@ -82,6 +90,8 @@ func Code(err error) string {
 		return CodeCaptchaInvalid
 	case errors.Is(err, ErrCaptchaServiceUnavailable):
 		return CodeCaptchaServiceUnavailable
+	case errors.Is(err, ErrNotFound):
+		return CodeNotFound
 	default:
 		return ""
 	}
@@ -111,6 +121,10 @@ type Config struct {
 	// Audit is gbook.audit: true stores status=0 (待审), false stores status=1
 	// (immediately visible).
 	Audit bool
+	// PageSize is gbook.pagesize: the default per_page for List when the caller
+	// does not supply one. 0 (factory value) falls back to DefaultPageSize,
+	// mirroring v11 GbookService::list()'s `$cfg['pagesize']` default.
+	PageSize int
 }
 
 // Viewer is the minimal member identity needed by the submit slice. A nil
