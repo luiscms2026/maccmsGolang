@@ -19,8 +19,9 @@
 // into each other even when they share dst_mid. Within a form, duplicates are
 // keyed by (dst_mid, dst_id) for the ID form and by (dst_mid, trimmed name)
 // for the name form; the first occurrence keeps its position, which becomes
-// the `sort` order on write. Everything here is pure and deterministic except
-// the injected Exists hook; no persistence, network or database is touched.
+// the `sort` order on write. Normalize and Decode are pure and deterministic
+// except the injected Exists hook; they touch no persistence, network or
+// database.
 //
 // Name trimming mirrors PHP trim()'s default " \t\n\r\0\x0B" charlist
 // (v11 ContentRelationService::normalize), not all Unicode whitespace: a name
@@ -31,6 +32,10 @@
 // request array into the typed []Input that Normalize consumes, rejecting
 // unknown keys, non-object items, non-native dst_mid and non-strict dst_id at
 // the wire edge. Every rejection maps to v11's validation_failed 422.
+//
+// Normalization and decoding are pure and deterministic except the injected
+// Exists hook. The write-back slice (Replace) lives in replace.go and expresses
+// persistence through the Store interface.
 package relations
 
 import (
