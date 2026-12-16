@@ -109,6 +109,18 @@ func (m *MemoryStore) HasChildren(_ context.Context, id int32) (bool, error) {
 func (m *MemoryStore) Create(_ context.Context, t *Type) (*Type, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// Re-check the parent under the write lock — the in-memory analogue of the
+	// transaction + lock(true) row lock the GORM adapter owns. The service
+	// validates the parent with an unlocked Find first; between that read and
+	// this insert a concurrent Delete can remove the parent. Re-checking here
+	// closes that check-then-insert window so a child is never left pointing at
+	// a removed parent (no orphan).
+	if t.Pid != 0 {
+		parent, ok := m.byID[t.Pid]
+		if !ok || parent.Pid != 0 || parent.Mid != t.Mid {
+			return nil, ErrParentInvalid
+		}
+	}
 	cp := *t
 	cp.ID = m.next
 	m.next++
@@ -255,3 +267,53 @@ func (m *MemoryStore) ContentTypeID1(table string, typeID int32) (int32, bool) {
 	}
 	return 0, false
 }
+
+// MoveContent implements Mover, mirroring v11 TypeService::moveContent's
+// transaction body (TypeService.php:644). table and ids come from
+// Service.MoveContent (already normalized and mid-validated); targetID is a
+// positive id not in ids with the same mid. It runs under the store mutex — the
+// in-memory analogue of the transaction + row locks — re-reads the target under
+// that lock (v11 LOCK IN SHARE MODE for mid=1) and rewrites every content row
+// in table whose type_id or type_id_1 matches any source id to type_id =
+// targetID and type_id_1 = the target's current pid. Replay is idempotent:
+// after the rewrite no row still points at the sources, so a second identical
+// call returns 0.
+func (m *MemoryStore) MoveContent(_ context.Context, table string, ids []int32, targetID int32) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	target, ok := m.byID[targetID]
+	if !ok {
+		return 0, ErrNotFound
+	}
+
+	idSet := make(map[int32]struct{}, len(ids))
+	for _, id := range ids {
+		idSet[id] = struct{}{}
+	}
+
+	var moved int64
+	for i := range m.content {
+		c := &m.content[i]
+		if c.table != table {
+			continue
+		}
+		_, byType := idSet[c.typeID]
+		_, byDerived := idSet[c.typeID1]
+		if !byType && !byDerived {
+			continue
+		}
+		c.typeID = targetID
+		c.typeID1 = target.Pid
+		moved++
+	}
+	return moved, nil
+}
+
+// Compile-time guarantees that MemoryStore satisfies both write capabilities,
+// so Service.Delete and Service.MoveContent route to the real in-memory paths
+// instead of ErrDeleteUnsupported / ErrMoveUnsupported.
+var (
+	_ Deleter = (*MemoryStore)(nil)
+	_ Mover   = (*MemoryStore)(nil)
+)

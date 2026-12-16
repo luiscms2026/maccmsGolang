@@ -4,11 +4,13 @@
 // alias and fails with validation_failed when that is empty too), the global
 // `en` uniqueness check (type_en_duplicate), the parent/child legality and
 // cycle rules (type_parent_invalid), the update/move path that reuses them
-// (not_found for a missing row) and the delete path with its content guard
-// (type_has_content) and orphan promotion. It mirrors v11
-// TypeService::create/update/delete / resolveEn / assertEnAvailable /
-// assertParentValid
-// (app/common/service/TypeService.php:359,383,465,492,518,1070).
+// (not_found for a missing row), the delete path with its content guard
+// (type_has_content) and orphan promotion, and the move-content path that
+// transfers content between same-mid categories (bulk type_id/type_id_1
+// rewrite, replay idempotent). It mirrors v11
+// TypeService::create/update/delete/moveContent / resolveEn /
+// assertEnAvailable / assertParentValid
+// (app/common/service/TypeService.php:359,383,465,492,518,644,1070).
 //
 // The package is self-contained: persistence is expressed through the Store
 // interface so a later GORM adapter can plug the `type` table without touching
@@ -61,6 +63,12 @@ var (
 	// yet wired for that adapter — 待联调). It is a Go-side capability gap, not
 	// a v11 machine code.
 	ErrDeleteUnsupported = errors.New("taxonomy: store does not support delete")
+
+	// ErrMoveUnsupported is returned by Service.MoveContent when the backing
+	// store does not implement Mover (the transaction/row-lock content-transfer
+	// slice is not yet wired for that adapter — 待联调). It is a Go-side
+	// capability gap, not a v11 machine code.
+	ErrMoveUnsupported = errors.New("taxonomy: store does not support move content")
 )
 
 // Code returns the v11 machine code for err, or "" when err is not one of this
@@ -277,7 +285,7 @@ type Deleter interface {
 //
 // A store that does not implement Deleter returns ErrDeleteUnsupported.
 func (s *Service) Delete(ctx context.Context, ids []int32) error {
-	ids, err := normalizeDeleteIDs(ids)
+	ids, err := normalizeIDs(ids)
 	if err != nil {
 		return err
 	}
@@ -288,11 +296,104 @@ func (s *Service) Delete(ctx context.Context, ids []int32) error {
 	return d.Delete(ctx, ids)
 }
 
-// normalizeDeleteIDs mirrors TypeService::normalizeIds for the delete path: an
-// empty list or any non-positive id is ErrValidationFailed, and the result is
-// de-duplicated preserving order. (The v11 `> 65535` cap is a PHP-layer guard
-// tied to its id column width and is not reproduced for Go's int32 ids.)
-func normalizeDeleteIDs(ids []int32) ([]int32, error) {
+// Mover is the store capability behind Service.MoveContent. It performs the v11
+// TypeService::moveContent transaction body atomically — the target re-read
+// (mid=1 under LOCK IN SHARE MODE), the content row selection (`type_id IN ids
+// OR type_id_1 IN ids`, row-locked `lock(true)`) and the bulk rewrite
+// (`type_id = target, type_id_1 = target.pid`) — and returns the number of
+// content rows rewritten. Replay is idempotent: a second identical call finds
+// no rows still pointing at the sources and returns 0. It is a separate
+// interface from Store so adapters that have not wired the transaction/row-lock
+// move (the catalogtree GormStore, 待联调) keep compiling; Service.MoveContent
+// reports that gap explicitly.
+type Mover interface {
+	// MoveContent rewrites every content row in table whose type_id or
+	// type_id_1 equals any of ids to type_id = targetID and
+	// type_id_1 = the target's current pid, and returns the number of rows
+	// rewritten. targetID is guaranteed by Service.MoveContent to be a positive
+	// id not present in ids, with the same mid as every id in ids. The adapter
+	// must run this inside one transaction with row locks, re-read the target
+	// under lock (v11 LOCK IN SHARE MODE for mid=1) and report ErrNotFound when
+	// the target has vanished.
+	MoveContent(ctx context.Context, table string, ids []int32, targetID int32) (int64, error)
+}
+
+// MoveContent transfers content between categories, mirroring v11
+// TypeService::moveContent (app/common/service/TypeService.php:644): the source
+// ids' content rows — whose type_id or type_id_1 matches any source id, in the
+// table mapped by their mid — are rewritten in bulk to type_id = target and
+// type_id_1 = target.pid, with no row-count limit, returning the number of rows
+// moved. Replay is idempotent: after the first call no content row still points
+// at the sources, so the second call returns 0.
+//
+// Validation mirrors v11's order: empty/non-positive ids or target in ids →
+// ErrValidationFailed; a missing target or any missing source → ErrNotFound
+// (checked before the mid comparison, matching v11's `count($sources) !=
+// count($ids)` guard); any source whose mid differs from the target's →
+// ErrValidationFailed; a mid with no content table (3=topic, 9=role) →
+// ErrValidationFailed.
+//
+// A store that does not implement Mover returns ErrMoveUnsupported.
+func (s *Service) MoveContent(ctx context.Context, ids []int32, target int32) (int64, error) {
+	ids, err := normalizeIDs(ids)
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if id == target {
+			return 0, ErrValidationFailed
+		}
+	}
+
+	targetRow, err := s.store.Find(ctx, target)
+	if err != nil {
+		return 0, err
+	}
+
+	// Read every source up-front (v11 `Type::whereIn('id', $ids)->column('mid')`).
+	// Existence is gathered first so a missing source wins over a mid mismatch,
+	// matching v11's `count($sources) !== count($ids)` → not_found guard.
+	sourceMids := make([]int8, 0, len(ids))
+	missing := false
+	for _, id := range ids {
+		src, err := s.store.Find(ctx, id)
+		if err != nil {
+			return 0, err
+		}
+		if src == nil {
+			missing = true
+			continue
+		}
+		sourceMids = append(sourceMids, src.Mid)
+	}
+	if targetRow == nil || missing {
+		return 0, ErrNotFound
+	}
+
+	mid := targetRow.Mid
+	for _, sm := range sourceMids {
+		if sm != mid {
+			return 0, ErrValidationFailed
+		}
+	}
+	table := contentTableByMid[mid]
+	if table == "" {
+		return 0, ErrValidationFailed
+	}
+
+	m, ok := s.store.(Mover)
+	if !ok {
+		return 0, ErrMoveUnsupported
+	}
+	return m.MoveContent(ctx, table, ids, target)
+}
+
+// normalizeIDs mirrors TypeService::normalizeIds for the delete and
+// move-content paths: an empty list or any non-positive id is
+// ErrValidationFailed, and the result is de-duplicated preserving order. (The
+// v11 `> 65535` cap is a PHP-layer guard tied to its id column width and is
+// not reproduced for Go's int32 ids.)
+func normalizeIDs(ids []int32) ([]int32, error) {
 	if len(ids) == 0 {
 		return nil, ErrValidationFailed
 	}

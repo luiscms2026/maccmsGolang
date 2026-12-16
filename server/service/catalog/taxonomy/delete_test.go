@@ -22,10 +22,16 @@ func mustCreateDelete(t *testing.T, svc *Service, in TypeCreateInput) *Type {
 // (reference/domains/03-catalog.md G2): build category A with an art content →
 // delete is rejected with type_has_content; move the content away and delete
 // again → success, with the surviving child promoted to top-level (pid=0) and
-// its content's derived parent (type_id_1) reset to 0.
+// its content's derived parent (type_id_1) reset to 0. G06 (03-catalog.md line
+// 106) covers the move-content replay idempotency and the concurrent
+// delete-vs-create no-orphan invariant.
 func TestD03(t *testing.T) {
 	t.Run("G02", func(t *testing.T) {
 		t.Run("delete_type_has_content_then_move_and_promote_orphan", testDeleteG02)
+	})
+	t.Run("G06", func(t *testing.T) {
+		t.Run("move_content_replay_moves_zero", testMoveContentReplayMovesZero)
+		t.Run("concurrent_delete_vs_create_no_orphan", testConcurrentDeleteVsCreate)
 	})
 }
 
