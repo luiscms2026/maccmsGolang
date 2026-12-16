@@ -170,6 +170,13 @@ func TestD09(t *testing.T) {
 		t.Run("concurrent_approve_cancel_exactly_one_wins", testConcurrentApproveCancelExactlyOneWins)
 		t.Run("settle_failure_rolls_back_status", testSettleFailureRollsBackStatus)
 	})
+	t.Run("list_detail_batch", func(t *testing.T) {
+		t.Run("V38250_own_list_only_own_rows", testOwnListOnlyOwnRows)
+		t.Run("V38291_show_own_404", testShowOwn404)
+		t.Run("V38686_admin_list_filters", testAdminListFilters)
+		t.Run("V38790_batch_approve_partial", testBatchApprovePartial)
+		t.Run("V38739_batch_delete_partial", testBatchDeletePartial)
+	})
 }
 
 // testApplyFreezesPoints asserts the G4 prerequisite: after apply the user's
@@ -467,5 +474,210 @@ func TestGormStoreFindAndOwn(t *testing.T) {
 	}
 	if _, found, err := store.Find(context.Background(), 99999); err != nil || found {
 		t.Fatalf("Find(missing) = found=%v err=%v, want not found", found, err)
+	}
+}
+
+// ——— 列表 / 详情 / 批量（V38250 / V38291 / V38686 / V38790 / V38739） ———
+
+// testOwnListOnlyOwnRows asserts the member list only contains the caller's own
+// rows, newest-first, with audited_by hidden (v11 listOwn / V38250).
+func testOwnListOnlyOwnRows(t *testing.T) {
+	db := openCashTestDB(t)
+	seedUser(t, db, 7, 10000, 0)
+	seedUser(t, db, 8, 10000, 0)
+	svc := newGormService(t, db)
+
+	apply := func(uid, points int64, bankNo string) int64 {
+		v, err := svc.Apply(context.Background(), uid, points, "b", bankNo, "p")
+		if err != nil {
+			t.Fatalf("Apply uid=%d err=%v", uid, err)
+		}
+		return v.ID
+	}
+	a1 := apply(7, 300, "62220001")
+	a2 := apply(7, 500, "62220002")
+	apply(8, 700, "62220003")
+
+	rows, total, err := svc.ListOwn(context.Background(), 7, 1, 20)
+	if err != nil || total != 2 || len(rows) != 2 {
+		t.Fatalf("ListOwn total/len/err = %d/%d/%v, want 2/2/nil", total, len(rows), err)
+	}
+	if rows[0].ID != a2 || rows[1].ID != a1 {
+		t.Fatalf("ListOwn order = %d,%d, want %d,%d (newest first)", rows[0].ID, rows[1].ID, a2, a1)
+	}
+	for _, r := range rows {
+		if r.UserID != 7 {
+			t.Fatalf("own list leaked another member's row: %+v", r)
+		}
+		if r.AuditedBy != nil {
+			t.Fatalf("member list must not expose audited_by, got %v", *r.AuditedBy)
+		}
+	}
+}
+
+// testShowOwn404 asserts a member can read their own row but a missing id or
+// another member's row reports ErrNotFound (v11 showOwn / V38291).
+func testShowOwn404(t *testing.T) {
+	db := openCashTestDB(t)
+	seedUser(t, db, 7, 10000, 0)
+	seedUser(t, db, 8, 10000, 0)
+	svc := newGormService(t, db)
+	a, err := svc.Apply(context.Background(), 7, 300, "b", "62220001", "p")
+	if err != nil {
+		t.Fatalf("Apply err = %v", err)
+	}
+
+	v, err := svc.ShowOwn(context.Background(), 7, a.ID)
+	if err != nil || v.ID != a.ID {
+		t.Fatalf("ShowOwn(owner) = %+v err=%v, want id=%d", v, err, a.ID)
+	}
+	if v.AuditedBy != nil {
+		t.Fatalf("member detail must not expose audited_by, got %v", *v.AuditedBy)
+	}
+
+	if _, err := svc.ShowOwn(context.Background(), 8, a.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ShowOwn(other member) err = %v, want ErrNotFound", err)
+	}
+	if _, err := svc.ShowOwn(context.Background(), 7, 999999); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ShowOwn(missing) err = %v, want ErrNotFound", err)
+	}
+}
+
+// testAdminListFilters asserts the admin list filters by status/user_id/keyword
+// and exposes audited_by (v11 adminList / V38686).
+func testAdminListFilters(t *testing.T) {
+	db := openCashTestDB(t)
+	seedUser(t, db, 7, 10000, 0)
+	seedUser(t, db, 8, 10000, 0)
+	svc := newGormService(t, db)
+	a1, _ := svc.Apply(context.Background(), 7, 300, "b", "62220001", "p")
+	if _, err := svc.Apply(context.Background(), 7, 400, "b", "62220002", "p"); err != nil {
+		t.Fatalf("Apply err = %v", err)
+	}
+	if _, err := svc.Apply(context.Background(), 8, 500, "b", "63330001", "p"); err != nil {
+		t.Fatalf("Apply err = %v", err)
+	}
+	if _, err := svc.Approve(context.Background(), a1.ID, 1); err != nil {
+		t.Fatalf("Approve err = %v", err)
+	}
+
+	pending := StatusPending
+	rows, total, err := svc.List(context.Background(), ListFilter{Status: &pending}, 1, 20)
+	if err != nil || total != 2 {
+		t.Fatalf("status=pending list total/err = %d/%v, want 2/nil", total, err)
+	}
+	for _, r := range rows {
+		if r.Status != StatusPending {
+			t.Fatalf("status filter leaked a non-pending row: %+v", r)
+		}
+		if r.AuditedBy == nil {
+			t.Fatalf("admin list must expose audited_by")
+		}
+	}
+
+	uid8 := int64(8)
+	rows, total, _ = svc.List(context.Background(), ListFilter{UserID: &uid8}, 1, 20)
+	if total != 1 || len(rows) != 1 || rows[0].UserID != 8 {
+		t.Fatalf("user_id filter total/row = %d/%+v, want 1 row for user 8", total, rows)
+	}
+
+	rows, total, _ = svc.List(context.Background(), ListFilter{Keyword: "6333"}, 1, 20)
+	if total != 1 || len(rows) != 1 || rows[0].BankNo != "63330001" {
+		t.Fatalf("keyword filter total/row = %d/%+v, want 1 row bank_no=63330001", total, rows)
+	}
+}
+
+// testBatchApprovePartial asserts v11 approveMany partial-success semantics: an
+// already-settled id and a missing id are skipped without a second settlement,
+// and re-batching settled ids settles nothing new (v11 approveMany / V38790).
+func testBatchApprovePartial(t *testing.T) {
+	db := openCashTestDB(t)
+	seedUser(t, db, 7, 10000, 0)
+	svc := newGormService(t, db)
+	a1, _ := svc.Apply(context.Background(), 7, 300, "b", "n", "p")
+	a2, _ := svc.Apply(context.Background(), 7, 300, "b", "n", "p")
+	a3, _ := svc.Apply(context.Background(), 7, 300, "b", "n", "p")
+	if _, err := svc.Approve(context.Background(), a1.ID, 1); err != nil {
+		t.Fatalf("Approve(a1) err = %v", err)
+	}
+
+	res, err := svc.BatchApprove(context.Background(), []int64{a1.ID, a2.ID, a3.ID, 999}, 1)
+	if err != nil {
+		t.Fatalf("BatchApprove err = %v", err)
+	}
+	if len(res.Approved) != 2 || len(res.Skipped) != 2 {
+		t.Fatalf("approved/skipped = %v/%v, want 2/2", res.Approved, res.Skipped)
+	}
+	if res.Approved[0] != a2.ID || res.Approved[1] != a3.ID {
+		t.Fatalf("approved = %v, want [%d %d]", res.Approved, a2.ID, a3.ID)
+	}
+	if res.Skipped[0] != a1.ID || res.Skipped[1] != 999 {
+		t.Fatalf("skipped = %v, want [%d 999]", res.Skipped, a1.ID)
+	}
+
+	points, froze := readAccount(t, db, 7)
+	if points != 9100 || froze != 0 {
+		t.Fatalf("points/froze = %d/%d, want 9100/0", points, froze)
+	}
+	logs := readPointsLog(t, db)
+	if len(logs) != 3 {
+		t.Fatalf("points_log rows = %d, want 3", len(logs))
+	}
+	for _, l := range logs {
+		if l.Points != -300 {
+			t.Fatalf("ledger row points = %d, want -300", l.Points)
+		}
+	}
+
+	// Re-batch the now-settled ids: all skipped, nothing re-settled.
+	res2, err := svc.BatchApprove(context.Background(), []int64{a1.ID, a2.ID, a3.ID}, 2)
+	if err != nil {
+		t.Fatalf("re-batch err = %v", err)
+	}
+	if len(res2.Approved) != 0 || len(res2.Skipped) != 3 {
+		t.Fatalf("re-batch approved/skipped = %v/%v, want 0/3", res2.Approved, res2.Skipped)
+	}
+	if logs := readPointsLog(t, db); len(logs) != 3 {
+		t.Fatalf("points_log rows after re-batch = %d, want 3 (no double settle)", len(logs))
+	}
+}
+
+// testBatchDeletePartial asserts v11 deleteRows/adminDelete partial-success
+// semantics: a settled row is physically deleted without returning its points,
+// pending rows are deleted and unfrozen, and a missing id is ignored — the
+// audit race can never double-return funds (v11 adminDelete / V38739).
+func testBatchDeletePartial(t *testing.T) {
+	db := openCashTestDB(t)
+	seedUser(t, db, 7, 10000, 0)
+	svc := newGormService(t, db)
+	a1, _ := svc.Apply(context.Background(), 7, 300, "b", "n", "p")
+	a2, _ := svc.Apply(context.Background(), 7, 300, "b", "n", "p")
+	a3, _ := svc.Apply(context.Background(), 7, 300, "b", "n", "p")
+	if _, err := svc.Approve(context.Background(), a1.ID, 1); err != nil {
+		t.Fatalf("Approve(a1) err = %v", err)
+	}
+
+	deleted, err := svc.BatchDelete(context.Background(), []int64{a1.ID, a2.ID, a3.ID, 999})
+	if err != nil {
+		t.Fatalf("BatchDelete err = %v", err)
+	}
+	if deleted != 3 {
+		t.Fatalf("deleted = %d, want 3", deleted)
+	}
+
+	points, froze := readAccount(t, db, 7)
+	if points != 9700 || froze != 0 {
+		t.Fatalf("points/froze = %d/%d, want 9700/0 (a1 settled, a2/a3 returned)", points, froze)
+	}
+	logs := readPointsLog(t, db)
+	if len(logs) != 1 {
+		t.Fatalf("points_log rows = %d, want 1 (only a1 settle)", len(logs))
+	}
+
+	for _, id := range []int64{a1.ID, a2.ID, a3.ID} {
+		var n int64
+		if err := db.Raw("SELECT COUNT(*) FROM cash WHERE id = ?", id).Scan(&n).Error; err != nil || n != 0 {
+			t.Fatalf("row %d still present (count=%d err=%v)", id, n, err)
+		}
 	}
 }
