@@ -1,0 +1,409 @@
+// Package pagewire assembles the production adapters for the internal page
+// resolve/cache contract (P1#2): it turns the real data sources — the MySQL
+// `config`/`domain`/`site`/`vod` tables and a standalone Valkey — into the
+// resolve.SiteResolver / resolve.ContentResolver / cachewrite.Service the
+// internal listener (server/core) mounts.
+//
+// It reuses the existing slices without re-modelling their rules:
+//
+//   - the domain whitelist + main-domain fallback come from
+//     sites.WhitelistCache + sites.MainDomainProvider + domains.DomainResolver;
+//   - the publish gate and enabled languages are read from the `site` table
+//     and the `config` table (sites.Store + config.Loader);
+//   - the page content is read from the real `vod` table (entity.Vod);
+//   - the cache policy/state/store come from cachepolicy + cachewrite.
+//
+// Fail-explicit contract: a missing database (nil db) or a config-table read
+// failure is returned as an error — the caller must refuse to start the
+// internal listener, never fall back to the synthetic home. A missing Valkey
+// degrades to "no cache licence / no write" (the genuine no-Valkey state),
+// which is distinct from the F00 synthetic-home fallback.
+package pagewire
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/domains"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/entity"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+)
+
+// DefaultPageSize is the home list page size used when no per-page override is
+// configured (matches pagination.PerPageDefault).
+const DefaultPageSize = 20
+
+// contentVersionKey is the Valkey key holding the monotonic page-content tag
+// version. It is bumped (SETNX 1 + INCR) on content invalidation; resolve
+// stamps it into a licence and the StateChecker re-reads it at write time so a
+// stale backfill carrying an older version is discarded.
+const contentVersionKey = "cachever:page"
+
+// VersionStore is the narrow Valkey surface the content tag version needs.
+// A nil VersionStore means "no version source": Current returns an error and
+// Bump is a no-op, so no licence is ever granted and no write re-check passes.
+type VersionStore interface {
+	Get(ctx context.Context, key string) (string, error)
+	SetNX(ctx context.Context, key, value string) error
+	Incr(ctx context.Context, key string) (int64, error)
+}
+
+// Wiring is the assembled internal-page dependency set.
+type Wiring struct {
+	Resolve *resolve.Service
+	Cache   *cachewrite.Service
+	// Version is the content tag-version source, exposed so invalidation
+	// paths (D02/D03 content commits) can bump it; Bump also serves the
+	// integration tests' stale-backfill scenarios.
+	Version *ContentVersion
+}
+
+// New builds the production resolve + cachewrite wiring from db and valkey.
+// prefix is the Valkey key prefix applied uniformly (physical key isolation);
+// it may be empty. A nil db is returned as an error (fail explicit). A nil
+// valkey degrades to "no cache licence / no write" without failing resolve.
+func New(db *gorm.DB, valkey redis.UniversalClient, prefix string) (*Wiring, error) {
+	if db == nil {
+		return nil, errors.New("pagewire: internal pages require a configured database")
+	}
+
+	loader := config.NewLoader(db)
+	snapshot, err := loader.Load(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("pagewire: load config: %w", err)
+	}
+
+	store := sites.NewStore(db)
+
+	// Domain resolution: Valkey-cached whitelist over the `domain` table, with
+	// the configured site.url as the main-domain fallback.
+	var whitelist *sites.WhitelistCache
+	var version *ContentVersion
+	if valkey != nil {
+		whitelist = sites.NewWhitelistCache(sites.NewRedisCache(valkey), store, prefix)
+		version = newContentVersion(redisVersionStore{client: valkey}, prefix)
+	} else {
+		whitelist = sites.NewWhitelistCache(nil, store, prefix)
+		version = newContentVersion(nil, prefix)
+	}
+	mainDomain := sites.NewMainDomainProvider(snapshotSource{snapshot: snapshot})
+	domainResolver := domains.NewDomainResolver(whitelist, mainDomain)
+
+	siteResolver := &siteResolver{
+		domains:  domainResolver,
+		sites:    store,
+		snapshot: snapshot,
+	}
+	content := &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize}
+
+	policy := cachepolicy.New(snapshot.PageCache)
+
+	resolveService := resolve.New(siteResolver, content)
+	if valkey != nil {
+		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
+			AllowedKeys:   []string{"page"},
+			HTMLDir:       snapshot.TemplateHTMLDir,
+			AdsVariant:    "",
+			PopedomFilter: snapshot.PopedomFilter,
+		})
+		resolveService = resolveService.WithLicenses(issuer)
+	}
+
+	cacheService := cachewrite.New(cachewrite.Config{
+		Policy: policy,
+		Store:  cacheStore(valkey, prefix),
+		State: &stateChecker{
+			sites:   siteResolver,
+			version: version,
+		},
+	})
+
+	return &Wiring{
+		Resolve: resolveService,
+		Cache:   cacheService,
+		Version: version,
+	}, nil
+}
+
+// cacheStore returns a cachewrite.Store over valkey, or nil when valkey is
+// absent (writes then fail closed with ReasonStoreFailure).
+func cacheStore(valkey redis.UniversalClient, prefix string) cachewrite.Store {
+	if valkey == nil {
+		return nil
+	}
+	return cachewrite.NewValkeyStoreFromRedis(valkey, prefix)
+}
+
+// siteResolver adapts domains.DomainResolver + the `site` table into the
+// resolve.SiteResolver boundary (publish gate, template, enabled languages).
+type siteResolver struct {
+	domains  *domains.DomainResolver
+	sites    sites.Store
+	snapshot config.Snapshot
+}
+
+// Resolve maps a normalized request host to a publish-gated Site. A database
+// failure is returned verbatim (the caller maps it to a controlled 502); a
+// host that resolves to no concrete site still yields a Site (publish gate on,
+// empty domain) so the content resolver — never the synthetic home — decides
+// the page.
+func (s *siteResolver) Resolve(ctx context.Context, host string) (*resolve.Site, error) {
+	dc, err := s.domains.Resolve(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	site := &resolve.Site{
+		Domain:    dc.Domain,
+		Published: true,
+		Template:  s.snapshot.TemplateActive,
+		Langs:     s.snapshot.Langs,
+	}
+	if dc.SiteID != nil {
+		row, err := s.sites.FindSite(ctx, *dc.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		if row != nil {
+			site.Published = row.Status == 1
+		}
+	}
+	return site, nil
+}
+
+// snapshotSource adapts the config snapshot to the sites.SiteURLSource boundary.
+type snapshotSource struct {
+	snapshot config.Snapshot
+}
+
+func (s snapshotSource) SiteURL(context.Context) (string, error) {
+	return s.snapshot.SiteURL, nil
+}
+
+// contentResolver reads the real `vod` table into resolve.Page models. It
+// never fabricates content: a home with no rows renders an empty list, and a
+// detail whose row is absent (or not published) is a miss with no page, which
+// the resolve service turns into a 404.
+type contentResolver struct {
+	db       *gorm.DB
+	siteName string
+	pageSize int
+}
+
+// Resolve implements resolve.ContentResolver for the home route and the vod
+// detail route. Every other detail kind has no content adapter yet and
+// resolves to a miss with no page (404), never fabricated data.
+func (c *contentResolver) Resolve(ctx context.Context, _ *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
+	switch r.Kind {
+	case resolve.RouteHome:
+		return c.home(ctx, req)
+	case "vod":
+		return c.vodDetail(ctx, r.ID)
+	default:
+		return resolve.Result{Kind: resolve.KindMiss}, nil
+	}
+}
+
+// home reads the published vod list (status=1, not recycled) and returns the
+// real home page model with pager links derived from the request page number.
+func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolve.Result, error) {
+	page := pageFromQuery(req)
+	var rows []struct {
+		ID   uint32 `gorm:"column:id"`
+		Name string `gorm:"column:name"`
+	}
+	q := c.db.WithContext(ctx).Table("vod").
+		Select("id", "name").
+		Where("status = ? AND recycled_at IS NULL", 1).
+		Order("id DESC").
+		Limit(c.pageSize + 1). // fetch one extra to detect a next page
+		Offset((page - 1) * c.pageSize)
+	if err := q.Find(&rows).Error; err != nil {
+		return resolve.Result{}, fmt.Errorf("pagewire: home vod list: %w", err)
+	}
+
+	hasNext := len(rows) > c.pageSize
+	if hasNext {
+		rows = rows[:c.pageSize]
+	}
+	items := make([]resolve.PageItem, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, resolve.PageItem{
+			Title: r.Name,
+			URL:   "/vod/" + strconv.FormatUint(uint64(r.ID), 10) + ".html",
+		})
+	}
+	p := &resolve.Page{
+		Template:    "page.html",
+		Title:       c.siteName,
+		Description: "",
+		Data:        resolve.PageData{Items: items},
+	}
+	if page > 1 {
+		p.Data.Prev = seoPaged(req.Path, page-1)
+	}
+	if hasNext {
+		p.Data.Next = seoPaged(req.Path, page+1)
+	}
+	return resolve.Result{
+		Kind:     resolve.KindMiss,
+		Page:     p,
+		PageType: cachepolicy.PageHome,
+		Tags:     []string{"home"},
+	}, nil
+}
+
+// vodDetail reads a single published vod and returns its real detail page.
+func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.Result, error) {
+	id, err := strconv.ParseUint(idRaw, 10, 32)
+	if err != nil {
+		return resolve.Result{Kind: resolve.KindMiss}, nil
+	}
+	var v entity.Vod
+	err = c.db.WithContext(ctx).Table("vod").
+		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).
+		Select("id", "name", "blurb").
+		First(&v).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return resolve.Result{Kind: resolve.KindMiss}, nil
+	}
+	if err != nil {
+		return resolve.Result{}, fmt.Errorf("pagewire: vod detail: %w", err)
+	}
+	p := &resolve.Page{
+		Template:    "page.html",
+		Title:       v.Name,
+		Description: v.Blurb,
+		Data:        resolve.PageData{},
+	}
+	return resolve.Result{
+		Kind:     resolve.KindMiss,
+		Page:     p,
+		PageType: cachepolicy.PageDetail,
+		Tags:     []string{"content:vod:" + strconv.FormatUint(id, 10)},
+	}, nil
+}
+
+// pageFromQuery parses the validated page number, defaulting to 1 and treating
+// any invalid value as 1 (the v11 pre-clamp), mirroring resolve's synthetic
+// home page handling.
+func pageFromQuery(req resolve.Request) int {
+	vals, ok := req.Query["page"]
+	if !ok || len(vals) == 0 {
+		return 1
+	}
+	p, err := strconv.Atoi(vals[0])
+	if err != nil || p < 1 {
+		return 1
+	}
+	if p > 1000000000 {
+		return 1
+	}
+	return p
+}
+
+// seoPaged renders the paged canonical URL for a path and page number.
+func seoPaged(path string, page int) string {
+	sep := "?"
+	for _, r := range path {
+		if r == '?' {
+			sep = "&"
+			break
+		}
+	}
+	return path + sep + "page=" + strconv.Itoa(page)
+}
+
+// ContentVersion reads and bumps the monotonic page-content tag version over a
+// Valkey counter, mirroring sites.WhitelistCache's bumpDomain pattern
+// (SETNX 1 then INCR so the first bump moves 1→2 and cannot equal the
+// pre-bump baseline).
+type ContentVersion struct {
+	store  VersionStore
+	prefix string
+}
+
+func newContentVersion(store VersionStore, prefix string) *ContentVersion {
+	return &ContentVersion{store: store, prefix: prefix}
+}
+
+func (v *ContentVersion) key() string { return v.prefix + contentVersionKey }
+
+// Current returns the current tag version: 1 when the key is missing or the
+// read is degraded (the same safe fallback sites.WhitelistCache uses). A nil
+// store returns an error so no licence is granted without a version source.
+func (v *ContentVersion) Current(ctx context.Context) (cachewrite.Version, error) {
+	if v.store == nil {
+		return 0, errors.New("pagewire: no content version source")
+	}
+	raw, err := v.store.Get(ctx, v.key())
+	if err != nil {
+		return 1, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 1 {
+		return 1, nil
+	}
+	return cachewrite.Version(n), nil
+}
+
+// Bump advances the tag version (SETNX 1 + INCR). A nil store is a no-op that
+// returns nil; a real failure is returned so invalidation callers know the
+// bump did not take effect.
+func (v *ContentVersion) Bump(ctx context.Context) error {
+	if v.store == nil {
+		return nil
+	}
+	if err := v.store.SetNX(ctx, v.key(), "1"); err != nil {
+		return err
+	}
+	_, err := v.store.Incr(ctx, v.key())
+	return err
+}
+
+// stateChecker re-checks a licence at write time: the current tag version and
+// whether the licensed site is still published. A version/store failure is
+// returned as an error so cachewrite fails closed (ReasonStateUnavailable).
+type stateChecker struct {
+	sites   resolve.SiteResolver
+	version *ContentVersion
+}
+
+// Check implements cachewrite.StateChecker.
+func (s *stateChecker) Check(ctx context.Context, lic cachewrite.License) (cachewrite.State, error) {
+	version, err := s.version.Current(ctx)
+	if err != nil {
+		return cachewrite.State{}, err
+	}
+	site, err := s.sites.Resolve(ctx, lic.Domain)
+	if err != nil {
+		return cachewrite.State{}, err
+	}
+	online := site != nil && site.Published
+	return cachewrite.State{Version: version, Online: online}, nil
+}
+
+// redisVersionStore adapts a go-redis client to VersionStore.
+type redisVersionStore struct {
+	client redis.UniversalClient
+}
+
+func (r redisVersionStore) Get(ctx context.Context, key string) (string, error) {
+	return r.client.Get(ctx, key).Result()
+}
+
+func (r redisVersionStore) SetNX(ctx context.Context, key, value string) error {
+	_, err := r.client.SetNX(ctx, key, value, 0).Result()
+	return err
+}
+
+func (r redisVersionStore) Incr(ctx context.Context, key string) (int64, error) {
+	return r.client.Incr(ctx, key).Result()
+}

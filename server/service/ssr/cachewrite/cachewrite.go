@@ -71,40 +71,40 @@ type License struct {
 	// request Host. It is the first cache-key component (pagekey.KeyFromDomain
 	// rejects an empty value). The StateChecker re-checks that it is still a
 	// currently published site (站点复核).
-	Domain string
+	Domain string `json:"domain"`
 	// Lang, Route, Query, AllowedKeys, TemplatePack, HTMLDir and AdsVariant are
 	// the remaining key dimensions. Query holds the raw query; only AllowedKeys
 	// survive into the key (pagekey.NormalizeQuery drops everything else).
 	// HTMLDir and AdsVariant are folded into the sixth template key component
 	// exactly like v11 templateKeyComponent(pack, html_dir, adsVariant).
-	Lang         string
-	Route        string
-	Query        map[string]any
-	AllowedKeys  []string
-	TemplatePack string
-	HTMLDir      string
-	AdsVariant   string
+	Lang         string         `json:"lang"`
+	Route        string         `json:"route"`
+	Query        map[string]any `json:"query,omitempty"`
+	AllowedKeys  []string       `json:"allowed_keys,omitempty"`
+	TemplatePack string         `json:"template_pack"`
+	HTMLDir      string         `json:"html_dir,omitempty"`
+	AdsVariant   string         `json:"ads_variant,omitempty"`
 
 	// Req is the request state resolve saw. It feeds both the key's single
 	// authenticated bit (auth0/auth1) and the eligibility re-check.
-	Req cachepolicy.Request
+	Req cachepolicy.Request `json:"req"`
 
 	// Tags are the content tags (cache.md §5, e.g. content:vod:42,
 	// category:vod:3, home) granted by resolve for this page. The server adds
 	// the mandatory domain:{domain} tag itself; the production Store adapter
 	// registers these tags with the key for invalidation.
-	Tags []string
+	Tags []string `json:"tags,omitempty"`
 
 	// PageType selects the TTL (cachepolicy.Policy.TTLFor).
-	PageType cachepolicy.PageType
+	PageType cachepolicy.PageType `json:"page_type"`
 
 	// Version is the tag version observed when the licence was granted.
-	Version Version
+	Version Version `json:"version"`
 
 	// ExpiresAt is the licence's lease expiry (UTC). A zero time or a time not
 	// strictly after now means the licence has expired and the write is
 	// discarded (过期许可丢弃).
-	ExpiresAt time.Time
+	ExpiresAt time.Time `json:"expires_at"`
 }
 
 // Request is the server-side view of POST /internal/v1/pages/cache: the
