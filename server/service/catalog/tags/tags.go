@@ -16,11 +16,18 @@
 // approximation maintained only by that command, exactly like v11, and delete
 // protection (ErrTagInUse) keys off actual content_tag rows, never use_count.
 //
+// Update (rename) and `sync`/`attachIds` (content_tag write-back) are in scope
+// alongside create/delete/recount, mirroring v11 TagService::update() and
+// TagService::sync()/resolveIds()/attachIds(). Update reuses the same
+// numeric-then-hash slug retry as create (updateTagRow), keyed off the store's
+// uk_slug conflict; a uk_name conflict maps to tag_name_duplicate. The
+// write-back is exposed through a separate SyncStore extension of Store (see
+// below), so adapters that only back create/delete/recount keep compiling.
+//
 // Out of scope for this slice (kept for later slices / cross-domain wiring):
-// update (rename with its own slug-conflict retry), `sync`/`attachIds`
-// (content_tag write-back), the `FormatCharGuard` name character check, and the
-// MySQL `utf8mb4_0900_ai_ci` name collation (the in-memory store compares
-// names exactly; the DB adapter owns collation equivalence).
+// the `FormatCharGuard` name character check, and the MySQL
+// `utf8mb4_0900_ai_ci` name collation (the in-memory store compares names
+// exactly; the DB adapter owns collation equivalence).
 package tags
 
 import (
@@ -28,6 +35,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +69,10 @@ var (
 	ErrNotFound = errors.New("tags: not_found")
 	// ErrInternal corresponds to v11 `internal_error` (slug retry exhausted).
 	ErrInternal = errors.New("tags: internal_error")
+	// ErrSyncUnsupported reports that the Store does not implement SyncStore,
+	// so Update/Sync/AttachIds are unavailable (ResolveIds still works: it
+	// only needs FindByName/Insert).
+	ErrSyncUnsupported = errors.New("tags: store does not support update/sync")
 )
 
 // Store-level constraint conflicts surfaced by Store.Insert so the service can
@@ -116,6 +128,24 @@ type Store interface {
 	Delete(ctx context.Context, ids []int32) error
 }
 
+// SyncStore extends Store with the rename and content_tag write-back
+// capabilities used by Update, Sync and AttachIds. Adapters that only back
+// Create/Delete/Recount (e.g. the read/recount integration slice) implement
+// Store alone and keep compiling; Update/Sync/AttachIds then report
+// ErrSyncUnsupported. MemoryStore implements SyncStore.
+type SyncStore interface {
+	Store
+	// Update rewrites name/slug of the tag id, enforcing the unique
+	// constraints like Insert: a name collision returns ErrNameConflict, a
+	// slug collision returns ErrSlugConflict, and an unknown id returns
+	// ErrNotFound.
+	Update(ctx context.Context, id int32, name, slug string) (*Tag, error)
+	// SetRefs replaces the content_tag rows for (mid, rid) with tagIDs in
+	// order, assigning sort = index+1 (mirroring v11 attachIds'
+	// remove-extras-then-upsert). The adapter owns the transaction.
+	SetRefs(ctx context.Context, mid int8, rid int32, tagIDs []int32) error
+}
+
 // Service implements the D03 tag slug-conflict and in-use-delete slice.
 type Service struct {
 	store Store
@@ -166,13 +196,44 @@ func (s *Service) Create(ctx context.Context, name string) (*Tag, error) {
 	if err := validateName(name); err != nil {
 		return nil, err
 	}
-	if _, found, err := s.store.FindByName(ctx, name); err != nil {
+	if err := s.assertNameAvailable(ctx, name, nil); err != nil {
 		return nil, err
-	} else if found {
-		return nil, ErrNameDuplicate
 	}
 
 	tag, err := s.insertTagRow(ctx, name)
+	if errors.Is(err, ErrNameConflict) {
+		return nil, ErrNameDuplicate
+	}
+	return tag, err
+}
+
+// Update renames a tag, mirroring v11 TagService::update(): the id must exist
+// (else ErrNotFound), the normalized name must be valid and not already taken
+// by another tag (else ErrNameDuplicate), then the row is rewritten with
+// slug-conflict retry — the same numeric-then-hash suffix pass as create
+// (updateTagRow). A concurrent writer's uk_name conflict after the pre-check
+// is also mapped to ErrNameDuplicate, not a 500. The Store must implement
+// SyncStore (ErrSyncUnsupported otherwise).
+func (s *Service) Update(ctx context.Context, id int32, name string) (*Tag, error) {
+	ss, err := s.syncStore()
+	if err != nil {
+		return nil, err
+	}
+	if _, found, err := ss.FindByID(ctx, id); err != nil {
+		return nil, err
+	} else if !found {
+		return nil, ErrNotFound
+	}
+
+	name = NormalizeName(name)
+	if err := validateName(name); err != nil {
+		return nil, err
+	}
+	if err := s.assertNameAvailable(ctx, name, &id); err != nil {
+		return nil, err
+	}
+
+	tag, err := s.updateTagRow(ctx, ss, id, name)
 	if errors.Is(err, ErrNameConflict) {
 		return nil, ErrNameDuplicate
 	}
@@ -213,6 +274,167 @@ func (s *Service) Recount(ctx context.Context) error {
 		return err
 	}
 	return s.store.SetUseCounts(ctx, counts)
+}
+
+// Sync normalizes the names, find-or-creates each tag, then writes back the
+// content_tag rows for (mid, rid) via AttachIds — mirroring v11
+// TagService::sync() (attachIds(resolveIds(names))). It is idempotent:
+// re-syncing the same names leaves identical rows. Names that normalize to
+// empty are dropped; an over-long name is rejected with ErrValidationFailed.
+// The Store must implement SyncStore (ErrSyncUnsupported otherwise).
+func (s *Service) Sync(ctx context.Context, mid int8, rid int32, names []string) error {
+	ids, err := s.ResolveIds(ctx, names)
+	if err != nil {
+		return err
+	}
+	return s.AttachIds(ctx, mid, rid, ids)
+}
+
+// ResolveIds is sync()'s first stage, mirroring v11 TagService::resolveIds():
+// normalize (dropping empties), find-or-create each name (sorted for a stable
+// lock order), then de-duplicate by resolved tag_id preserving first-seen
+// order — not by normalized string, because under the DB's utf8mb4_0900_ai_ci
+// collation distinct strings can resolve to one tag_id. Only FindByName/Insert
+// are required, so any Store backs it.
+func (s *Service) ResolveIds(ctx context.Context, names []string) ([]int32, error) {
+	normalized := make([]string, 0, len(names))
+	for _, name := range names {
+		if v := NormalizeName(name); v != "" {
+			normalized = append(normalized, v)
+		}
+	}
+
+	sorted := append([]string(nil), normalized...)
+	sort.Strings(sorted)
+
+	idByName := make(map[string]int32, len(sorted))
+	for _, name := range sorted {
+		if _, ok := idByName[name]; ok {
+			continue
+		}
+		id, err := s.findOrCreateTagID(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		idByName[name] = id
+	}
+
+	tagIDs := make([]int32, 0, len(normalized))
+	seen := make(map[int32]struct{}, len(normalized))
+	for _, name := range normalized {
+		id := idByName[name]
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		tagIDs = append(tagIDs, id)
+	}
+	return tagIDs, nil
+}
+
+// AttachIds is sync()'s second stage, mirroring v11 TagService::attachIds():
+// replace the content_tag rows for (mid, rid) with tagIDs in order, sort
+// numbered from 1. The Store owns the transaction (remove-extras-then-upsert).
+// The Store must implement SyncStore (ErrSyncUnsupported otherwise).
+func (s *Service) AttachIds(ctx context.Context, mid int8, rid int32, tagIDs []int32) error {
+	ss, err := s.syncStore()
+	if err != nil {
+		return err
+	}
+	return ss.SetRefs(ctx, mid, rid, tagIDs)
+}
+
+// syncStore returns the SyncStore capability of the backing Store, or
+// ErrSyncUnsupported when the adapter only implements the read/create/delete/
+// recount half of the boundary.
+func (s *Service) syncStore() (SyncStore, error) {
+	ss, ok := s.store.(SyncStore)
+	if !ok {
+		return nil, ErrSyncUnsupported
+	}
+	return ss, nil
+}
+
+// updateTagRow mirrors v11 TagService::updateTagRow(): rewrite name/slug with
+// the same numeric-suffix then hash-suffix retry loop as insertTagRow, keyed
+// off the store's ErrSlugConflict. A non-slug conflict (ErrNameConflict) is
+// returned untouched for Update to map to ErrNameDuplicate.
+func (s *Service) updateTagRow(ctx context.Context, ss SyncStore, id int32, name string) (*Tag, error) {
+	base := s.baseSlug(name)
+
+	for attempt := 0; attempt <= slugSuffixAttempts; attempt++ {
+		slug := base
+		if attempt > 0 {
+			slug = slugWithSuffix(base, strconv.Itoa(attempt+1))
+		}
+		tag, err := ss.Update(ctx, id, name, slug)
+		if err == nil {
+			return tag, nil
+		}
+		if !errors.Is(err, ErrSlugConflict) {
+			return nil, err
+		}
+	}
+
+	for attempt := 0; attempt < slugSuffixAttempts; attempt++ {
+		slug := slugWithHashSuffix(base, name+"#"+strconv.Itoa(attempt))
+		tag, err := ss.Update(ctx, id, name, slug)
+		if err == nil {
+			return tag, nil
+		}
+		if !errors.Is(err, ErrSlugConflict) {
+			return nil, err
+		}
+	}
+
+	return nil, ErrInternal
+}
+
+// findOrCreateTagID mirrors v11 TagService::findOrCreateTagId(): return the
+// existing tag id, or insert a new row with slug-conflict resolution. On a
+// concurrent writer's ErrNameConflict it re-queries and returns the winner's
+// id (the row that beat us), mirroring v11's lock(true) current-read re-find.
+func (s *Service) findOrCreateTagID(ctx context.Context, name string) (int32, error) {
+	if err := validateName(name); err != nil {
+		return 0, err
+	}
+	if tag, found, err := s.store.FindByName(ctx, name); err != nil {
+		return 0, err
+	} else if found {
+		return tag.ID, nil
+	}
+
+	tag, err := s.insertTagRow(ctx, name)
+	if errors.Is(err, ErrNameConflict) {
+		existing, found, err := s.store.FindByName(ctx, name)
+		if err != nil {
+			return 0, err
+		}
+		if !found {
+			return 0, ErrInternal
+		}
+		return existing.ID, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return tag.ID, nil
+}
+
+// assertNameAvailable enforces name uniqueness, excluding selfID for updates
+// (mirroring v11 TagService::assertNameAvailable).
+func (s *Service) assertNameAvailable(ctx context.Context, name string, selfID *int32) error {
+	existing, found, err := s.store.FindByName(ctx, name)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+	if selfID != nil && existing.ID == *selfID {
+		return nil
+	}
+	return ErrNameDuplicate
 }
 
 // insertTagRow resolves the slug and inserts, running the numeric-suffix then
@@ -318,18 +540,35 @@ func sha1Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// MemoryStore is an in-memory Store. It is intended for tests and local
-// development only; it is not shared across processes and must not be used to
-// persist real data. Names and slugs are compared exactly (no collation), so
-// case/accent equivalence is deliberately not emulated here.
+// MemoryStore is an in-memory Store (and SyncStore). It is intended for tests
+// and local development only; it is not shared across processes and must not
+// be used to persist real data. Names and slugs are compared exactly (no
+// collation), so case/accent equivalence is deliberately not emulated here.
 type MemoryStore struct {
 	mu     sync.RWMutex
 	tags   map[int32]*Tag
 	byName map[string]int32
 	bySlug map[string]int32
-	refs   map[int32]int32
+	refs   map[refKey]int16
+	refSeq int32
 	nextID int32
 }
+
+// refKey is one content_tag row key: the (mid, rid, tag_id) primary key; the
+// map value is that row's sort.
+type refKey struct {
+	mid   int8
+	rid   int32
+	tagID int32
+}
+
+// refHelperMid is the synthetic mid used by the Attach/AttachN test helpers; it
+// never collides with a real content module mid (1/2/12).
+const refHelperMid int8 = -1
+
+// Compile-time contract: MemoryStore backs both the read/create/delete/recount
+// half (Store) and the rename/write-back half (SyncStore).
+var _ SyncStore = (*MemoryStore)(nil)
 
 // NewMemoryStore returns an in-memory store seeded with the given tags.
 func NewMemoryStore(seed ...Tag) *MemoryStore {
@@ -337,7 +576,7 @@ func NewMemoryStore(seed ...Tag) *MemoryStore {
 		tags:   make(map[int32]*Tag, len(seed)),
 		byName: make(map[string]int32, len(seed)),
 		bySlug: make(map[string]int32, len(seed)),
-		refs:   make(map[int32]int32),
+		refs:   make(map[refKey]int16),
 	}
 	for _, t := range seed {
 		if t.ID > m.nextID {
@@ -363,11 +602,16 @@ func (m *MemoryStore) Attach(tagID int32) {
 }
 
 // AttachN records n content_tag rows referencing tagID. It is a test/dev
-// helper for shaping reference counts before Recount.
+// helper for shaping reference counts before Recount/Delete. Each synthetic row
+// gets a fresh (refHelperMid, refSeq) key so it never collides with real sync
+// write-back rows.
 func (m *MemoryStore) AttachN(tagID int32, n int32) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.refs[tagID] += n
+	for i := int32(0); i < n; i++ {
+		m.refSeq++
+		m.refs[refKey{mid: refHelperMid, rid: m.refSeq, tagID: tagID}] = 0
+	}
 }
 
 // FindByName implements Store.
@@ -411,12 +655,40 @@ func (m *MemoryStore) Insert(_ context.Context, name, slug string) (*Tag, error)
 	return copyTag(t), nil
 }
 
+// Update implements SyncStore, enforcing name then slug uniqueness (excluding
+// the row itself) under a single lock so check-and-rewrite is atomic.
+func (m *MemoryStore) Update(_ context.Context, id int32, name, slug string) (*Tag, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cur, ok := m.tags[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if other, ok := m.byName[name]; ok && other != id {
+		return nil, ErrNameConflict
+	}
+	if other, ok := m.bySlug[slug]; ok && other != id {
+		return nil, ErrSlugConflict
+	}
+	delete(m.byName, cur.Name)
+	delete(m.bySlug, cur.Slug)
+	cur.Name = name
+	cur.Slug = slug
+	m.byName[name] = id
+	m.bySlug[slug] = id
+	return copyTag(cur), nil
+}
+
 // Referenced implements Store.
 func (m *MemoryStore) Referenced(_ context.Context, ids []int32) (bool, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	seen := make(map[int32]struct{}, len(ids))
 	for _, id := range ids {
-		if m.refs[id] > 0 {
+		seen[id] = struct{}{}
+	}
+	for k := range m.refs {
+		if _, ok := seen[k.tagID]; ok {
 			return true, nil
 		}
 	}
@@ -427,13 +699,51 @@ func (m *MemoryStore) Referenced(_ context.Context, ids []int32) (bool, error) {
 func (m *MemoryStore) CountReferences(_ context.Context) (map[int32]int32, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	out := make(map[int32]int32, len(m.refs))
-	for id, n := range m.refs {
-		if n > 0 {
-			out[id] = n
-		}
+	out := make(map[int32]int32)
+	for k := range m.refs {
+		out[k.tagID]++
 	}
 	return out, nil
+}
+
+// SetRefs implements SyncStore: replace the content_tag rows for (mid, rid)
+// with tagIDs in order, sort numbered from 1 (v11 attachIds' remove-then-
+// upsert).
+func (m *MemoryStore) SetRefs(_ context.Context, mid int8, rid int32, tagIDs []int32) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for k := range m.refs {
+		if k.mid == mid && k.rid == rid {
+			delete(m.refs, k)
+		}
+	}
+	for i, tagID := range tagIDs {
+		m.refs[refKey{mid: mid, rid: rid, tagID: tagID}] = int16(i + 1)
+	}
+	return nil
+}
+
+// Refs returns the tag_ids attached to (mid, rid) in ascending sort order. It
+// is a test/dev helper for asserting the content_tag write-back result.
+func (m *MemoryStore) Refs(mid int8, rid int32) []int32 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	type row struct {
+		sort  int16
+		tagID int32
+	}
+	rows := make([]row, 0)
+	for k, s := range m.refs {
+		if k.mid == mid && k.rid == rid {
+			rows = append(rows, row{sort: s, tagID: k.tagID})
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].sort < rows[j].sort })
+	out := make([]int32, len(rows))
+	for i, r := range rows {
+		out[i] = r.tagID
+	}
+	return out
 }
 
 // SetUseCounts implements Store: zero every tag's use_count, then apply counts.
