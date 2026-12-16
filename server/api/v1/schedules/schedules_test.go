@@ -34,7 +34,12 @@ func newScheduleSvc() *schedule.ScheduleService {
 	store := schedule.NewMemoryStore()
 	store.SeedLock("buffer_flush", "idle", 0, true)
 	store.SeedLock("update_check", "idle", 0, true)
-	return schedule.NewService(schedule.DefaultRegistry(), store)
+	// The HTTP adapter tests exercise the mapping layer, not the queue: a
+	// trivial successful enqueuer keeps Trigger on its happy path. The real
+	// Valkey delivery and its failure semantics are covered in the schedule
+	// package (valkey_enqueue_test.go).
+	enqueue := func(_ context.Context, _ int64, _ string) error { return nil }
+	return schedule.NewService(schedule.DefaultRegistry(), store, enqueue)
 }
 
 // newRouter builds a test engine with the /admin/schedules route family

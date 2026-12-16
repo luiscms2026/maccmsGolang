@@ -175,6 +175,34 @@ func (s *GormStore) TriggerRun(ctx context.Context, key string, adminID int64, t
 	return out, nil
 }
 
+// FailRun implements Store. It compensates a trigger whose queue delivery
+// failed after TriggerRun committed: mark the run failed and reset the lock to
+// idle in one transaction, both conditional (the lock update is guarded by
+// current_run_id = runID so a superseding trigger's lock is never clobbered,
+// mirroring RunJob's finally reset).
+func (s *GormStore) FailRun(ctx context.Context, key string, runID int64, now time.Time, output string) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.WithContext(ctx).Model(&scheduleRunRow{}).
+			Where("id = ? AND status = ?", runID, RunStatusRunning).
+			Updates(map[string]any{
+				"status":      RunStatusFailed,
+				"finished_at": now.UTC().Format(timeLayout),
+				"output":      output,
+			}).Error; err != nil {
+			return err
+		}
+		if err := tx.WithContext(ctx).Model(&scheduleLockRow{}).
+			Where("schedule_key = ? AND current_run_id = ?", key, runID).
+			Updates(map[string]any{
+				"status":         "idle",
+				"current_run_id": nil,
+			}).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+}
+
 // SetEnabled implements Store.
 func (s *GormStore) SetEnabled(ctx context.Context, key string, enabled bool, _ time.Time) error {
 	var count int64

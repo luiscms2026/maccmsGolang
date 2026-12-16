@@ -127,21 +127,22 @@ type ScheduleRouter struct{}
 // sys_users.enable via cmsusers.Users.CheckEnabled before the permission
 // check, so a disabled or deleted admin's still-valid token is refused 401 and
 // the trigger is never reached.
-func (r *ScheduleRouter) InitScheduleRouter(Router *gin.RouterGroup, db *gorm.DB) {
+func (r *ScheduleRouter) InitScheduleRouter(Router *gin.RouterGroup, db *gorm.DB, enqueue schedule.Enqueuer) {
 	group := Router.Group("admin")
 	group.Use(buildScheduleIdentityGate(db))
-	schedulesapi.InitScheduleRouter(group, buildScheduleApi(db))
+	schedulesapi.InitScheduleRouter(group, buildScheduleApi(db, enqueue))
 }
 
 // buildScheduleApi builds the real ScheduleApi over the GORM-backed schedule
-// service (schedule.DefaultRegistry + schedule.NewGormStore) and the
-// casbin_rule-backed actor resolver. The schedule.run Enqueuer stays a no-op:
-// the Valkey `schedule.run` queue adapter is a separate 待联调 slice (T52
-// P2/待联调), so a successful trigger commits the running schedule_run row and
-// returns it without enqueuing — the HTTP/authorization contract this router
-// owns is fully exercised.
-func buildScheduleApi(db *gorm.DB) *schedulesapi.ScheduleApi {
-	svc := schedule.NewService(schedule.DefaultRegistry(), schedule.NewGormStore(db))
+// service (schedule.DefaultRegistry + schedule.NewGormStore), the
+// casbin_rule-backed actor resolver, and the caller-supplied schedule.run
+// enqueuer. The enqueuer is a required dependency: the integrator passes
+// schedule.NewValkeyEnqueuerFromRedis(global.GVA_REDIS, prefix) (or an
+// equivalent real adapter); a nil enqueuer makes every trigger fail closed with
+// a 500 instead of returning a running schedule_run that no worker will ever
+// execute (缺依赖绝不返回假成功).
+func buildScheduleApi(db *gorm.DB, enqueue schedule.Enqueuer) *schedulesapi.ScheduleApi {
+	svc := schedule.NewService(schedule.DefaultRegistry(), schedule.NewGormStore(db), enqueue)
 	return schedulesapi.NewScheduleApi(svc, claimsActor{src: casbinRuleSource{db: db}})
 }
 
