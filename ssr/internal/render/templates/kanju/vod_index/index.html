@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocumentTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-page k-browse" data-k-browse="vod">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <h1 class="k-page__title">{{.TitleOr}}</h1>
+
+  {{if .Children}}
+  <nav class="k-browse-chans" aria-label="频道">
+    {{range .Children}}<a class="k-browse-chans__item" href="{{.HrefOr $.BaseOr}}">{{.Name}}</a>{{end}}
+  </nav>
+  {{end}}
+
+  {{if .Children}}
+  <nav class="k-chips k-chips--filters" aria-label="筛选" data-k-filter>
+    <a href="{{.BaseOr}}">全部</a>
+    {{range .Children}}<a href="{{$.BaseOr}}?tid={{.ID}}">{{.Name}}</a>{{end}}
+  </nav>
+  {{end}}
+
+  <nav class="k-chips k-chips--filters" aria-label="年份" data-k-filter>
+    <span class="k-chips__label">年份</span>
+    <a href="{{.BaseOr}}">全部</a>
+    {{range .Years}}<a href="{{$.BaseOr}}?year={{.}}">{{.}}</a>{{end}}
+  </nav>
+
+  {{if .Items}}
+  <div class="k-grid k-browse__grid" data-k-inf-target{{if .HasInfinite}} data-k-infinite data-k-endpoint="/api/vods" data-k-page="{{.Pagination.Page}}" data-k-total="{{.Pagination.TotalPages}}" data-k-perpage="{{.Pagination.PerPageOr}}" data-k-kind="card"{{end}}>
+    {{range .Items}}{{template "card" .}}{{end}}
+  </div>
+  {{if .HasInfinite}}<div class="k-loadmore"><span class="k-page__hint" data-k-inf-hint>加载中…</span></div>{{end}}
+  {{else}}
+  <div class="k-rail-empty">{{.EmptyTextOr}}</div>
+  {{end}}
+</div>
+</body>
+</html>
+
+{{define "card"}}
+<a class="k-lcard" href="{{.CardHref}}">
+    <span class="k-lcard__poster">
+        {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{end}}
+        {{if .HasLock}}<span class="k-lcard__locks">
+            {{if .HasVip}}<span class="k-lcard__lock k-lcard__lock--vip" title="会员专享"><span>VIP</span></span>{{end}}
+            {{if .CoinPrice}}<span class="k-lcard__lock k-lcard__lock--coins" title="需 {{.CoinPrice}} 金币"><span>{{.CoinPrice}}</span></span>{{end}}
+        </span>{{end}}
+        {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+    </span>
+    {{if .DisplayName}}<span class="k-lcard__title">{{.DisplayName}}</span>{{end}}
+    {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+</a>
+{{end}}
