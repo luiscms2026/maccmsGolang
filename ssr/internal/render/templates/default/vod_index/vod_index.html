@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="mac-catalog-show-body">
+<main class="site-main mac-catalog-show mac-catalog-show--filter-collapsed" data-mid="1" data-type-id="0">
+  <div class="member-wrap">
+    <div class="container">
+      <div class="row">
+        <div class="mac-catalog-show__filter-shell">
+          <div class="mac-catalog-show__filter-sticky">
+            <div class="pannel mac-catalog-show__panel clearfix">
+              {{if .Items}}
+              <ul class="vodlist mac-catalog-show__grid vod-show-grid mac-poster--v">
+                {{range .Items}}<li class="vodlist_item vod-show-item">
+                  <div class="vodlist_titbox vod-show_titbox">
+                    <p class="vodlist_title vod-show_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></p>
+                  </div>
+                </li>
+                {{end}}
+              </ul>
+              {{else}}
+              <div class="mac-catalog-show__empty">
+                <div class="no-data">
+                  <div class="nodata-img"></div>
+                  <p class="nodata-txt">暂无内容~~</p>
+                </div>
+              </div>
+              {{end}}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<nav class="mac-catalog-show__pager" aria-label="分页">
+{{if .HasPager}}
+  <ul class="page">
+    <li><a href="{{.FirstURL}}">首页</a></li>
+    <li>{{if .HasPrev}}<a rel="prev" href="{{.PrevURL}}">上一页</a>{{else}}<span class="btns_disad">上一页</span>{{end}}</li>
+    {{if .ShowLeadingEllipsis}}<li><span class="btns_disad">...</span></li>{{end}}
+    {{range .PageNumbers}}<li{{if eq . $.CurrentPage}} class="active"{{end}}><a href="{{$.PageURL .}}">{{.}}</a></li>{{end}}
+    {{if .ShowTrailingEllipsis}}<li><span class="btns_disad">...</span></li>{{end}}
+    <li>{{if .HasNext}}<a rel="next" href="{{.NextURL}}">下一页</a>{{else}}<span class="btns_disad">下一页</span>{{end}}</li>
+    <li><a href="{{.LastURL}}">尾页</a></li>
+  </ul>
+  <div class="page_tips"><span>当前 第</span> {{.CurrentPage}} <span>页</span> / <span>共有</span> {{.Total}} <span>页</span></div>
+{{end}}
+</nav>
+</body>
+</html>
