@@ -82,6 +82,12 @@ type Store interface {
 	// with a fresh candidate up to MaxCodeRetry. The row's pay status must be
 	// StatusPending and must never be changed here (A02).
 	Insert(ctx context.Context, req InsertRequest) (*Order, error)
+
+	// FindByCode returns the member's own payment_order row by code. A code
+	// that does not exist, or exists but belongs to another member, reports
+	// found=false — the merged "not found / not yours" 404 semantics of v11
+	// OrderService::showOrder (WHERE code=? AND user_id=?).
+	FindByCode(ctx context.Context, code string, userID int64) (*Order, bool, error)
 }
 
 // InsertRequest carries everything the atomic insert needs.
@@ -349,6 +355,23 @@ func (s *Service) CreateOrder(ctx context.Context, uid uint, amountCents int64, 
 		}
 	}
 	return nil, ErrInternalError
+}
+
+// ShowOrder returns the caller's own recharge order by code, mirroring v11
+// OrderService::showOrder (GET /api/trade/orders/{code}). The lookup is scoped
+// to the owner: a code that does not exist or belongs to another member is
+// merged into ErrNotFound (404). The returned Order carries the persisted row's
+// code/price/points/pay_type/status and paid_at (always nil under A02, where
+// no payment callback writes it).
+func (s *Service) ShowOrder(ctx context.Context, uid uint, code string) (*Order, error) {
+	row, found, err := s.store.FindByCode(ctx, code, int64(uid))
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrNotFound
+	}
+	return row, nil
 }
 
 // resolveChannel selects the pay channel, mirroring v11 placeOrder: an absent
