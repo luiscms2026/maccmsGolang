@@ -17,11 +17,18 @@
 //
 // The slice is self-contained: persistence is expressed through the Store
 // interface (the transaction owner) so a later GORM adapter plugs the
-// `seckill` / `seckill_user` tables without touching this package. The points
-// deduction (`seckill:{id}:{uid}:{seq}` idempotency key) and the vip_group
-// extension are cross-domain effects consumed by the points-ledger and
-// member slices; this package only produces the allocated seq and the
-// idempotency key those effects need, and does not implement them.
+// `seckill` / `seckill_user` tables without touching this package.
+//
+// The points deduction and the vip_group extension are wired through the
+// Ledger and Vip boundaries (see purchase.go): with NewWithLedger, Purchase
+// records the seckill_purchase deduction for `price_points > 0` (idempotency
+// key `seckill:{id}:{uid}:{seq}` — the seq keeps per_user>1 purchases from
+// colliding) and, for `vip_group` targets, extends the membership and writes
+// the 0-point seckill_reward note. When the Store also implements
+// BeginPurchaser those writes share one transaction with Reserve, so a
+// deduction/vip failure rolls the stock increment and seq allocation back
+// (v11 Db::transaction); New(store) keeps the reservation-only behavior for
+// adapters that only exercise the anti-oversell layers.
 package seckill
 
 import (
@@ -91,6 +98,12 @@ type Purchase struct {
 	OrderCode   string
 	PricePoints int64
 	Key         string
+	// VipEndAt is the renewed vip_end_at (Y-m-d H:i:s) for vip_group targets;
+	// empty for non-vip_group purchases (mirrors v11's null vip_end_at).
+	VipEndAt string
+	// BalanceAfter is the user's points balance after the deduction. It is nil
+	// when price_points == 0 (no deduction happened).
+	BalanceAfter *int64
 }
 
 // CanSell reports whether one more unit can be sold under the v11 stock rule
@@ -168,6 +181,28 @@ func IdempotencyKey(seckillID, userID int64, seq int) string {
 		strconv.FormatInt(userID, 10) + ":" + strconv.Itoa(seq)
 }
 
+// Business-type constants for the two ledger rows this slice records, mirroring
+// v11 PointsBizTypeRegistry::SECKILL_PURCHASE / SECKILL_REWARD (same values as
+// the ledger package's BizSeckillPurchase / BizSeckillReward — the integrator
+// wires them together).
+const (
+	// BizTypeSeckillPurchase is the points business type for the seckill
+	// purchase deduction (negative delta = price_points).
+	BizTypeSeckillPurchase = "seckill_purchase"
+	// BizTypeSeckillReward is the points business type for the vip_group
+	// benefit note (a zero-delta row; biz_type differs from the deduction so
+	// the shared `seckill:{id}:{uid}:{seq}` idempotency key never collides).
+	BizTypeSeckillReward = "seckill_reward"
+)
+
+// TargetTypeVipGroup is the v11 target_type value that triggers the membership
+// extension (SeckillService::purchase's `target_type === 'vip_group'` branch).
+const TargetTypeVipGroup = "vip_group"
+
+// seckillPurchaseRemark is the ledger remark for the deduction row (v11
+// SeckillService::purchase passes the fixed string '秒杀购买').
+const seckillPurchaseRemark = "秒杀购买"
+
 // Store is the persistence boundary for the seckill purchase slice. A GORM
 // adapter implements it in production; MemoryStore backs tests and local dev.
 // Reserve is the single transaction owner of the two anti-oversell layers.
@@ -190,23 +225,111 @@ type Store interface {
 	Reserve(ctx context.Context, seckillID, userID int64, perUser int, orderCode string) (int, error)
 }
 
-// Service implements the D18 seckill purchase slice.
-type Service struct {
-	store Store
-	now   func() time.Time
+// Ledger is the boundary to the points ledger (v11 PointsLedgerService::record
+// / recordNote, the single entry point for any points mutation). The seckill
+// slice records the seckill_purchase deduction and, for vip_group targets, the
+// seckill_reward note row. The integrator wires ledger.Service here (its
+// Record / RecordNote have the same parameter lists but return (*Entry, error),
+// so the bridge extracts Entry.BalanceAfter for the Record int64 return and
+// discards the note entry).
+type Ledger interface {
+	// Record writes one signed points ledger entry and returns the user's
+	// resulting balance. delta is negative for the seckill deduction.
+	// idempotencyKey is the caller-scoped key (the ledger prefixes bizType:uid
+	// itself).
+	Record(ctx context.Context, uid int64, bizType, idempotencyKey string, delta int64, bizID, remark string) (balanceAfter int64, err error)
+	// RecordNote writes a zero-delta note row (balance untouched). The note's
+	// persisted entry is discarded by this slice.
+	RecordNote(ctx context.Context, uid int64, bizType, idempotencyKey, remark, bizID string) error
 }
 
-// New returns a Service backed by the given store.
+// Vip is the boundary to the member-group extension (v11 SeckillService::
+// extendVip): renew the member's vip_end_at for the group and duration and
+// upsert the user_group_map row. The integrator wires the member/trade grant
+// here. A missing or disabled group must fail with the v11 group_upgrade_invalid
+// machine code so the whole purchase rolls back.
+type Vip interface {
+	// ExtendVip renews membership for uid in groupID for the v11 duration tier
+	// (day/week/month/year). It returns the new vip_end_at (Y-m-d H:i:s) and
+	// the group's name (for the note remark).
+	ExtendVip(ctx context.Context, uid, groupID int64, duration string) (vipEndAt, groupName string, err error)
+}
+
+// PurchaseTx is the atomic write unit for one purchase. It binds the two-layer
+// reservation (Reserve), the points deduction (Record), the vip_group extension
+// (ExtendVip) and the benefit note (RecordNote) into one transaction so they
+// all commit together or roll back together — mirroring v11 purchase()'s
+// Db::transaction around sold+1, the seckill_user insert, the ledger record,
+// extendVip and recordNote. A GORM adapter implements it as a single *gorm.DB
+// transaction spanning seckill / seckill_user / points_log / user / user_group
+// / user_group_map; tests use an in-memory implementation with a rollback
+// snapshot.
+//
+// Reserve, Record, RecordNote and ExtendVip carry the same contracts as
+// Store.Reserve, Ledger.Record/RecordNote and Vip.ExtendVip respectively;
+// Commit/Rollback finalize the transaction. After Commit or Rollback the
+// transaction must not be used again.
+type PurchaseTx interface {
+	Reserve(ctx context.Context, seckillID, userID int64, perUser int, orderCode string) (int, error)
+	Record(ctx context.Context, uid int64, bizType, idempotencyKey string, delta int64, bizID, remark string) (balanceAfter int64, err error)
+	RecordNote(ctx context.Context, uid int64, bizType, idempotencyKey, remark, bizID string) error
+	ExtendVip(ctx context.Context, uid, groupID int64, duration string) (vipEndAt, groupName string, err error)
+	Commit() error
+	Rollback() error
+}
+
+// BeginPurchaser is an optional Store capability. When a Store also implements
+// BeginPurchaser, Service.Purchase runs the reservation, the points deduction
+// and the vip_group extension inside one PurchaseTx, so a deduction/vip failure
+// rolls the stock increment and the seq allocation back (the v11 atomicity
+// contract). Stores that do not implement it keep the legacy two-call path
+// (Store.Reserve then Ledger.Record/RecordNote), where the adapter must bind
+// both calls into one transaction itself.
+type BeginPurchaser interface {
+	// BeginPurchase starts a fresh purchase transaction. Each purchase gets its
+	// own transaction; a concurrent purchase uses a different one.
+	BeginPurchase(ctx context.Context) (PurchaseTx, error)
+}
+
+// Service implements the D18 seckill purchase slice.
+type Service struct {
+	store  Store
+	ledger Ledger // nil → reservation-only (pre-wiring behavior)
+	vip    Vip    // used only for vip_group targets
+	now    func() time.Time
+}
+
+// New returns a Service backed by the given store with no ledger or vip wiring:
+// Purchase then only reserves stock and seq and returns the idempotency key
+// (the pre-wiring anti-oversell behavior, kept for the existing integration
+// adapter). For the full purchase semantics — the points deduction and the
+// vip_group membership extension — use NewWithLedger.
 func New(store Store) *Service {
 	return &Service{store: store, now: time.Now}
 }
 
+// NewWithLedger returns a Service that also wires the points deduction through
+// ledger and the vip_group membership extension through vip. When the store
+// implements BeginPurchaser the deduction/vip writes are atomic with the
+// reservation (a failure rolls stock and seq back); otherwise the service runs
+// the legacy non-atomic path and the adapter must bind the calls into one
+// transaction itself.
+func NewWithLedger(store Store, ledger Ledger, vip Vip) *Service {
+	return &Service{store: store, ledger: ledger, vip: vip, now: time.Now}
+}
+
 // Purchase runs the v11 seckill purchase decision: load the activity, reject
-// not-found / not-active, quick-fail the per-user pre-check, then Reserve the
-// two layers. It returns the allocated seq and the idempotency key the caller
-// must hand to the points ledger (and, for vip_group targets, the member
-// extension). The order code is produced by the caller (the trade-domain
-// order-code generator), not here.
+// not-found / not-active, quick-fail the per-user pre-check, then reserve the
+// two anti-oversell layers and — when a ledger is wired — deduct price_points
+// and (for vip_group targets) extend the membership and write the benefit note.
+// The order code is produced by the caller (the trade-domain order-code
+// generator), not here.
+//
+// With a BeginPurchaser store the reservation, deduction, extension and note
+// share one transaction, so a deduction/vip failure rolls the stock increment
+// and seq allocation back (v11 Db::transaction). Without one, Reserve commits
+// independently and the adapter must bind the ledger write into the same
+// transaction itself (see legacyPurchaseWriter).
 func (s *Service) Purchase(ctx context.Context, userID, seckillID int64, orderCode string) (*Purchase, error) {
 	sk, found, err := s.store.Find(ctx, seckillID)
 	if err != nil {
@@ -227,17 +350,14 @@ func (s *Service) Purchase(ctx context.Context, userID, seckillID int64, orderCo
 		return nil, ErrSeckillLimitExceeded
 	}
 
-	seq, err := s.store.Reserve(ctx, seckillID, userID, sk.PerUser, orderCode)
-	if err != nil {
-		return nil, err
+	var tx PurchaseTx
+	if bp, ok := s.store.(BeginPurchaser); ok {
+		tx, err = bp.BeginPurchase(ctx)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		tx = legacyPurchaseWriter{store: s.store, ledger: s.ledger, vip: s.vip}
 	}
-
-	return &Purchase{
-		SeckillID:   seckillID,
-		UserID:      userID,
-		Seq:         seq,
-		OrderCode:   orderCode,
-		PricePoints: sk.PricePoints,
-		Key:         IdempotencyKey(seckillID, userID, seq),
-	}, nil
+	return s.purchaseWithTx(ctx, tx, userID, sk, orderCode)
 }
