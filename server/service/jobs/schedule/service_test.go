@@ -2,6 +2,8 @@ package schedule
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,7 +15,9 @@ func newMemoryService() (*ScheduleService, *MemoryStore) {
 	store := NewMemoryStore()
 	store.SeedLock("buffer_flush", "idle", 0, true)
 	store.SeedLock("update_check", "idle", 0, true)
-	svc := NewService(DefaultRegistry(), store)
+	// Default enqueuer is a real (successful) delivery; tests that assert the
+	// delivery or its failure override svc.enqueue.
+	svc := NewService(DefaultRegistry(), store, func(_ context.Context, _ int64, _ string) error { return nil })
 	svc.now = func() time.Time {
 		return time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC)
 	}
@@ -65,6 +69,76 @@ func TestTriggerSuccessWritesRunAndEnqueues(t *testing.T) {
 	}
 	if len(calls) != 1 || calls[0].runID != run.ID || calls[0].key != "buffer_flush" {
 		t.Fatalf("enqueue calls = %+v, want exactly one for (run=%d, buffer_flush)", calls, run.ID)
+	}
+}
+
+// TestTriggerMissingEnqueuerFailsClosed pins the fail-closed rule: a service
+// wired without an enqueuer (missing dependency) must not report success, and
+// the already-committed running run must be recovered (marked failed + lock
+// reset) so it never stays stuck until the watchdog.
+func TestTriggerMissingEnqueuerFailsClosed(t *testing.T) {
+	store := NewMemoryStore()
+	store.SeedLock("buffer_flush", "idle", 0, true)
+	svc := NewService(DefaultRegistry(), store, nil)
+	svc.now = func() time.Time { return time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC) }
+
+	_, err := svc.Trigger(context.Background(), "buffer_flush", 42)
+	if !errors.Is(err, ErrEnqueueUnavailable) {
+		t.Fatalf("Trigger(nil enqueuer) error = %v, want ErrEnqueueUnavailable", err)
+	}
+
+	// The committed run is recovered: failed, not stuck running.
+	runs := store.Runs()
+	if len(runs) != 1 {
+		t.Fatalf("run count = %d, want 1 (recovered failed run)", len(runs))
+	}
+	if runs[0].Status != RunStatusFailed || runs[0].FinishedAt == nil || runs[0].Output == nil {
+		t.Fatalf("recovered run = %+v, want failed with finished_at and output", runs[0])
+	}
+	// The lock is reset to idle so a subsequent trigger can proceed.
+	status, curID, _, ok := store.Lock("buffer_flush")
+	if !ok || status != "idle" || curID != 0 {
+		t.Fatalf("lock after recovery = (status=%q, cur=%d, ok=%v), want (idle, 0, true)", status, curID, ok)
+	}
+}
+
+// TestTriggerEnqueueFailureRecoversRun pins the enqueue-failure recovery: a
+// failing enqueuer must return an error (never false success) and compensate
+// the committed running run + lock.
+func TestTriggerEnqueueFailureRecoversRun(t *testing.T) {
+	svc, store := newMemoryService()
+	svc.enqueue = func(_ context.Context, _ int64, _ string) error {
+		return errors.New("valkey unreachable")
+	}
+
+	_, err := svc.Trigger(context.Background(), "buffer_flush", 42)
+	if err == nil {
+		t.Fatal("Trigger(enqueue failure) error = nil, want error (never false success)")
+	}
+	if errors.Is(err, ErrEnqueueUnavailable) {
+		t.Fatalf("Trigger(enqueue failure) must not be ErrEnqueueUnavailable, got %v", err)
+	}
+
+	runs := store.Runs()
+	if len(runs) != 1 {
+		t.Fatalf("run count = %d, want 1 (recovered failed run)", len(runs))
+	}
+	if runs[0].Status != RunStatusFailed || runs[0].FinishedAt == nil {
+		t.Fatalf("recovered run = %+v, want failed with finished_at", runs[0])
+	}
+	if runs[0].Output == nil || !strings.Contains(*runs[0].Output, "valkey unreachable") {
+		t.Fatalf("recovered run output = %v, want to mention the enqueue error", runs[0].Output)
+	}
+	status, curID, _, ok := store.Lock("buffer_flush")
+	if !ok || status != "idle" || curID != 0 {
+		t.Fatalf("lock after recovery = (status=%q, cur=%d, ok=%v), want (idle, 0, true)", status, curID, ok)
+	}
+
+	// A subsequent trigger with a working enqueuer succeeds — proof the lock
+	// was actually released.
+	svc.enqueue = func(_ context.Context, _ int64, _ string) error { return nil }
+	if _, err := svc.Trigger(context.Background(), "buffer_flush", 7); err != nil {
+		t.Fatalf("Trigger after recovery error = %v, want success", err)
 	}
 }
 

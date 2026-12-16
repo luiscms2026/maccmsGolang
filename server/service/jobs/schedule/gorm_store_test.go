@@ -94,7 +94,7 @@ func newGormService(t *testing.T) (*ScheduleService, *gorm.DB) {
 	db := openTestDB(t)
 	seedLockRow(t, db, "buffer_flush", "idle", 1)
 	seedLockRow(t, db, "update_check", "idle", 1)
-	svc := NewService(DefaultRegistry(), NewGormStore(db))
+	svc := NewService(DefaultRegistry(), NewGormStore(db), func(_ context.Context, _ int64, _ string) error { return nil })
 	svc.now = func() time.Time { return time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC) }
 	return svc, db
 }

@@ -23,6 +23,10 @@ var (
 	ErrScheduleAlreadyRunning = errors.New("schedule: schedule_already_running")
 	ErrScheduleNotToggleable  = errors.New("schedule: schedule_not_toggleable")
 	ErrLockRowMissing         = errors.New("schedule: schedule_lock row missing (migration/registry mismatch)")
+	// ErrEnqueueUnavailable is returned by Trigger when no Enqueuer is wired
+	// (missing dependency). It maps to a 500 (internal_error) at the HTTP
+	// adapter, never to a success response.
+	ErrEnqueueUnavailable = errors.New("schedule: enqueuer not wired (missing dependency)")
 	// ErrTickFailed is returned by ScheduleTickRunner.Tick when at least one
 	// entry failed or was dirty this round; it maps to a non-zero overall exit
 	// code (v11 ScheduleTick::execute returns 1 when hasFailure).

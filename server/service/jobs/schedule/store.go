@@ -75,6 +75,14 @@ type Store interface {
 
 	// LatestRunsByKey returns the newest schedule_run row per key (for List).
 	LatestRunsByKey(ctx context.Context) (map[string]Run, error)
+
+	// FailRun compensates a trigger whose queue delivery failed after the
+	// trigger transaction already committed: it marks the run failed (output =
+	// the given message) and resets the schedule_lock to idle, both conditional
+	// on the lock still pointing at this run (WHERE current_run_id = runID). It
+	// mirrors RunJob's finally reset, so a late compensation can never clobber a
+	// run a subsequent watchdog trigger has already superseded.
+	FailRun(ctx context.Context, key string, runID int64, now time.Time, output string) error
 }
 
 // evaluateTriggerLock applies the v11 trigger decision against an already-locked
@@ -242,6 +250,33 @@ func (m *MemoryStore) resetStuckLocked(lk *lockRow, now time.Time, watchdog time
 	cur.FinishedAt = &finished
 	cur.Output = &out
 	m.runs[*lk.currentRunID] = cur
+}
+
+// FailRun implements Store.
+func (m *MemoryStore) FailRun(_ context.Context, key string, runID int64, now time.Time, output string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	lk, ok := m.locks[key]
+	if !ok {
+		return ErrLockRowMissing
+	}
+	if lk.currentRunID == nil || *lk.currentRunID != runID {
+		// The lock no longer points at this run (already superseded); nothing
+		// to compensate.
+		return nil
+	}
+	if cur, ok := m.runs[runID]; ok && cur.Status == RunStatusRunning {
+		finished := now
+		out := output
+		cur.Status = RunStatusFailed
+		cur.FinishedAt = &finished
+		cur.Output = &out
+		m.runs[runID] = cur
+	}
+	lk.status = "idle"
+	lk.currentRunID = nil
+	return nil
 }
 
 // SetEnabled implements Store.

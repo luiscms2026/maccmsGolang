@@ -1,7 +1,9 @@
 package schedules_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -86,12 +88,29 @@ var schemaDDL = []string{
 	)`,
 }
 
+// enqueueCall records one schedule.run delivery observed through the router's
+// enqueuer (the production boundary is the Valkey list; this recording is the
+// test-side observable of the same call).
+type enqueueCall struct {
+	runID int64
+	key   string
+}
+
 // fixture wires the real JWTAuth middleware + the real schedules router over a
 // synthetic SQLite DB, mirroring what initialize.initBizRouter will do.
 type fixture struct {
-	db     *gorm.DB
-	engine *gin.Engine
-	cat    *permissions.Catalog
+	db         *gorm.DB
+	engine     *gin.Engine
+	cat        *permissions.Catalog
+	enqueues   []enqueueCall
+	enqueueErr error
+}
+
+// enqueue is the recording Enqueuer the fixture wires into the schedule
+// service. It records every delivery and returns the injectable failure.
+func (f *fixture) enqueue(_ context.Context, runID int64, key string) error {
+	f.enqueues = append(f.enqueues, enqueueCall{runID: runID, key: key})
+	return f.enqueueErr
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -108,9 +127,10 @@ func newFixture(t *testing.T) *fixture {
 	protected := r.Group("/")
 	protected.Use(middleware.JWTAuth())
 
-	(&routerschedules.ScheduleRouter{}).InitScheduleRouter(protected, db)
+	f := &fixture{db: db, engine: r, cat: cat}
+	(&routerschedules.ScheduleRouter{}).InitScheduleRouter(protected, db, f.enqueue)
 
-	return &fixture{db: db, engine: r, cat: cat}
+	return f
 }
 
 // setupGlobals configures the global state that middleware.JWTAuth and the JWT
@@ -275,6 +295,7 @@ func TestD16(t *testing.T) {
 		t.Run("read_only_cannot_run", testD16ReadOnlyCannotRun)
 		t.Run("toggle_only_cannot_run", testD16ToggleOnlyCannotRun)
 		t.Run("authorized_run_writes_run", testD16AuthorizedRun)
+		t.Run("enqueue_failure_recovers", testD16EnqueueFailureRecovers)
 		t.Run("super_admin_wildcard", testD16SuperAdmin)
 	})
 }
@@ -413,6 +434,10 @@ func testD16AuthorizedRun(t *testing.T) {
 	if aid, _ := data["admin_id"].(float64); uint(aid) != actorID {
 		t.Fatalf("authorized run admin_id = %v, want %d", aid, actorID)
 	}
+	// Exactly one job was delivered for the successful trigger.
+	if len(f.enqueues) != 1 || f.enqueues[0].key != "buffer_flush" || f.enqueues[0].runID == 0 {
+		t.Fatalf("enqueues after first trigger = %+v, want exactly one for buffer_flush with a run id", f.enqueues)
+	}
 
 	// A second trigger of the same (now running) key is rejected 422 by the
 	// service, still with no additional row.
@@ -425,6 +450,63 @@ func testD16AuthorizedRun(t *testing.T) {
 	}
 	if n := countRunRows(t, f.db, "buffer_flush"); n != 1 {
 		t.Fatalf("second trigger wrote %d schedule_run rows, want still 1", n)
+	}
+	if len(f.enqueues) != 1 {
+		t.Fatalf("duplicate trigger enqueued %d jobs, want still 1", len(f.enqueues))
+	}
+}
+
+// testD16EnqueueFailureRecovers pins the fail-closed + recovery contract at the
+// real assembly path: when the enqueuer fails, the trigger returns 500 (never a
+// false 201), the committed running run is recovered to failed, and the lock is
+// reset so a subsequent trigger can proceed.
+func testD16EnqueueFailureRecovers(t *testing.T) {
+	f := newFixture(t)
+	f.setupGlobals(t)
+	seedLock(t, f.db, "buffer_flush", 1)
+	seedPointRole(t, f.db, f.cat, runAuthorityID, "schedule.run")
+	actorID := seedUser(t, f.db, "runner", superadmin.EnableNormal, runAuthorityID)
+
+	f.enqueueErr = errors.New("valkey unreachable")
+	token := issueToken(t, actorID, runAuthorityID, "runner")
+	w, env := do(t, f.engine, http.MethodPost, "/admin/schedules/buffer_flush/run", token, "")
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("enqueue-failure POST run = %d, want 500 (body %s)", w.Code, w.Body.String())
+	}
+	if code, _ := env.Data["error"].(string); code != "internal_error" {
+		t.Fatalf("enqueue-failure error code = %q, want internal_error", code)
+	}
+
+	// The committed run was recovered: a failed row, not a stuck running one.
+	var row struct {
+		Status     string
+		FinishedAt *string
+		Output     *string
+	}
+	if err := f.db.Table("schedule_run").Select("status, finished_at, output").
+		Where("schedule_key = ?", "buffer_flush").Scan(&row).Error; err != nil {
+		t.Fatalf("read recovered run: %v", err)
+	}
+	if row.Status != "failed" || row.FinishedAt == nil {
+		t.Fatalf("recovered run = %+v, want failed with finished_at", row)
+	}
+	var lockStatus string
+	if err := f.db.Table("schedule_lock").Select("status").
+		Where("schedule_key = ?", "buffer_flush").Scan(&lockStatus).Error; err != nil {
+		t.Fatalf("read lock: %v", err)
+	}
+	if lockStatus != "idle" {
+		t.Fatalf("lock status after recovery = %q, want idle", lockStatus)
+	}
+
+	// A retry with a healthy enqueuer succeeds — the lock was truly released.
+	f.enqueueErr = nil
+	w, env = do(t, f.engine, http.MethodPost, "/admin/schedules/buffer_flush/run", token, "")
+	if w.Code != http.StatusCreated {
+		t.Fatalf("retry POST run = %d, want 201 (body %s)", w.Code, w.Body.String())
+	}
+	if env.Code != 0 {
+		t.Fatalf("retry POST run envelope code = %d, want 0 (%#v)", env.Code, env)
 	}
 }
 

@@ -2,14 +2,16 @@ package schedule
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
 // Enqueuer pushes one schedule.run job after a successful trigger transaction
 // commits. The trigger never executes the command synchronously: the queue
-// consumer (v11 RunJob) does, reading the already-committed running row. A
-// production adapter wires the Valkey `schedule.run` push; tests inject a
-// recorder.
+// consumer (v11 RunJob) does, reading the already-committed running row. The
+// production adapter is ValkeyEnqueuer (a real RPUSH onto the `schedule.run`
+// list, see valkey_enqueue.go); a nil enqueuer makes Trigger fail closed
+// (ErrEnqueueUnavailable) instead of silently succeeding.
 type Enqueuer func(ctx context.Context, runID int64, key string) error
 
 // ScheduleService implements the D16 manual-trigger slice. It validates the key
@@ -23,14 +25,19 @@ type ScheduleService struct {
 	watchdog time.Duration
 }
 
-// NewService returns a ScheduleService backed by the given registry and store.
-// The watchdog defaults to v11 WATCHDOG_TIMEOUT_SECONDS (1800s); tests in this
-// package may override the unexported fields. enqueue defaults to a no-op when
-// nil.
-func NewService(registry *Registry, store Store) *ScheduleService {
+// NewService returns a ScheduleService backed by the given registry, store and
+// enqueuer. The watchdog defaults to v11 WATCHDOG_TIMEOUT_SECONDS (1800s);
+// tests in this package may override the unexported fields.
+//
+// enqueue is a required dependency: a nil enqueuer makes every successful
+// trigger fail closed (ErrEnqueueUnavailable) and recover the already-committed
+// running run, so a trigger can never report success while no worker will ever
+// execute the queued command (缺依赖绝不返回假成功).
+func NewService(registry *Registry, store Store, enqueue Enqueuer) *ScheduleService {
 	return &ScheduleService{
 		registry: registry,
 		store:    store,
+		enqueue:  enqueue,
 		now:      time.Now,
 		watchdog: WatchdogTimeoutSeconds * time.Second,
 	}
@@ -50,12 +57,32 @@ func (s *ScheduleService) Trigger(ctx context.Context, key string, adminID int64
 	if err != nil {
 		return Run{}, err
 	}
-	if s.enqueue != nil {
-		if err := s.enqueue(ctx, run.ID, key); err != nil {
-			return Run{}, err
-		}
+
+	// The trigger transaction is committed (running schedule_run row + lock
+	// pointing at it). Queue delivery is the second half of the contract and
+	// must never be silently skipped: a missing enqueuer or a failed push
+	// recovers the committed run (mark failed + reset the lock) and returns an
+	// error, so the caller reports 500 rather than a false 201 success.
+	if s.enqueue == nil {
+		s.recoverEnqueueFailure(ctx, key, run.ID, "enqueue schedule.run failed: enqueuer not wired")
+		return Run{}, ErrEnqueueUnavailable
+	}
+	if err := s.enqueue(ctx, run.ID, key); err != nil {
+		s.recoverEnqueueFailure(ctx, key, run.ID, "enqueue schedule.run failed: "+err.Error())
+		return Run{}, fmt.Errorf("schedule: enqueue run %d for %q: %w", run.ID, key, err)
 	}
 	return run, nil
+}
+
+// recoverEnqueueFailure compensates a trigger whose queue delivery failed after
+// the trigger transaction already committed. It marks the run failed and resets
+// the schedule_lock to idle (conditional on the lock still pointing at this
+// run), mirroring RunJob's finally reset, so the key never stays stuck running
+// until the watchdog. A recovery failure is deliberately best-effort: Trigger
+// already returns the enqueue error, and the watchdog remains the backstop for
+// a run the compensation could not reach.
+func (s *ScheduleService) recoverEnqueueFailure(ctx context.Context, key string, runID int64, output string) {
+	_ = s.store.FailRun(ctx, key, runID, s.now(), output)
 }
 
 // SetEnabled implements PUT /admin/schedules/{key}/enabled. Only toggleable
