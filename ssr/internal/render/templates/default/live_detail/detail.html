@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body id="livePlayPage" class="live-play-body">
+<main class="live-play__layout">
+
+<section class="live-play__main" aria-label="直播播放器">
+<div class="live-play__player-wrap embed-responsive embed-responsive-16by9">
+{{if .Live.FirstSitePath}}
+<video class="live-play__dplayer embed-responsive-item" controls playsinline preload="none" src="{{.Live.FirstSitePath}}">
+<div class="live-play__player-fail" role="alert"><p>您的浏览器不支持 HTML5 播放，请刷新重试</p></div>
+</video>
+{{else}}
+<div class="live-play__player-fail" role="alert"><p>如加载失败请刷新</p></div>
+{{end}}
+</div>
+</section>
+
+<aside class="live-play__sidebar" aria-label="选台与线路">
+<header class="live-play__meta">
+<h1 class="live-play__title">{{.Live.Name}}</h1>
+{{if .Live.Sub}}<p class="live-play__sub">{{.Live.Sub}}</p>{{end}}
+
+<div class="live-play__lines-bar">
+<span class="live-play__lines-label">播放线路</span>
+<button type="button" class="live-play__refresh-hint"><span class="live-play__refresh-hint-text">如加载失败请刷新</span></button>
+</div>
+
+{{if .Live.URLs}}
+<div class="live-play__lines" role="group" aria-label="播放线路">
+{{range $i, $u := $.Live.URLs}}
+<button type="button" class="live-play__line{{if eq $i 0}} is-active{{end}}" data-live-url="{{$u.SitePath}}" data-live-protocol="{{$u.Protocol}}">{{$.Live.LineLabel $i}}</button>
+{{end}}
+</div>
+{{end}}
+</header>
+
+<div class="live-play__picker">
+<h2 class="live-play__picker-title">选台器</h2>
+{{if .LiveCategories}}
+<div class="live-play__tabs" role="tablist">
+{{range .LiveCategories}}
+<button type="button" class="live-play__tab{{if eq .ID $.Live.CateID}} is-active{{end}}" role="tab" data-cate-id="{{.ID}}">{{.Name}}</button>
+{{end}}
+</div>
+{{end}}
+{{if .Channels}}
+<ul class="live-play__channel-list" role="list">
+{{range .Channels}}
+<li class="live-play__channel{{if eq .ID $.Live.ID}} is-active{{end}}">
+<a class="live-play__channel-btn" href="{{.URL}}" data-live-id="{{.ID}}">
+<span class="live-play__channel-logo">{{if .Pic}}<img src="{{.Pic}}" alt="" loading="lazy">{{end}}</span>
+<span class="live-play__channel-name">{{.Name}}</span>
+{{if eq .ID $.Live.ID}}<span class="live-play__channel-badge">正在播放</span>{{end}}
+</a>
+</li>
+{{end}}
+</ul>
+{{end}}
+</div>
+</aside>
+
+</main>
+
+{{if or .Live.Blurb .Live.Content}}
+<div class="live-play__info">
+{{if .Live.Blurb}}<p class="live-play__blurb">{{.Live.Blurb}}</p>{{end}}
+{{if .Live.Content}}<div class="content_desc context clearfix">{{.Live.Content}}</div>{{end}}
+</div>
+{{end}}
+
+</body>
+</html>
