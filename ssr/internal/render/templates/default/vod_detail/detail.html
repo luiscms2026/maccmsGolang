@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta property="og:type" content="video.other">
+{{if .Vod.Name}}<meta property="og:title" content="{{.Vod.Name}}">{{end}}
+{{if .Description}}<meta property="og:description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Pic}}<meta property="og:image" content="{{.Vod.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+{{if .Vod.Name}}<meta name="twitter:title" content="{{.Vod.Name}}">{{end}}
+{{if .Description}}<meta name="twitter:description" content="{{.Description}}">{{end}}
+{{if .Vod.Pic}}<meta name="twitter:image" content="{{.Vod.Pic}}">{{end}}
+</head>
+<body class="detail-wrap">
+<main class="site-main detail-list">
+<div class="content_box vod-detail-hero-box">
+{{if .Vod.Pic}}
+<div class="content_thumb vod-detail-hero__thumb"><img src="{{.Vod.Pic}}" alt="{{.Vod.Name}}" loading="lazy"></div>
+{{end}}
+<div class="vod-detail-hero__main-col">
+<div class="content_detail content_top vod-detail-hero__top">
+<h1 class="title">{{.Vod.Name}}{{if .Vod.Sub}} <small>{{.Vod.Sub}}</small>{{end}}</h1>
+<div class="detail-rating" aria-label="评分">
+{{if gt .Vod.Score 0.0}}<span class="rating-svg__label">评分</span> <span class="rating-svg__score">{{printf "%.1f" .Vod.Score}}</span>{{if gt .Vod.ScoreNum 0}} <span class="rating-svg__people"><span>{{.Vod.ScoreNum}}</span><span>人评分</span></span>{{end}}{{else}}<span class="rating-svg__label">评分</span> <span class="list_tips">暂无评分</span>{{end}}
+</div>
+</div>
+<div class="content_detail content_min vod-detail-hero__main">
+<ul class="detail-meta">
+{{if .Vod.Year}}<li><span class="text_muted">年份：</span>{{.Vod.Year}}</li>{{end}}
+{{if .Vod.Area}}<li><span class="text_muted">地区：</span>{{.Vod.Area}}</li>{{end}}
+{{if .Vod.ClassesText}}<li><span class="text_muted">类型：</span>{{.Vod.ClassesText}}</li>{{end}}
+<li class="data"><span class="text_muted">状态：</span><span class="data_style">{{.Vod.StatusOr}}</span></li>
+{{if .Vod.ActorText}}<li class="data"><span class="text_muted">主演：</span>{{.Vod.ActorText}}</li>{{end}}
+{{if .Vod.DirectorText}}<li class="data"><span class="text_muted">导演：</span>{{.Vod.DirectorText}}</li>{{end}}
+{{if .Vod.WriterText}}<li class="data"><span class="text_muted">编剧：</span>{{.Vod.WriterText}}</li>{{end}}
+{{if .Vod.Blurb}}<li class="desc"><span class="text_muted">简介：</span><span>{{.Vod.Blurb}}</span></li>{{end}}
+</ul>
+{{if or .Vod.PlayURL .Vod.DownURL}}
+<div class="content_min content_btn">
+{{if .Vod.PlayURL}}<a class="btn btn_primary" href="{{.Vod.PlayURL}}">立即播放</a>{{end}}
+{{if .Vod.DownURL}}<a class="btn btn_primary" href="{{.Vod.DownURL}}">下载观看</a>{{end}}
+</div>
+{{end}}
+</div>
+</div>
+</div>
+
+<div class="member-wrap">
+<div class="container">
+{{if .Vod.AccessRestricted}}
+<div class="pannel clearfix">
+<div class="pannel_head clearfix"><h3 class="title">提示</h3></div>
+<div class="content_box" style="padding:20px;">
+<p>本片当前受限（会员组权限不足 / 需要密码 / 需要积分解锁），播放与下载地址不可见。</p>
+{{if .Vod.Points}}<p><span>需要积分：</span>{{.Vod.Points}}</p>{{end}}
+{{if .Vod.PointsPlay}}<p><span>播放积分：</span>{{.Vod.PointsPlay}}</p>{{end}}
+</div>
+</div>
+{{else if gt .Vod.TryseeMinutes 0}}
+<div class="pannel clearfix">
+<div class="pannel_head clearfix"><h3 class="title">提示</h3></div>
+<div class="content_box" style="padding:20px;">
+<p><span>当前身份仅可试看前</span> {{.Vod.TryseeMinutes}} <span>分钟，完整观看请升级会员组。</span></p>
+</div>
+</div>
+{{end}}
+
+<div class="left_row">
+<div class="pannel clearfix">
+<div class="pannel_head clearfix"><h3 class="title">剧情介绍</h3></div>
+<div class="content_desc context clearfix">
+{{if .Vod.Content}}<span>{{.Vod.Content}}</span>{{else}}<span class="list_tips">暂无</span>{{end}}
+</div>
+</div>
+
+{{if .Vod.PlaySources}}
+<div class="pannel clearfix" id="bofy">
+<div class="pannel_head clearfix"><h3 class="title">播放列表</h3></div>
+<div class="play_source">
+{{range .Vod.PlaySources}}
+<section class="play_list_box" data-sid="{{.SID}}">
+<h4 class="play_source_name">{{.Name}}</h4>
+{{if .Episodes}}
+<ul class="content_playlist list_scroll">
+{{range .Episodes}}<li><a href="{{.URL}}">{{.Name}}</a></li>{{end}}
+</ul>
+{{else}}
+<p class="list_tips">暂无剧集</p>
+{{end}}
+</section>
+{{end}}
+</div>
+</div>
+{{end}}
+
+{{if .Vod.DownSources}}
+<div class="pannel clearfix">
+<div class="pannel_head clearfix"><h3 class="title">下载列表</h3></div>
+<div class="play_source">
+{{range .Vod.DownSources}}
+<section class="play_source_body" data-sid="{{.SID}}">
+<h4 class="play_source_name">{{.ShowName}}</h4>
+{{if .Episodes}}
+<div class="episode-grid">
+{{range .Episodes}}<a href="{{.URL}}" class="episode-link">{{.Name}}</a>{{end}}
+</div>
+{{else}}
+<p class="list_tips">暂无剧集</p>
+{{end}}
+</section>
+{{end}}
+</div>
+</div>
+{{end}}
+
+{{if .Vod.Plots}}
+<div class="pannel clearfix">
+<div class="pannel_head clearfix">
+<a class="text_muted pull_right" href="/plot/{{.Vod.ID}}"> <span>查看详情</span> <i class="iconfont more_i">&#xe623;</i></a>
+<h3 class="title">分集剧情</h3>
+</div>
+<div class="plot_list_box">
+{{range .Vod.Plots}}
+<div class="plot_list">
+<div class="plot_title"><span class="page_link">{{.Name}}</span> - {{.Detail}}</div>
+</div>
+{{end}}
+</div>
+</div>
+{{end}}
+
+{{if .Actors}}
+<div class="pannel clearfix pannel--vod-related">
+<div class="pannel_head clearfix"><h3 class="title">演员表</h3></div>
+<div class="cast_grid">
+{{range .Actors}}
+<a href="{{.URL}}" class="cast_card">
+{{if .Pic}}<div class="cast_thumb"><img src="{{.Pic}}" alt="{{.Name}}" loading="lazy"></div>{{end}}
+<div class="cast_name">{{.Name}}</div>
+</a>
+{{end}}
+</div>
+</div>
+{{end}}
+</div>
+</div>
+</div>
+</main>
+</body>
+</html>
