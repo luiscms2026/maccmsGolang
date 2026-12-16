@@ -2,6 +2,7 @@ package classes
 
 import (
 	"context"
+	"sort"
 	"sync"
 )
 
@@ -75,6 +76,23 @@ func (m *MemoryStore) FindByID(_ context.Context, id int32) (*Class, bool, error
 		return nil, false, nil
 	}
 	return copyClass(c), true, nil
+}
+
+// List implements Store, returning all classes ordered by id ascending,
+// optionally narrowed to a single mid.
+func (m *MemoryStore) List(_ context.Context, mid *Mid) ([]Class, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	out := make([]Class, 0, len(m.classes))
+	for _, c := range m.classes {
+		if mid != nil && c.Mid != *mid {
+			continue
+		}
+		out = append(out, *copyClass(c))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
 }
 
 // Insert implements Store, enforcing the (mid, name) uniqueness under a single

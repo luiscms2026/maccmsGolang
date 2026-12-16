@@ -272,6 +272,7 @@ func (f failingStore) FindByName(context.Context, Mid, string) (*Class, bool, er
 func (f failingStore) FindByID(context.Context, int32) (*Class, bool, error) {
 	return nil, false, f.err
 }
+func (f failingStore) List(context.Context, *Mid) ([]Class, error) { return nil, f.err }
 func (f failingStore) Insert(context.Context, string, Mid) (*Class, error) {
 	return nil, f.err
 }
