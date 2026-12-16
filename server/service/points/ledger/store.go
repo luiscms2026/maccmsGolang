@@ -93,6 +93,9 @@ type Store interface {
 // createdLayout is the points_log.created_at format (PHP date('Y-m-d H:i:s')).
 const createdLayout = "2006-01-02 15:04:05"
 
+// MemoryStore also backs the read-only List path.
+var _ LedgerLister = (*MemoryStore)(nil)
+
 // account is one user's two-column points state (user.points / user.points_froze).
 type account struct {
 	points int64
@@ -278,6 +281,23 @@ func (m *MemoryStore) FindByIdempotencyKey(_ context.Context, fullKey string) (*
 	}
 	e := m.rows[id]
 	return &e, nil
+}
+
+// ListEntries implements LedgerLister: every in-memory row for uid, in no
+// particular order. Rows are stored with CreatedAt already in the
+// createdLayout literal, so no normalization is needed here. The caller holds
+// no lock; the returned entries are defensive copies.
+func (m *MemoryStore) ListEntries(_ context.Context, uid int64) ([]Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := make([]Entry, 0)
+	for _, r := range m.rows {
+		if r.UserID == uid {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 // recordLocked assigns the next ledger id, stores the row and indexes its
