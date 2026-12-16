@@ -42,6 +42,7 @@ import (
 	routerschedule "github.com/flipped-aurora/gin-vue-admin/server/router/schedules"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/identity"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/openapp/credentials"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
@@ -166,8 +167,12 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 	// D01 管理员账号 CRUD（/admin/admins）。
 	(&routercmsadmin.AdminRouter{}).InitAdminRouter(bizGroup, db)
 
-	// D16 受保护定时任务（/admin/schedules）。
-	(&routerschedule.ScheduleRouter{}).InitScheduleRouter(bizGroup, db)
+	// D16 受保护定时任务（/admin/schedules）。触发入队走真实 Valkey
+	// schedule.run 队列（v11 {queues:schedule.run} 列表），缺失 Valkey 依赖时
+	// fail-closed：enqueuer 在入队时返回错误，Trigger 走 run/lock 失败恢复并
+	// 返回 500，绝不假成功（不返回一个永无 worker 消费的 201）。
+	(&routerschedule.ScheduleRouter{}).InitScheduleRouter(bizGroup, db,
+		schedule.NewValkeyEnqueuerFromRedis(global.GVA_REDIS, ""))
 
 	// D17 开放应用凭据（/admin/open-apps）。缺 AES 密钥或密钥非法时
 	// fail-closed，不挂载（缺依赖安全失败）。
