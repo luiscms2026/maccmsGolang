@@ -13,10 +13,10 @@
 //     invisible to both participants.
 //
 // The package is self-contained and side-effect free. Persistence is expressed
-// through the Repository interface (see service.go) so a later GORM adapter can
-// plug the `user_pm` table without editing this package; tests run against a
-// synthetic in-memory repository. No database, cache, network or real content
-// is touched.
+// through the Repository interface (see service.go); store.go plugs the GORM
+// `user_pm` adapter, and the in-memory repository in pm_test.go backs the pure
+// unit tests. No database, cache, network or real content is touched by the
+// pure slice.
 //
 // Out of scope here and left to the integrator: send (mutual/stranger gates,
 // content truncation, word filter, rate limit), block/unblock (user_block),
