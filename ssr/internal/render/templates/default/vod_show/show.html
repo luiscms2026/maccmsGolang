@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Title}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="vod-show-body">
+<main class="site-main mac-catalog-show mac-catalog-show--filter-collapsed" data-mid="1" data-type-id="0">
+  <div class="mac-catalog-show__filter-head">
+    <h1 class="mac-catalog-show__title">{{.TypeName}}</h1>
+    {{if gt .Total 0}}<p class="mac-catalog-show__total">共有 {{.Total}} 个影片</p>{{end}}
+  </div>
+  <div class="pannel mac-catalog-show__panel clearfix">
+    {{if .Data.Items}}
+    <ul class="vodlist mac-catalog-show__grid vod-show-grid">
+    {{range .Data.Items}}<li class="vodlist_item vod-show-item">
+      <a class="vodlist_title vod-show_title" href="{{.URL}}" title="{{.Title}}">{{.Title}}</a>
+    </li>{{end}}
+    </ul>
+    {{else}}
+    <div class="mac-catalog-show__empty">
+      <div class="no-data">
+        <p class="nodata-txt">暂无内容~~</p>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</main>
+<nav class="mac-catalog-show__pager mac-paging" aria-label="分页">
+  {{if .Data.Prev}}<a class="mac-paging__prev" rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}
+  {{if .Data.Next}}<a class="mac-paging__next" rel="next" href="{{.Data.Next}}">下一页</a>{{end}}
+  {{if gt .TotalPages 1}}<p class="page_tips">当前 第 {{.CurrentPage}} 页 / 共有 {{.TotalPages}} 页</p>{{end}}
+</nav>
+</body>
+</html>
