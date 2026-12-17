@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+{{if .Art.Name}}
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{.Art.Name}}">
+<meta property="og:description" content="{{or .Description .Art.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Art.Cover}}<meta property="og:image" content="{{.Art.Cover}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Art.Name}}">
+<meta name="twitter:description" content="{{or .Description .Art.Name}}">
+{{if .Art.Cover}}<meta name="twitter:image" content="{{.Art.Cover}}">{{end}}
+{{end}}
+</head>
+<body>
+<header class="lulu-novel-compact" data-mode="detail" role="banner">
+  <div class="lulu-novel-compact__inner">
+    <div class="lulu-novel-compact__bar">
+      <a class="lulu-novel-compact__btn is-back" href="{{or .BackHref "/art"}}" aria-label="返回上一层" title="返回上一层">‹</a>
+      <strong class="lulu-novel-compact__title">作品详情</strong>
+      <div class="lulu-novel-compact__actions">
+        <a class="lulu-novel-compact__btn" href="/search" aria-label="搜索" title="搜索">搜索</a>
+        <button class="lulu-novel-compact__btn" type="button" aria-label="系统分享" title="分享">分享</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="novel-inner-page">
+  <div class="vv-page-layout novel-detail-page" data-size="wide">
+  <div class="novel-detail-page__content">
+    <section class="novel-detail-page__hero">
+      <div class="novel-detail-page__cover">
+        {{if .Art.Cover}}
+        <span class="vv-image vv-image--loaded" data-state="loaded">
+          <img class="vv-image__element" src="{{.Art.Cover}}" alt="{{.Art.DisplayName}}" loading="eager" decoding="async" style="object-fit: cover;">
+        </span>
+        {{else}}
+        <span class="novel-detail-page__cover-placeholder" role="img" aria-label="{{.Art.DisplayName}}">暂无封面</span>
+        {{end}}
+      </div>
+      <div class="novel-detail-page__summary">
+        <p class="novel-detail-page__eyebrow">小说详情</p>
+        <h1>{{.Art.DisplayName}}</h1>
+        <div class="novel-detail-page__badges" aria-label="作品信息">
+          <span>小说</span>
+          {{if .Art.Remarks}}<span>{{.Art.Remarks}}</span>{{end}}
+        </div>
+        <dl class="novel-detail-page__metadata">
+          {{if .Art.LatestTitle}}
+          <div>
+            <dt>最新章节</dt>
+            <dd title="{{.Art.LatestTitle}}">{{.Art.LatestTitle}}</dd>
+          </div>
+          {{end}}
+          {{if .Art.UpdatedAt}}
+          <div>
+            <dt>更新时间</dt>
+            <dd>{{.Art.UpdatedAt}}</dd>
+          </div>
+          {{end}}
+          <div>
+            <dt>浏览</dt>
+            <dd data-mac-hits="hits" data-mac-hits-mid="2" data-mac-hits-id="{{.Art.ID}}">{{.Art.Hits}}</dd>
+          </div>
+        </dl>
+        <p class="novel-detail-page__intro{{if not .Art.Blurb}} is-empty{{end}}">{{if .Art.Blurb}}{{.Art.Blurb}}{{else}}暂无简介{{end}}</p>
+        {{if .Art.HasPages}}
+        <a class="novel-detail-page__primary-action" href="{{.Art.ReadHref}}">开始阅读</a>
+        {{else}}
+        <span class="novel-detail-page__primary-action is-disabled" aria-disabled="true">开始阅读</span>
+        {{end}}
+      </div>
+    </section>
+
+    <section class="vv-section-layout novel-detail-page__directory" data-divided="false" aria-labelledby="novel-dir-title">
+      <header class="vv-section-layout__header">
+        <div class="vv-section-layout__heading">
+          <div class="vv-section-layout__eyebrow">目录</div>
+          <h2 id="novel-dir-title" class="vv-section-layout__title">全部章节</h2>
+        </div>
+        <div class="vv-section-layout__actions">
+          <span class="novel-detail-page__chapter-count">{{.Art.PageCount}} / {{.Art.PageCount}} 章</span>
+        </div>
+      </header>
+      <div class="vv-section-layout__content">
+        {{if .Art.HasPages}}
+        <div class="novel-detail-page__chapters">
+          {{range $i, $p := .Art.Pages}}
+          {{$n := $p.Number (add $i 1)}}
+          <a class="novel-detail-page__chapter" href="{{$.Art.ChapterHref $n}}">
+            <span>{{pad $n}}</span>
+            <strong>{{$p.ChapterTitle $n}}</strong>
+          </a>
+          {{end}}
+        </div>
+        {{else}}
+        <p class="novel-detail-page__empty-directory" role="status">暂无章节</p>
+        {{end}}
+      </div>
+    </section>
+  </div>
+</div>
+</main>
+
+{{with .PopAd}}
+<section class="vv-ad-slot is-visible" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="弹窗广告" data-k-novel-popup-ad>
+  <div class="vv-ad-slot__card">
+    <button class="vv-ad-slot__close" type="button" aria-label="关闭弹窗广告">×</button>
+    <a href="{{or .URL "#"}}"{{if .URL}} rel="nofollow noopener" data-external-browser-link{{end}}>
+      <img src="{{.Image}}" alt="{{or .Label "广告"}}" loading="lazy" decoding="async">
+    </a>
+  </div>
+</section>
+{{end}}
+</body>
+</html>
