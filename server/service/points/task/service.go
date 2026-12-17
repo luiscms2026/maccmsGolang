@@ -100,17 +100,29 @@ func (w legacyClaimWriter) Record(ctx context.Context, uid int64, bizType, idemp
 func (w legacyClaimWriter) Commit() error   { return nil }
 func (w legacyClaimWriter) Rollback() error { return nil }
 
-// Service implements the D18 task claim status-transition slice.
+// Service implements the D18 task claim status-transition slice and the
+// read-only task list (GET /api/tasks).
 type Service struct {
 	repo   Repository
 	ledger Ledger
-	now    func() time.Time
+	// list powers ListForUser; nil means the service was wired claim-only and
+	// ListForUser reports ErrListUnavailable (see list.go).
+	list ListStore
+	now  func() time.Time
 }
 
-// New returns a Service backed by repo and ledger. The clock defaults to
-// time.Now and is overridable in tests (same package).
+// New returns a Service backed by repo and ledger (claim transition only; the
+// task list is unavailable until NewWithList wires a ListStore). The clock
+// defaults to time.Now and is overridable in tests (same package).
 func New(repo Repository, ledger Ledger) *Service {
 	return &Service{repo: repo, ledger: ledger, now: time.Now}
+}
+
+// NewWithList returns a Service backed by repo, ledger and list. The list
+// store powers ListForUser (GET /api/tasks); repo and ledger power Claim. The
+// clock defaults to time.Now and is overridable in tests (same package).
+func NewWithList(repo Repository, ledger Ledger, list ListStore) *Service {
+	return &Service{repo: repo, ledger: ledger, list: list, now: time.Now}
 }
 
 // ResolveLogDate mirrors v11 TaskService::resolveLogDate: onboarding tasks
