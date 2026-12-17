@@ -12,11 +12,18 @@
 //
 // Out of scope here and left to the integrator: the login/guest gate and
 // guest-name default (游客), the word filter (incl. black keywords), the
-// per-identity rate limiter, the captcha gate, the vote/report counters and
-// the reply_count denormalized counter (all CounterBuffer async, not
-// in-request), plus the notify/counter side-effects of an immediately-visible
-// reply. Those layers wrap this slice in the HTTP adapter and map the returned
-// error codes 1:1 to responses.
+// per-identity post rate limiter, the captcha gate, the reply_count
+// denormalized counter (CounterBuffer async, not in-request), the
+// comment_disabled (config.comment.status) and vote-window
+// (config.comment.updown_start/updown_end) gates, plus the notify/counter
+// side-effects of an immediately-visible reply. Those layers wrap this slice in
+// the HTTP adapter and map the returned error codes 1:1 to responses.
+//
+// The vote (顶踩) and report (举报) slices are implemented in vote.go and
+// report.go: Vote mirrors v11 CommentService::vote() delegating to
+// ContentVoteService::digg('comment', …) with one-identity-one-vote semantics
+// (up/down/cancel), and Report mirrors the 86400s per-(identity, comment id)
+// dedup window with a comment-existence gate.
 package comment
 
 import (
@@ -138,12 +145,29 @@ func Code(err error) string {
 // Machine codes returned by this slice, mirroring v11 ErrorCode strings.
 const (
 	// CodeValidationFailed mirrors v11 `validation_failed` (422): unknown mid,
-	// empty content after trim, or a negative pid.
+	// empty content after trim, a negative pid, or an unrecognized vote
+	// direction.
 	CodeValidationFailed = "validation_failed"
 	// CodeCommentParentInvalid mirrors v11 `comment_parent_invalid` (422): a
 	// reply's parent does not exist in the same mid/rid, is not approved, or is
 	// itself a reply.
 	CodeCommentParentInvalid = "comment_parent_invalid"
+	// CodeTooManyRequests mirrors v11 `too_many_requests` (429): the identity
+	// exceeded the vote attempt limit or the report dedup window (or the Valkey
+	// backing those failed, fail-closed).
+	CodeTooManyRequests = "too_many_requests"
+	// CodeDependencyUnavailable mirrors v11 `dependency_unavailable` (503): a
+	// Vote/Report dependency (vote state, counter, limiter, window) is not
+	// wired into the Service.
+	CodeDependencyUnavailable = "dependency_unavailable"
+)
+
+// Sentinel errors for the vote/report slices. They are *Error values so the
+// package Code() (errors.As on *Error) maps them back to their v11 machine
+// codes; tests assert Code(err).
+var (
+	ErrTooManyRequests       = &Error{Code: CodeTooManyRequests}
+	ErrDependencyUnavailable = &Error{Code: CodeDependencyUnavailable}
 )
 
 // KnownMIDs is the mid whitelist enforced on list and create, mirroring v11

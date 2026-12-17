@@ -36,15 +36,78 @@ type Repository interface {
 	SetStatus(ctx context.Context, ids []int64, status Status) (int, error)
 }
 
-// Service implements the D11 comment parent/child hierarchy and audit-status
-// slice.
-type Service struct {
-	repo Repository
+// ExistenceChecker is the vote/report existence gate, mirroring v11
+// ContentVoteService::isVisible('comment', id) and report()'s
+// `where id=id value('id') !== null`: `comment` has no recycled_at column and
+// neither vote nor report looks at status, so "visible"/"exists" collapses to
+// "a row with this id exists". A missing id is a silent success with zero
+// delta, not a not_found error.
+//
+// It is a separate interface (rather than a method on Repository) so the
+// list/create Repository — implemented out-of-package by the HTTP adapter's
+// fixtures — is unaffected by this slice's extra read; the production GORM
+// store satisfies both.
+type ExistenceChecker interface {
+	Exists(ctx context.Context, id int64) (bool, error)
 }
 
-// New returns a Service backed by repo.
+// Service implements the D11 comment parent/child hierarchy, audit-status and
+// vote/report slices.
+type Service struct {
+	repo Repository
+
+	// Interaction dependencies for Vote/Report. Nil means the dependency is not
+	// wired (e.g. a Service built by New for the list/create path only); the
+	// corresponding method fails closed with ErrDependencyUnavailable instead of
+	// guessing or silently succeeding.
+	exists        ExistenceChecker
+	voteState     VoteState
+	diggCounter   DiggCounter
+	voteLimiter   VoteLimiter
+	reportWindow  ReportWindow
+	reportCounter ReportCounter
+}
+
+// New returns a Service backed by repo for the list/create/audit/block slice.
+// Vote/Report on a Service built this way fail closed (ErrDependencyUnavailable)
+// because their dependencies are not wired; use NewInteraction to wire them.
 func New(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// InteractionDeps carries the injected dependencies for the Vote/Report slices.
+// Each is optional at construction; a missing dependency fails closed at call
+// time rather than silently succeeding.
+type InteractionDeps struct {
+	// Exists is the vote/report comment-existence check. The production adapter
+	// is the same comment-table store as Repository.
+	Exists ExistenceChecker
+	// Vote is the one-identity-one-vote state store (v11 member user_record /
+	// guest Valkey swap).
+	Vote VoteState
+	// DiggCounter accumulates the async up/down counter deltas.
+	DiggCounter DiggCounter
+	// VoteLimiter is the per-identity vote attempt limiter (v11 assertRateLimit,
+	// force-enabled for comment).
+	VoteLimiter VoteLimiter
+	// ReportWindow is the (identity, comment id) 86400s report dedup window.
+	ReportWindow ReportWindow
+	// ReportCounter accumulates the async report counter deltas.
+	ReportCounter ReportCounter
+}
+
+// NewInteraction returns a Service backed by repo with the Vote/Report
+// dependencies wired. repo must not be nil; a nil field in deps keeps that
+// dependency unset so the affected method fails closed.
+func NewInteraction(repo Repository, deps InteractionDeps) *Service {
+	s := New(repo)
+	s.exists = deps.Exists
+	s.voteState = deps.Vote
+	s.diggCounter = deps.DiggCounter
+	s.voteLimiter = deps.VoteLimiter
+	s.reportWindow = deps.ReportWindow
+	s.reportCounter = deps.ReportCounter
+	return s
 }
 
 // List returns the approved top-level comments for a target with their
