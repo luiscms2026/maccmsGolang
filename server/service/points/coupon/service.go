@@ -22,6 +22,11 @@ type Store interface {
 	// CountClaims returns the number of issued coupon_user rows for
 	// (couponID, userID), used for the claim quick-fail pre-check.
 	CountClaims(ctx context.Context, couponID, userID int64) (int, error)
+	// ListUserCoupons returns every coupon_user row for userID, joined with
+	// the coupon display fields (券名/面值/门槛/start_at/end_at), in no
+	// particular order. The service applies the expired-at-query-time status
+	// derivation, the id-desc ordering and the pagination.
+	ListUserCoupons(ctx context.Context, userID int64) ([]UserCoupon, error)
 	// Reserve atomically applies the two claim layers in one transaction:
 	//   1. conditional update `received=received+1 WHERE id=? AND (total=0 OR
 	//      received<total)` (0 affected rows -> ErrCouponNotAvailable);
@@ -166,6 +171,41 @@ func (m *MemoryStore) CountClaims(_ context.Context, couponID, userID int64) (in
 	return len(m.claims[claimKey{couponID, userID}]), nil
 }
 
+// ListUserCoupons implements Store. It walks every issued row for userID and
+// joins the coupon display fields (券名/面值/门槛/start_at/end_at) from byID;
+// the coupon always exists for an issued row (Reserve only issues against a
+// present coupon), so a missing coupon defensively yields empty display fields
+// rather than dropping the row. Order is the map iteration order — the service
+// sorts by id desc.
+func (m *MemoryStore) ListUserCoupons(_ context.Context, userID int64) ([]UserCoupon, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var out []UserCoupon
+	for key, slots := range m.claims {
+		if key.userID != userID {
+			continue
+		}
+		c, ok := m.byID[key.couponID]
+		for _, issued := range slots {
+			uc := UserCoupon{
+				ID:       issued.ID,
+				CouponID: issued.CouponID,
+				Status:   issued.Status,
+			}
+			if ok {
+				uc.Name = c.Name
+				uc.Value = c.Value
+				uc.MinPrice = c.MinPrice
+				uc.StartAt = c.StartAt
+				uc.EndAt = c.EndAt
+			}
+			out = append(out, uc)
+		}
+	}
+	return out, nil
+}
+
 // Reserve implements Store. It applies the conditional received increment and
 // the per-user seq allocation atomically under one lock; the received increment
 // is rolled back (i.e. not performed) when the seq allocation fails.
@@ -204,7 +244,7 @@ func (m *MemoryStore) Reserve(_ context.Context, couponID, userID int64, perUser
 		CouponID:  couponID,
 		UserID:    userID,
 		Seq:       seq,
-		Status:    0,
+		Status:    CouponUserStatusUnused,
 		CreatedAt: now,
 	}
 	slots[seq] = issued

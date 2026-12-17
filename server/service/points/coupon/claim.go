@@ -35,9 +35,22 @@ var (
 	ErrCouponLimitExceeded = &Error{Code: CodeCouponLimitExceeded}
 )
 
+// coupon_user.status values (coupon_user.status column). 0 未使用 is written on
+// claim; 1 已使用 is written by the trade-domain 核销 path; 2 已过期 is derived
+// at query time from coupon.end_at (see ListMine) and is never persisted —
+// v11 never writes status=2 to coupon_user.
+const (
+	// CouponUserStatusUnused is 0: 未使用.
+	CouponUserStatusUnused int8 = 0
+	// CouponUserStatusUsed is 1: 已使用.
+	CouponUserStatusUsed int8 = 1
+	// CouponUserStatusExpired is 2: 已过期 (query-time derived, not persisted).
+	CouponUserStatusExpired int8 = 2
+)
+
 // IssuedCoupon is a newly issued coupon_user row returned by Claim. Status is
-// always 0 (未使用) on issue; OrderID/OrderCode are filled by the later
-// trade-domain 核销 path, not here.
+// always CouponUserStatusUnused (0, 未使用) on issue; OrderID/OrderCode are
+// filled by the later trade-domain 核销 path, not here.
 type IssuedCoupon struct {
 	ID        int64
 	CouponID  int64
