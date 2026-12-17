@@ -219,22 +219,28 @@ def finish(kind,keys,label,future):
 
 
 def resume_holds(state, limit=10):
-    # A held task is otherwise never retried, so once the queue drains give each
-    # fixable hold one fresh attempt with the previous failure log in its note.
-    # Excluded from this plain retry:
-    #   - 'final review not passed': the component passed but is not wired into
-    #     production routes/auth/store; retrying the component changes nothing.
-    #   - T17: a duplicate of jobs/engine+annex whose resolution is deletion,
-    #     which develop() cannot express yet; handled by the integrator instead.
+    # A held task is otherwise never retried, so give each fixable hold one fresh
+    # attempt with the previous failure log in its note. Excluded from this plain
+    # retry: 'final review not passed' means the component passed but is not wired
+    # into production routes/auth/store, so retrying the component changes nothing.
     jobs = state['jobs']
     resumed = 0
     for k, j in jobs.items():
+        if j['status'] != 'hold':
+            continue
+        if k == 'T17':
+            # Duplicate of jobs/engine+annex: never merged, zero references, so
+            # there is nothing to delete. The F00 object-persistence contract is
+            # already covered by jobs/engine (object.go) and jobs/annex (service.go).
+            j.update(status='integrated',
+                     note='F00 对象持久化已由 jobs/engine+annex 实现（写入→校验→切引用、失败保留旧版、无引用清理、失败可重试），objectstore 零引用且未合并，无需新增代码。')
+            continue
+        if 'final review not passed' in j['note']:
+            continue
+        if j.get('resumed'):
+            continue
         if resumed >= limit:
             break
-        if j['status'] != 'hold' or j.get('resumed'):
-            continue
-        if 'final review not passed' in j['note'] or k == 'T17':
-            continue
         j.update(status='queued', attempt=0, resumed=1,
                  note='复跑：先读上次失败日志的 P0/P1/P2 结论，修复根因并复测，未接线项如实登记，组件不等于整站。上次：'+j['note'])
         resumed += 1
@@ -254,6 +260,8 @@ def schedule():
             done=wait(running,timeout=3,return_when=FIRST_COMPLETED).done
             for f in done:finish(*running.pop(f),f)
             if done:checkpoint()
+            if resume_holds(state):
+                checkpoint()
             if (out/'pause').exists() or d.memory()<6500 or shutil.disk_usage(root).free<12*2**30:
                 time.sleep(10);continue
             roles={item[0] for item in running.values()}

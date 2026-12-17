@@ -57,7 +57,7 @@ class Queue(unittest.TestCase):
         self.assertEqual(jobs['A1']['resumed'], 1)
         self.assertIn('复跑', jobs['A1']['note'])
         self.assertEqual(jobs['B1']['status'], 'hold')   # unwired stays held
-        self.assertEqual(jobs['T17']['status'], 'hold')  # duplicate stays held
+        self.assertEqual(jobs['T17']['status'], 'integrated')  # duplicate resolved as covered
         jobs['A1'].update(status='hold')
         self.assertEqual(run.resume_holds(self.state), 0)  # one fresh attempt per task
 
