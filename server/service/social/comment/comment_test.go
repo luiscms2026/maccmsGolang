@@ -192,6 +192,13 @@ func (m *memRepo) SetStatus(_ context.Context, ids []int64, status Status) (int,
 	return n, nil
 }
 
+func (m *memRepo) Exists(_ context.Context, id int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, ok := m.comments[id]
+	return ok, nil
+}
+
 func TestCreateInitialStatusByAuditFlag(t *testing.T) {
 	repo := newMemRepo(time.Date(2026, 12, 15, 20, 39, 5, 0, time.UTC))
 	svc := New(repo)
