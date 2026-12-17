@@ -45,6 +45,22 @@ class Queue(unittest.TestCase):
                 with self.assertRaises(BlockingIOError):run.acquire(path)
             with run.acquire(path):pass
 
+    def test_resume_holds_retries_fixable_only(self):
+        jobs = self.jobs
+        self.jobs['T17'] = pool.task('A', 'server/service/objectstore', 'duplicate-object-store', 10, [])
+        jobs['A1'].update(status='hold', note='上次失败 /x/r17-1-review-A1.log，核实原因再返工。')
+        jobs['B1'].update(status='hold', note='r17-2-snapshot-B1: RuntimeError final review not passed')
+        jobs['T17'].update(status='hold', note='上次失败 /x/r17-3-review-T17.log')
+        self.assertEqual(run.resume_holds(self.state), 1)
+        self.assertEqual(jobs['A1']['status'], 'queued')
+        self.assertEqual(jobs['A1']['attempt'], 0)
+        self.assertEqual(jobs['A1']['resumed'], 1)
+        self.assertIn('复跑', jobs['A1']['note'])
+        self.assertEqual(jobs['B1']['status'], 'hold')   # unwired stays held
+        self.assertEqual(jobs['T17']['status'], 'hold')  # duplicate stays held
+        jobs['A1'].update(status='hold')
+        self.assertEqual(run.resume_holds(self.state), 0)  # one fresh attempt per task
+
     def test_survey_rejects_ambiguous_output(self):
         card=dict(card='D01',coverage='test',blocked=[],tasks=[])
         text='review\n```json\n'+json.dumps(card)+'\n```\n'

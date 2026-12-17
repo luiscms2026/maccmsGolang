@@ -218,6 +218,29 @@ def finish(kind,keys,label,future):
         else:j.update(status='queued' if j['attempt']<3 else 'hold',note=f'上次失败 {out}/{label}.log，核实原因再返工，勿覆盖旧树。')
 
 
+def resume_holds(state, limit=10):
+    # A held task is otherwise never retried, so once the queue drains give each
+    # fixable hold one fresh attempt with the previous failure log in its note.
+    # Excluded from this plain retry:
+    #   - 'final review not passed': the component passed but is not wired into
+    #     production routes/auth/store; retrying the component changes nothing.
+    #   - T17: a duplicate of jobs/engine+annex whose resolution is deletion,
+    #     which develop() cannot express yet; handled by the integrator instead.
+    jobs = state['jobs']
+    resumed = 0
+    for k, j in jobs.items():
+        if resumed >= limit:
+            break
+        if j['status'] != 'hold' or j.get('resumed'):
+            continue
+        if 'final review not passed' in j['note'] or k == 'T17':
+            continue
+        j.update(status='queued', attempt=0, resumed=1,
+                 note='复跑：先读上次失败日志的 P0/P1/P2 结论，修复根因并复测，未接线项如实登记，组件不等于整站。上次：'+j['note'])
+        resumed += 1
+    return resumed
+
+
 def schedule():
     running={}; seq=0
     with ThreadPoolExecutor(72) as workers:
@@ -259,6 +282,8 @@ def schedule():
                     for card in survey.cards:state['holds'].pop(card,None)
                     checkpoint();continue
             if not running:
+                if resume_holds(state):
+                    checkpoint();continue
                 d.log('IDLE no eligible tasks; not a milestone approval',pool.progress(state)['totals'])
                 time.sleep(120)
 
