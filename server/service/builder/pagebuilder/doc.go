@@ -1,0 +1,48 @@
+// Package pagebuilder implements the D06 builder slice that themedesign's
+// SaveStep `page` / `preset` / `preset_reset` / `homepage` branches consume:
+// the Page Builder page-tree seed, the page/block sanitizers and the theme
+// preset application. It mirrors v11
+// app/common/service/pagebuilder/{PageScaffolder,PageBuilderHomepageSanitizer,
+// PageBuilderBlockSanitizer,PageBuilderPropsSanitizer,PageBuilderFooterNormalizer,
+// PageBuilderAuthModalConfig,PageRegistry}.php and
+// app/common/util/ThemePreset.php.
+//
+// Scope of this slice:
+//   - the route registry (route -> page_type/module/action and the route
+//     classifiers: auth page, immersive, channelless module home, editable);
+//   - the theme preset catalog (preset-clean / preset-sidebar / preset-np2),
+//     their scaffold flags / swatch / shell mode / default colour scheme, and
+//     the embedded homepage seed per preset (falling back to the default);
+//   - the component-id whitelist plus the component.json props schema, and the
+//     block/props sanitizer that drops unknown components, regenerates invalid
+//     ids, escapes label text and coerces props to their declared types —
+//     always building fresh maps so an illegal payload never pollutes the
+//     draft it was merged against;
+//   - the page sanitizer (sanitizeHomepageStep / sanitizePageStep /
+//     sanitizePbPage) including the banner1 relocation, the channel/hero ad
+//     relocation and the content-block merge semantics used by autosave;
+//   - the page scaffolder (buildEditablePagesConfig / defaultPageForRoute),
+//     including the embedded single-page route seeds under
+//     presets/_shared/<route>.json (v11 ThemePreset::readRouteSeed / routeSeedFile);
+//   - the preset-application helpers (mergePbDraftAttributes /
+//     applyHomepageSeed / bootstrapPbPagesConfig) and the auth-modal config;
+//   - the preset applier (v11 PageBuilderPresetApplier): shell CSS overlay
+//     (MergeShellCssContent), the shared starter kit + np2 starter overlay
+//     rebase (RebaseChanges / RebasePackageToSkeleton) with stale-file
+//     deletion, and the fixed player template backfill
+//     (MissingFixedPlayerTemplates), all writing through an injected
+//     PackageWriter seam.
+//
+// Out of scope (integrator / later slices): the actual object-storage write
+// back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
+// D16a), the themedesign draft.json / published.json / history writes, the
+// twig/Go template compilation of pages into html/<route>.*, the
+// PageBuilderPackOverlay materialisation, the admin HTTP routes and the
+// preview-URL / td_pt token plumbing. This package touches no shared registry,
+// menu, route or migration.
+//
+// The transformation functions are pure in-memory data transformations
+// (deterministic, no network/filesystem/database/cache access), so they run in
+// a --network none container with GOPROXY=off; the only I/O is the optional
+// PackageWriter seam, which this package never implements itself.
+package pagebuilder
