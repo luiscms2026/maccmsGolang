@@ -51,7 +51,7 @@ class Queue(unittest.TestCase):
         jobs['A1'].update(status='hold', note='上次失败 /x/r17-1-review-A1.log，核实原因再返工。')
         jobs['B1'].update(status='hold', note='r17-2-snapshot-B1: RuntimeError final review not passed')
         jobs['T17'].update(status='hold', note='上次失败 /x/r17-3-review-T17.log')
-        self.assertEqual(run.resume_holds(self.state), 1)
+        self.assertEqual(run.resume_holds(self.state), 2)  # A1 re-queued + T17 covered
         self.assertEqual(jobs['A1']['status'], 'queued')
         self.assertEqual(jobs['A1']['attempt'], 0)
         self.assertEqual(jobs['A1']['resumed'], 1)
