@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="actor-index-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="mac-catalog-show mac-catalog-show--actor mac-catalog-show--filter-collapsed" data-mid="8">
+  <div class="member-wrap">
+    <div class="container">
+      <div class="row">
+        <div class="pannel mac-catalog-show__panel clearfix">
+          <div class="pannel_head clearfix">
+            <h1 class="title">演员</h1>
+          </div>
+
+          <div class="vod_all mac-actor-filter">
+            {{range .Filters}}
+            {{$f := .}}
+            <div class="mac-catalog-filter-h-scroll" data-filter="{{.Key}}">
+              <div class="mac-catalog-filter-h-scroll__label mac-filter-field-label"><span class="text_muted">{{.Label}}</span></div>
+              <div class="wrapper_fl mac-catalog-filter-h-scroll__track">
+                <ul class="screen_list clearfix">
+                  <li{{if $.FilterAllActive $f}} class="hl"{{end}}><a href="{{$.FilterAllURL $f}}">全部</a></li>
+                  {{range .Values}}
+                  <li{{if $.FilterActive $f .}} class="hl"{{end}}><a href="{{$.FilterValueURL $f .}}">{{.}}</a></li>
+                  {{end}}
+                </ul>
+              </div>
+            </div>
+            {{end}}
+          </div>
+
+          {{if .Items}}
+          <ul class="vodlist vodlist_wi mac-catalog-show__grid vod-show-grid">
+            {{range .Items}}
+            <li class="vodlist_item vod-show-item">
+              <a class="vodlist_thumb vod-show_thumb" href="{{.URL}}" title="{{.Title}}">
+                {{if .Thumb}}<img src="{{.Thumb}}" alt="{{.Title}}" loading="lazy">{{end}}
+                {{if .Remarks}}<span class="pic_text">{{.Remarks}}</span>{{end}}
+              </a>
+              <div class="vodlist_titbox vod-show_titbox">
+                <p class="vodlist_title vod-show_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></p>
+                {{if .Sub}}<p class="vodlist_sub vod-show_sub">{{.Sub}}</p>{{end}}
+              </div>
+            </li>
+            {{end}}
+          </ul>
+          {{else}}
+          <div class="mac-catalog-show__empty"><span>暂无内容</span></div>
+          {{end}}
+
+          {{if .Pager.HasPages}}
+          <div class="mac-paging" aria-label="分页">
+            <ul class="page text_center clearfix">
+              <li class="hidden_mb"><a href="{{$.PageURL 1}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>首页</a></li>
+              <li><a href="{{$.PageURL .Pager.PrevPage}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>上一页</a></li>
+              <li><a href="{{$.PageURL .Pager.NextPage}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>下一页</a></li>
+              <li class="hidden_mb"><a href="{{$.PageURL .Pager.TotalPages}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>尾页</a></li>
+            </ul>
+            <div class="page_tips hidden_mb">第 {{.Pager.Page}} 页 / 共 {{.Pager.TotalPages}} 页</div>
+          </div>
+          {{end}}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+</body>
+</html>
