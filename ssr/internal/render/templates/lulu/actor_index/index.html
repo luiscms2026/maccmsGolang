@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.PageTitle}}</span>
+  </header>
+
+  <h1 class="k-page__title">{{.PageTitle}}</h1>
+
+  {{if .Items}}
+  <div class="k-grid k-browse__grid" role="list" aria-label="演员列表">
+    {{range .Items}}
+    <a class="k-lcard" role="listitem" href="{{$.CardHref .}}">
+      <span class="k-lcard__poster">
+        {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="{{$.PosterPlaceholder}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+        {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+      </span>
+      {{if .Title}}<span class="k-lcard__title">{{.Title}}</span>{{end}}
+      {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+  {{template "pager" .}}
+  {{else}}
+  <div class="k-rail-empty">{{.EmptyText}}</div>
+  {{end}}
+</div>
+</body>
+</html>
+
+{{define "pager"}}
+{{$pg := .Pagination}}
+{{if $pg.HasPager}}
+<nav class="lulu-browse__pager" aria-label="分页导航" data-lulu-pager data-page="{{$pg.CurPage}}" data-total="{{$pg.TotalPage}}">
+  {{if $pg.HasPrev}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$pg.PrevHref}}" aria-label="上一页">上一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+  {{end}}
+  <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+    {{range $pg.PageLinks}}
+    {{if .Active}}
+    <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.Num}}</span>
+    {{else}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{.Href}}">{{.Num}}</a>
+    {{end}}
+    {{end}}
+  </div>
+  <p class="lulu-browse__pager-summary" aria-live="polite">
+    <span class="lulu-browse__pager-summary-cur">{{$pg.CurPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{$pg.TotalPage}}</span>
+  </p>
+  {{if $pg.HasNext}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$pg.NextHref}}" aria-label="下一页">下一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+  {{end}}
+</nav>
+{{end}}
+{{end}}
