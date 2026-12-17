@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<title>{{.DocTitle}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+</head>
+<body>
+<div class="vv-page-layout live-page" data-size="wide" data-live-id="{{.Live.ID}}">
+
+  <div class="live-page__compact-head">
+    <a class="live-page__back" href="{{.BackHref}}" aria-label="返回">
+      {{icon "chevronL" 16}}
+      <span>返回</span>
+    </a>
+  </div>
+
+  <header class="live-page__header">
+    <p>LIVE NOW</p>
+    <h1>{{.Live.DisplayName}}</h1>
+    {{if .Sub}}<span>{{.Sub}}</span>{{else}}<span>{{.Live.DisplayName}}</span>{{end}}
+  </header>
+
+  <section class="live-page__room" data-k-live-room>
+    <section class="stripcash-player" aria-label="{{.Live.DisplayName}}" data-k-live-player>
+      <div class="stripcash-player__mount" data-k-live-mount>
+        {{if .Live.FirstSitePath}}
+        <video
+          id="live-player-{{.Live.ID}}"
+          class="stripcash-player__video"
+          controls playsinline preload="metadata"
+          {{if .Live.Pic}}poster="{{.Live.Pic}}"{{end}}
+          src="{{.Live.FirstSitePath}}"
+          data-live-url="{{.Live.FirstSitePath}}"
+          data-live-protocol="{{.Live.FirstProtocol}}"
+        ></video>
+        {{else if .Live.Pic}}
+        <img class="stripcash-player__poster" src="{{.Live.Pic}}" alt="{{.Live.DisplayName}}" decoding="async">
+        <div class="stripcash-player__status" role="status">
+          <p>暂无可用线路</p>
+        </div>
+        {{else}}
+        <div class="stripcash-player__status" role="status">
+          <span class="stripcash-player__spinner" aria-hidden="true"></span>
+          <p>暂无可用线路</p>
+        </div>
+        {{end}}
+      </div>
+
+      <button class="stripcash-player__shield" type="button" aria-label="暂停直播" data-k-live-shield></button>
+
+      <div class="stripcash-player__controls">
+        <span class="stripcash-player__live"><i></i> LIVE</span>
+        <div class="stripcash-player__actions">
+          <button type="button" aria-label="暂停直播" data-k-live-toggle>
+            {{icon "pause" 20}}
+          </button>
+          <button type="button" aria-label="打开声音" data-k-live-mute>
+            {{icon "volume" 20}}
+          </button>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  {{if gt (len .Live.URLs) 1}}
+  <div class="live-page__lines" role="group" aria-label="播放线路">
+    {{range $i, $u := .Live.URLs}}
+    <button type="button"
+            class="live-page__line{{if eq $i 0}} is-active{{end}}"
+            data-k-live-line
+            data-live-url="{{$u.SitePath}}"
+            data-live-protocol="{{$u.Protocol}}">
+      {{$.Live.LineLabel $i}}
+    </button>
+    {{end}}
+  </div>
+  {{end}}
+
+  {{if .ChannelList}}
+  <section class="live-page__related" aria-label="同分类频道">
+    <h2 class="live-page__related-title">更多直播</h2>
+    <div class="live-page__related-scroller" role="list">
+      {{range .ChannelList}}
+      <a class="live-page__related-item{{if eq .ID $.Live.ID}} is-active{{end}}" role="listitem" href="{{.URL}}" title="{{.Name}}">
+        <span class="live-page__related-cover">
+          {{if .Pic}}<img src="{{.Pic}}" alt="" loading="lazy" decoding="async">{{end}}
+        </span>
+        <span class="live-page__related-name">{{.Name}}</span>
+      </a>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  {{if .BannerAds}}
+  <div class="live-page__foot-ad">
+    <aside class="k-ads-banner1" data-k-theme-ads="banner1" aria-label="广告">
+      {{range .BannerAds}}
+      <a class="k-ads-banner1__item" href="{{or .URL "#"}}"{{if .URL}} target="_blank" rel="nofollow noopener"{{end}} title="{{or .Label "广告"}}">
+        {{if .Image}}<img src="{{.Image}}" alt="{{or .Label "广告"}}" loading="lazy" decoding="async">{{end}}
+      </a>
+      {{end}}
+    </aside>
+  </div>
+  {{end}}
+
+  <aside class="floating-ad-pair floating-ad-pair--fixed" aria-label="漂浮广告">
+    {{$floatAds := .FloatAdList}}
+    {{if $floatAds}}
+      {{range $i, $ad := $floatAds}}
+      {{$side := "left"}}{{if eq $i 1}}{{$side = "right"}}{{end}}
+      <article class="floating-ad-pair__item is-{{$side}}">
+        <button class="floating-ad-pair__close" type="button" aria-label="关闭广告" data-k-live-close>
+          {{icon "close" 13}}
+        </button>
+        <a class="vv-ad-card" href="{{or $ad.URL "#"}}"{{if $ad.URL}} rel="nofollow noopener" data-external-browser-link{{end}} aria-label="{{or $ad.Label "推广位"}}">
+          <span class="vv-ad-card__media floating-ad-pair__media">
+            {{if $ad.Image}}<img src="{{$ad.Image}}" alt="" loading="lazy" decoding="async">{{end}}
+          </span>
+        </a>
+      </article>
+      {{end}}
+      {{if eq (len $floatAds) 1}}
+      <article class="floating-ad-pair__item is-right">
+        <button class="floating-ad-pair__close" type="button" aria-label="关闭广告" data-k-live-close>
+          {{icon "close" 13}}
+        </button>
+        <a class="vv-ad-card" href="#" aria-label="推广位">
+          <span class="vv-ad-card__media floating-ad-pair__media" aria-hidden="true"></span>
+        </a>
+      </article>
+      {{end}}
+    {{else}}
+      <article class="floating-ad-pair__item is-left">
+        <button class="floating-ad-pair__close" type="button" aria-label="关闭广告" data-k-live-close>
+          {{icon "close" 13}}
+        </button>
+        <a class="vv-ad-card" href="#" aria-label="推广位">
+          <span class="vv-ad-card__media floating-ad-pair__media" aria-hidden="true"></span>
+        </a>
+      </article>
+      <article class="floating-ad-pair__item is-right">
+        <button class="floating-ad-pair__close" type="button" aria-label="关闭广告" data-k-live-close>
+          {{icon "close" 13}}
+        </button>
+        <a class="vv-ad-card" href="#" aria-label="推广位">
+          <span class="vv-ad-card__media floating-ad-pair__media" aria-hidden="true"></span>
+        </a>
+      </article>
+    {{end}}
+  </aside>
+
+</div>
+</body>
+</html>
