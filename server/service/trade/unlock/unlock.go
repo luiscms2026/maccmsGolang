@@ -16,11 +16,12 @@
 // run yet. Tests use synthetic hooks and synthetic ids only; no database,
 // network or real data is involved.
 //
-// Out of scope here and left to the integrator (the full unlock flow, which
-// also writes and therefore needs the 18-domain PointsLedgerService and a
-// transaction): the `content_unlock` insert, the already-unlocked idempotent
-// lookup, the down-quota exchange, the invite-commission hook and the `buy`
-// access log. The v11 error mapping for those branches is:
+// The write half of the unlock flow — the `content_unlock` insert, the
+// already-unlocked idempotent lookup and the points deduction through the
+// 18-domain ledger — lives in write.go / store.go of this package (see
+// UnlockService). Still the integrator's job: the down-quota exchange, the
+// invite-commission hook and the `buy` access log. The v11 error mapping for
+// those branches is:
 //
 //   - content row absent               -> not_found (404)
 //   - price <= 0 (not chargeable)      -> validation_failed (422)
