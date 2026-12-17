@@ -115,7 +115,7 @@ def develop(k,j,label):
     require(files and (tree/path).resolve()==tree/path,'empty or redirected path')
     for f in files:
         src=tree/f
-        require(f.startswith(path+'/') and src.is_file() and src.resolve()==src and src.stat().st_size<1000000 and src.suffix in ('.go','.html','.css','.js','.ts','.vue','.sql'),'file outside task')
+        require(f.startswith(path+'/') and src.is_file() and src.resolve()==src and src.stat().st_size<1000000 and src.suffix in ('.go','.html','.css','.js','.ts','.vue','.sql','.json','.twig'),'file outside task')
         require(not re.search(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|AKIA[A-Z0-9]{16}',src.read_bytes()),'unexpected secret marker')
     d.git(tree,'add','--',*files)
     d.git(tree,'diff','--cached','--check')
