@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+</head>
+<body>
+{{if .IsBook}}
+{{template "book-body" .}}
+{{else}}
+{{template "video-body" .}}
+{{end}}
+</body>
+</html>
+
+{{define "video-body"}}
+{{$page := .}}
+<div class="lulu-type" data-lulu-browse="type" data-type-id="{{.TypeID}}">
+  <header class="site-header site-header--compact lulu-type__header" data-mode="section" role="banner">
+    <div class="vv-page-layout site-header__inner" data-size="wide">
+      <div class="site-header__compact-bar">
+        <a class="site-header__compact-button is-back is-home" href="/" aria-label="返回首页" title="返回首页">返回</a>
+        <nav class="site-header__compact-navigation" aria-label="页头频道">
+          <a href="/">首页</a>
+          <a href="/label/rank">热门</a>
+          {{range .NavTypes}}{{if and .Name .Href}}<a href="{{.Href}}"{{if .Active}} aria-current="page" class="is-active"{{end}}>{{.Name}}</a>{{end}}{{end}}
+        </nav>
+        <div class="site-header__compact-actions">
+          <a class="site-header__compact-button" href="/search" aria-label="搜索" title="搜索">搜索</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="lulu-browse lulu-browse--type">
+    <section class="lulu-browse__section" aria-label="{{.TypeName}}">
+      <div class="lulu-browse__content">
+        {{if .Items}}
+        <div class="lulu-browse__grid" role="list" aria-label="视频网格列表">
+          {{range .Items}}{{$it := .}}
+          <div class="lulu-browse__item" role="listitem">
+            <a class="lulu-latest-card" href="{{$page.VideoHref $it}}" aria-label="{{$page.Name $it}}">
+              <span class="lulu-latest-card__cover">
+                <img class="lulu-latest-card__img" src="{{$page.VideoCoverSrc $it}}" alt="{{$page.Name $it}}" loading="lazy" decoding="async">
+                {{if $page.TypeName}}<span class="lulu-latest-card__category">{{$page.TypeName}}</span>{{end}}
+              </span>
+              <span class="lulu-latest-card__body">
+                <span class="lulu-latest-card__title">{{$page.Name $it}}</span>
+                {{if $it.Tags}}<span class="lulu-latest-card__meta"><span class="lulu-latest-card__tags">{{range $it.LimitedTags}}<span class="lulu-latest-card__tag">{{.}}</span>{{end}}</span></span>{{end}}
+              </span>
+            </a>
+          </div>
+          {{end}}
+        </div>
+        {{template "video-pager" $page}}
+        {{else}}
+        <div class="lulu-browse__empty">{{or .EmptyText "暂无内容"}}</div>
+        {{end}}
+      </div>
+    </section>
+  </div>
+</div>
+{{end}}
+
+{{define "book-body"}}
+{{$page := .}}
+<div class="vv-page-layout novel-page" data-size="wide">
+  <header class="novel-page__intro">
+    <span>{{if .IsManga}}MANGA CATEGORY{{else}}NOVEL CATEGORY{{end}}</span>
+    <h1>{{.BookHeading}}</h1>
+    <p>浏览「{{.BookHeading}}」分类下的{{if .IsManga}}漫画{{else}}小说{{end}}。</p>
+  </header>
+
+  <div class="novel-page__groups">
+    <section class="novel-page__type-group">
+      <div class="novel-page__sections">
+        <section class="vv-section-layout novel-page__section" data-divided="false" aria-labelledby="novel-sec-list">
+          <header class="vv-section-layout__header">
+            <div class="vv-section-layout__heading">
+              <div class="vv-section-layout__eyebrow">{{if .IsManga}}漫画{{else}}小说{{end}}</div>
+              <h2 id="novel-sec-list" class="vv-section-layout__title">{{.BookHeading}}</h2>
+            </div>
+          </header>
+          <div class="vv-section-layout__content">
+            {{if .Items}}
+            <div class="vv-collection-layout vv-collection-layout--grid novel-page__card-grid" data-layout="grid" role="list" aria-label="{{.BookHeading}}">
+              {{range .Items}}{{$it := .}}
+              <div class="vv-collection-layout__item" role="listitem">
+                <a class="novel-card" href="{{$page.BookHref $it}}" aria-label="查看{{$it.Title}}详情">
+                  <div class="novel-card__cover">
+                    <span class="vv-image vv-image--loaded" data-state="loaded">
+                      <img class="vv-image__element" src="{{$page.BookCoverSrc $it}}" alt="{{$it.Title}}" loading="lazy" decoding="async" style="object-fit: cover;">
+                    </span>
+                    {{if $it.Remarks}}<span class="novel-card__status">{{$it.Remarks}}</span>{{end}}
+                  </div>
+                  <div class="novel-card__body">
+                    <strong>{{if $it.Title}}{{$it.Title}}{{else}}{{if $page.IsManga}}未命名漫画{{else}}未命名小说{{end}}{{end}}</strong>
+                    {{if $it.Meta}}<p class="novel-card__meta"><span>{{$it.Meta}}</span></p>{{end}}
+                    {{if $it.Chapter}}<p class="novel-card__chapter">{{$it.Chapter}}</p>{{end}}
+                  </div>
+                </a>
+              </div>
+              {{end}}
+            </div>
+            {{else}}
+            <div class="novel-page__empty" role="status">
+              <strong>暂无{{if .IsManga}}漫画{{else}}小说{{end}}</strong>
+              <span>换个筛选条件，或稍后再来。</span>
+            </div>
+            {{end}}
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+  {{template "book-pager" $page}}
+</div>
+{{end}}
+
+{{define "video-pager"}}
+{{$pg := .Pagination}}
+{{if gt $pg.Total 1}}
+<nav class="lulu-browse__pager" aria-label="分页导航" data-lulu-pager data-page="{{$pg.CurPage}}" data-total="{{$pg.Total}}">
+  {{if $pg.HasPrev}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$pg.PrevHref}}" aria-label="上一页">上一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+  {{end}}
+  <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+    {{range $pg.PageLinks}}
+    {{if .Active}}
+    <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.Num}}</span>
+    {{else}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{.Href}}">{{.Num}}</a>
+    {{end}}
+    {{end}}
+  </div>
+  <p class="lulu-browse__pager-summary" aria-live="polite">
+    <span class="lulu-browse__pager-summary-cur">{{$pg.CurPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{$pg.Total}}</span>
+  </p>
+  {{if $pg.HasNext}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$pg.NextHref}}" aria-label="下一页">下一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+  {{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "book-pager"}}
+{{$pg := .Pagination}}
+{{if gt $pg.Total 1}}
+<nav class="lulu-browse__pager novel-page__pagination" aria-label="分页导航" data-lulu-pager data-page="{{$pg.CurPage}}" data-total="{{$pg.Total}}">
+  {{if $pg.HasPrev}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$pg.PrevHref}}" aria-label="上一页">上一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+  {{end}}
+  <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+    {{range $pg.BookPageEntries}}
+    {{if .Ellipsis}}
+    <span class="lulu-browse__pager-ellipsis" aria-hidden="true">…</span>
+    {{else if .Active}}
+    <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.Num}}</span>
+    {{else}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{.Href}}">{{.Num}}</a>
+    {{end}}
+    {{end}}
+  </div>
+  <p class="lulu-browse__pager-summary" aria-live="polite">
+    <span class="lulu-browse__pager-summary-cur">{{$pg.CurPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{$pg.Total}}</span>
+  </p>
+  {{if $pg.HasNext}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$pg.NextHref}}" aria-label="下一页">下一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+  {{end}}
+</nav>
+{{end}}
+{{end}}
