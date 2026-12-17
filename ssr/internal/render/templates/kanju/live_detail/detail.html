@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.TitleOr}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="k-page">
+<div class="k-page__bar">
+  <a class="k-page__back" href="{{.BackHref}}" aria-label="返回">‹</a>
+  <span class="k-page__bar-title">{{.BarTitle}}</span>
+</div>
+
+<div class="k-detail">
+  <div class="k-detail__cover">
+    {{if .Live.Pic}}<img src="{{.Live.Pic}}" alt="{{.Live.Name}}" loading="lazy" decoding="async">{{end}}
+  </div>
+  <div class="k-detail__body">
+    <h1 class="k-detail__title">{{.Live.Name}}</h1>
+    {{if .Live.Sub}}<p class="k-detail__sub">{{.Live.Sub}}</p>{{end}}
+    {{if .Live.Blurb}}<p class="k-detail__sub">{{.Live.Blurb}}</p>{{end}}
+    {{if .Live.Content}}<div class="k-detail__content">{{.Live.Content}}</div>{{end}}
+  </div>
+</div>
+
+<section class="k-live" aria-label="直播播放器">
+  <div class="k-live__player-wrap">
+  {{if .Live.FirstSitePath}}
+    <video class="k-live__player" controls playsinline preload="none" src="{{.Live.FirstSitePath}}">
+      <p class="k-live__player-fail">您的浏览器不支持 HTML5 播放，请刷新重试</p>
+    </video>
+  {{else}}
+    <p class="k-live__player-fail">如加载失败请刷新</p>
+  {{end}}
+  </div>
+  {{if .Live.URLs}}
+  <div class="k-live__lines" role="group" aria-label="播放线路">
+    {{range $i, $u := $.Live.URLs}}
+    <button type="button" class="k-live__line{{if eq $i 0}} is-active{{end}}" data-live-url="{{$u.SitePath}}" data-live-protocol="{{$u.Protocol}}">{{$.Live.LineLabel $i}}</button>
+    {{end}}
+  </div>
+  {{end}}
+</section>
+
+<section class="k-live__picker" aria-label="选台器">
+  <h2 class="k-live__picker-title">选台器</h2>
+  {{if .LiveCategories}}
+  <div class="k-live__tabs" role="tablist">
+    {{range .LiveCategories}}
+    <button type="button" class="k-live__tab{{if eq .ID $.Live.CateID}} is-active{{end}}" role="tab" data-cate-id="{{.ID}}">{{.Name}}</button>
+    {{end}}
+  </div>
+  {{end}}
+  {{if .Channels}}
+  <ul class="k-live__channel-list" role="list">
+    {{range .Channels}}
+    <li class="k-live__channel{{if eq .ID $.Live.ID}} is-active{{end}}">
+      <a class="k-live__channel-btn" href="{{.URL}}" data-live-id="{{.ID}}">
+        <span class="k-live__channel-logo">{{if .Pic}}<img src="{{.Pic}}" alt="" loading="lazy">{{end}}</span>
+        <span class="k-live__channel-name">{{.Name}}</span>
+        {{if eq .ID $.Live.ID}}<span class="k-live__channel-badge">正在播放</span>{{end}}
+      </a>
+    </li>
+    {{end}}
+  </ul>
+  {{end}}
+</section>
+</body>
+</html>
