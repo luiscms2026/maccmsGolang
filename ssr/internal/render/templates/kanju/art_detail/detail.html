@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page k-page--book k-page--art">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/art" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">文章详情</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover" style="aspect-ratio: 2 / 3; --k-cover-ratio: 2 / 3; height: auto;">
+      {{if .Poster}}<img src="{{.Poster}}" alt="{{.NameOrBar}}" loading="lazy" decoding="async">{{else}}<img src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.NameOrBar}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.NameOrBar}}</h1>
+      {{if .Art.Remarks}}<span class="k-lcard__tag">{{.Art.Remarks}}</span>{{end}}
+      {{$tags := .Tags}}{{if $tags}}<p class="k-detail__tags">{{range $tags}}<span>{{.}}</span>{{end}}</p>{{end}}
+      {{if .BlurbOr}}<p class="k-detail__sub">{{.BlurbOr}}</p>{{end}}
+    </div>
+  </div>
+
+  {{if .Art.HasPages}}
+  <div class="k-reader__start">
+    <a class="k-btn k-btn--primary" href="{{.Art.ReadURL}}">开始阅读</a>
+  </div>
+  <section class="k-sec k-toc">
+    <div class="k-sec__head"><div><h2 class="k-sec__title">目录</h2></div></div>
+    <ol class="k-toc__list">
+      {{range .Art.Pages}}<li><a class="k-toc__item" href="{{$.Art.ChapterURL .Page}}">{{.Label}}</a></li>{{end}}
+    </ol>
+  </section>
+  {{end}}
+
+  {{$rel := .Related}}{{if $rel}}
+  <section class="k-sec">
+    <div class="k-sec__head"><div><h2 class="k-sec__title">相关结果</h2></div></div>
+    <div class="k-grid">
+      {{range $rel}}{{template "card" .}}{{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+</body>
+</html>
+
+{{define "card"}}
+<a class="k-lcard" href="{{.CardHref}}">
+    <span class="k-lcard__poster" style="aspect-ratio: 2 / 3; --k-cover-ratio: 2 / 3; height: auto;">
+        {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{end}}
+        {{if .HasLock}}<span class="k-lcard__locks">
+            {{if .HasVip}}<span class="k-lcard__lock k-lcard__lock--vip" title="会员专享"><span>VIP</span></span>{{end}}
+            {{if .CoinPrice}}<span class="k-lcard__lock k-lcard__lock--coins" title="需 {{.CoinPrice}} 金币"><span>{{.CoinPrice}}</span></span>{{end}}
+        </span>{{end}}
+        {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+    </span>
+    {{if .DisplayName}}<span class="k-lcard__title">{{.DisplayName}}</span>{{end}}
+    {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+</a>
+{{end}}
