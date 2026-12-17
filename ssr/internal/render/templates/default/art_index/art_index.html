@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-art-channel">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+<h1 class="art-channel-title">小说频道</h1>
+</header>
+</div>
+<main class="site-main">
+<div id="art_channel_page" class="art-channel">
+  <div class="art-channel__body">
+    <nav class="nv-dock art-channel__dock" aria-label="小说快捷入口">
+      <a class="nv-dock__card nv-dock__card--rank" href="#art-channel-rank">
+        <span class="nv-dock__ico nv-dock__ico--rank" aria-hidden="true"></span>
+        <span class="nv-dock__text">
+          <strong>排行榜</strong>
+          <em>热门小说排行榜</em>
+        </span>
+        <span class="nv-dock__chev" aria-hidden="true"></span>
+      </a>
+    </nav>
+
+    {{if .TypeItems}}
+    <nav class="art-channel__cats" aria-label="小说分类">
+      {{range .TypeItems}}<a class="art-channel__cat" href="{{.URL}}" data-channel-type-exit="1">{{.Name}}</a>
+      {{end}}
+    </nav>
+    {{else if .TypeRoot}}
+    <div class="art-channel__exit">
+      <a href="{{.TypeRoot.URL}}" data-channel-type-exit="1"><span>进入分类筛选</span>{{if .TypeRoot.Name}} · {{.TypeRoot.Name}}{{end}}</a>
+    </div>
+    {{end}}
+
+    {{if .HotItems}}
+    <section class="nv-sec nv-sec--rank" id="art-channel-rank" aria-labelledby="art-channel-rank-h">
+      <header class="nv-sec__head">
+        <div class="nv-sec__intro">
+          <span class="nv-sec__ico nv-sec__ico--hot" aria-hidden="true"></span>
+          <div class="nv-sec__titles">
+            <h2 class="nv-sec__title" id="art-channel-rank-h">热门榜</h2>
+            <p class="nv-sec__sub">本周最受欢迎</p>
+          </div>
+        </div>
+        {{if .TypeRoot}}<a class="nv-sec__more" href="{{.TypeRoot.URL}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      <ol class="nv-rank">
+        {{range $i, $item := .HotItems}}
+        <li>
+          <a class="nv-rank__item" href="{{$item.URL}}" data-rank="{{$.RankAt $i}}">
+            <span class="nv-rank__n" aria-hidden="true">{{$.RankAt $i}}</span>
+            {{if $item.HasPic}}<img class="nv-rank__cover" src="{{$item.Pic}}" alt="" loading="lazy">{{end}}
+            <span class="nv-rank__body">
+              <strong>{{$item.Title}}</strong>
+              <em>{{$item.Subtitle}}</em>
+            </span>
+          </a>
+        </li>
+        {{end}}
+      </ol>
+    </section>
+    {{end}}
+
+    <section class="nv-sec" aria-labelledby="art-channel-latest-h">
+      <header class="nv-sec__head">
+        <div class="nv-sec__intro">
+          <div class="nv-sec__titles">
+            <h2 class="nv-sec__title" id="art-channel-latest-h">最新小说</h2>
+            <p class="nv-sec__sub">刚刚上架，抢先开读</p>
+          </div>
+        </div>
+        {{if .TypeRoot}}<a class="nv-sec__more" href="{{.TypeRoot.URL}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      {{if .LatestItems}}
+      <ul class="nv-grid" role="list">
+        {{range .LatestItems}}{{if .HasPic}}
+        <li role="listitem">
+          <a class="nv-grid__item" href="{{.URL}}" title="{{.Title}}">
+            <img class="nv-grid__cover" src="{{.Pic}}" alt="{{.Title}}" loading="lazy">
+            <strong>{{.Title}}</strong>
+            <em>{{.Subtitle}}</em>
+          </a>
+        </li>
+        {{end}}{{end}}
+      </ul>
+      <ul class="artlist artlist--novel nv-list">
+        {{range .LatestItems}}{{if not .HasPic}}
+        <li class="artlist_item no_artpic">
+          <div class="artlist_txt">
+            <h4 class="artlist_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></h4>
+            {{if .Blurb}}<p class="artzy">{{.Blurb}}</p>{{end}}
+            <p class="artty">
+              {{if .Remarks}}<span class="artlist_status{{if .IsEnded}} artlist_status--end{{else}} artlist_status--ongoing{{end}}">{{.Remarks}}</span>{{end}}
+              {{if .Author}}<span class="artlist_author">{{.Author}}</span>{{end}}
+              {{if .UpdatedAt}}<span class="artlist_time">{{.UpdatedAt}}</span>{{end}}
+              {{if .Hits}}<span class="artyd">{{.Hits}}阅读</span>{{end}}
+            </p>
+          </div>
+        </li>
+        {{end}}{{end}}
+      </ul>
+      {{else}}
+      <div class="art-channel__empty"><span>暂无小说，请稍后再来</span></div>
+      {{end}}
+    </section>
+  </div>
+</div>
+</main>
+</body>
+</html>
