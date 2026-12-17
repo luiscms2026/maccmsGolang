@@ -1,0 +1,10 @@
+# F00 契约测试的 checkgojson 清单（可复现，随包提交）。
+# 格式：<package-path> <test-full-name>；空行与 # 开头行忽略。
+# 用法：go test -count=1 -json ./integration/f00 > f00.json
+#       checkgojson -manifest checkgojson.manifest -input f00.json
+github.com/flipped-aurora/gin-vue-admin/server/integration/f00 TestF00
+github.com/flipped-aurora/gin-vue-admin/server/integration/f00 TestF00/register_tables_path
+github.com/flipped-aurora/gin-vue-admin/server/integration/f00 TestF00/ensure_tables_path
+github.com/flipped-aurora/gin-vue-admin/server/integration/f00 TestF00/ensure_tables_path/restart_does_not_change_business_tables
+github.com/flipped-aurora/gin-vue-admin/server/integration/f00 TestF00/ensure_tables_path/default_restart_preserves_username_unique_index
+github.com/flipped-aurora/gin-vue-admin/server/integration/f00 TestF00/two_paths_converge

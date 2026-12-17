@@ -3,9 +3,11 @@ package initialize
 import (
 	"os"
 
+	adapter "github.com/casbin/gorm-adapter/v3"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/example"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/announcement/model"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -49,6 +51,7 @@ func RegisterTables() {
 			system.SysDictionary{},
 			system.SysOperationRecord{},
 			system.SysAutoCodeHistory{},
+			system.SysAIWorkflowSession{},
 			system.SysDictionaryDetail{},
 			system.SysBaseMenuParameter{},
 			system.SysBaseMenuBtn{},
@@ -62,12 +65,14 @@ func RegisterTables() {
 			system.SysError{},
 			system.SysApiToken{},
 			system.SysLoginLog{},
+			adapter.CasbinRule{},
 
 			example.ExaFile{},
 			example.ExaCustomer{},
 			example.ExaFileChunk{},
 			example.ExaFileUploadAndDownload{},
 			example.ExaAttachmentCategory{},
+			model.Info{},
 		)
 		if err != nil {
 			global.GVA_LOG.Error("register table failed", zap.Error(err))

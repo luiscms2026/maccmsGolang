@@ -12,10 +12,10 @@
 //     and the controlled path cannot complete.
 //   - sys_users.username UNIQUE KEY (20260921000102): the v11 admin.name UK
 //     (uk_name) backstop that makes racing first-boot initializations converge to
-//     at most one super-admin. GVA's SysUser AutoMigrate only creates a non-unique
-//     index on username (server/model/system/sys_user.go tags it "index"), and the
-//     model directory is outside the integrator's write scope, so the UNIQUE key is
-//     added here by explicit, versioned DDL rather than by editing the model.
+//     at most one super-admin. The model now tags username with
+//     uniqueIndex:uk_sys_users_username (converged with AutoMigrate); this DDL is
+//     kept as a guarded, idempotent backstop for the DisableAutoMigrate=true path,
+//     where GORM AutoMigrate never runs but the version ledger still applies.
 //
 // Why explicit DDL, not AutoMigrate: same rationale as service/schema/openapp —
 // the F00 version ledger owns the full business-table lifecycle (apply in ascending
