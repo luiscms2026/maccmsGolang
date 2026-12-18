@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Actor.Name}}
+<meta property="og:type" content="profile">
+<meta property="og:title" content="{{.Actor.Name}}">
+<meta property="og:description" content="{{or .Description .Actor.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Actor.Poster}}<meta property="og:image" content="{{.Actor.Poster}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Actor.Name}}">
+<meta name="twitter:description" content="{{or .Description .Actor.Name}}">
+{{if .Actor.Poster}}<meta name="twitter:image" content="{{.Actor.Poster}}">{{end}}
+{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" data-k-safe-back aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover"{{if .CoverStyleAttr}} style="{{.CoverStyleAttr}}"{{end}}>
+      {{if .Actor.Poster}}<img src="{{.Actor.Poster}}" alt="{{.Actor.Title}}" loading="lazy" decoding="async">
+      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Actor.Title}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.Actor.Title}}</h1>
+      {{if .Actor.Remarks}}<span class="k-lcard__tag">{{.Actor.Remarks}}</span>{{end}}
+      {{if .Actor.TagList}}
+      <p class="k-detail__tags">
+        {{range .Actor.TagList}}<span>{{.}}</span>{{end}}
+      </p>
+      {{end}}
+      {{if .Actor.Meta}}<p class="k-detail__sub">{{.Actor.Meta}}</p>{{end}}
+      {{if .Actor.Subtext}}<p class="k-detail__sub">{{.Actor.Subtext}}</p>{{end}}
+      {{if .Actor.Content}}<div class="k-detail__content">{{.Actor.Content}}</div>{{end}}
+    </div>
+  </div>
+
+  {{if .RelatedList}}
+  <section class="k-sec">
+    <div class="k-sec__head"><div><h2 class="k-sec__title">相关结果</h2></div></div>
+    <div class="k-grid">
+      {{range .RelatedList}}
+      <a class="k-lcard" href="{{$.CardHref .}}">
+        <span class="k-lcard__poster">
+          {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async">
+          {{else}}<img class="k-lcard__img" src="{{$.PosterPlaceholder}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+          {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+        </span>
+        {{if .Title}}<span class="k-lcard__title">{{.Title}}</span>{{end}}
+        {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+      </a>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+</body>
+</html>
