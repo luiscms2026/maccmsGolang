@@ -24,9 +24,9 @@ func Code(err error) string {
 }
 
 // Repository is the persistence boundary for the recommend slice. The
-// integrator implements it against user_profile (08) and the content tables
-// joined with content_quality_score (15); tests use an in-memory
-// implementation.
+// production GORM adapter (GormRepository in gorm_repository.go) implements it
+// against user_profile (08) and the content tables LEFT JOINed with
+// content_quality_score (15); tests use an in-memory implementation.
 type Repository interface {
 	// PreferTypeIDs returns the member's preferred type ids parsed from
 	// user_profile.prefer_types ([{type_id,w},...]). It returns an empty slice
