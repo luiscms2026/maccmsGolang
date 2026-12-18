@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" aria-label="{{.BackLabelOr}}">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.BarTitleOr}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover">
+      {{if .Actor.Pic}}<img src="{{.Actor.Pic}}" alt="{{.AltText}}" loading="lazy" decoding="async">{{else}}<img src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.AltText}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.HeadingTitle}}</h1>
+      {{if .Actor.Remarks}}<span class="k-lcard__tag">{{.Actor.Remarks}}</span>{{end}}
+      {{if .Actor.DisplayTags}}<p class="k-detail__tags">{{range .Actor.DisplayTags}}{{if .}}<span>{{.}}</span>{{end}}{{end}}</p>{{end}}
+      {{if .Actor.Meta}}<p class="k-detail__sub">{{.Actor.Meta}}</p>{{end}}
+      {{if .Actor.Blurb}}<p class="k-detail__sub">{{.Actor.Blurb}}</p>{{end}}
+      {{if .Actor.Content}}<div class="k-detail__content">{{.Actor.Content}}</div>{{end}}
+    </div>
+  </div>
+
+  {{if .Related}}
+  <section class="k-sec">
+    <div class="k-sec__head"><div><h2 class="k-sec__title">{{.RelatedTitleOr}}</h2></div></div>
+    <div class="k-grid">
+      {{range .Related}}{{template "card" .}}{{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+</body>
+</html>
+
+{{define "card"}}
+<a class="k-lcard" href="{{.CardHref}}">
+    <span class="k-lcard__poster">
+        {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{end}}
+        {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+    </span>
+    {{if .DisplayName}}<span class="k-lcard__title">{{.DisplayName}}</span>{{end}}
+    {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+</a>
+{{end}}
