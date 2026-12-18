@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body class="gbook-page" id="graypage">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="member-wrap">
+  <div class="container white_pal">
+
+    <div class="input_row">
+      <div class="pannel clearfix">
+        <div class="mac_msg_r">
+          <form class="gbook_form gbook_font" data-gbook-form data-max-len="{{.MaxLen}}" data-need-login="{{if .Config.Login}}1{{else}}0{{end}}" data-verify="{{if .Config.Verify}}1{{else}}0{{end}}" data-rid="{{.RID}}">
+            <textarea class="gbook_content" name="gbook_content" data-placeholder="string_gbook_srly" placeholder="输入留言内容"></textarea>
+            <div class="show-mobile zishu">
+              <span class="is_zishu">0</span>/<span>{{.MaxLen}}</span>
+            </div>
+            <div class="msg_code">
+              <div class="remaining_w">
+                <span data-lang="string_gbook_ts">提示：还可输入</span>
+                <span class="gbook_remaining remaining">{{.MaxLen}}</span>
+                <span data-lang="string_pinglun_zi">字</span>
+              </div>
+              {{if .Config.Verify}}
+              <input type="text" name="verify" data-placeholder="user_yanzhengma" placeholder="验证码" class="verify">
+              <img class="comm-code" data-gbook-captcha alt="" title="看不清楚? 换一张！" data-title="string_pinglun_kan">
+              <input type="hidden" name="captcha_id" value="">
+              {{end}}
+              <input type="button" data-value="string_gbook_tjly" class="gbook_submit submit_btn" value="提交留言">
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="commlist_row">
+      <div class="comm_list pannel clearfix">
+        <div class="pannel_head clearfix">
+          <span class="pull_right">
+            <span data-lang="string_vod_zg">共</span>&nbsp;
+            <span class="mycol">{{.Pagination.Total}}</span>&nbsp;
+            <span data-lang="string_gbook_tly">条留言，当前第</span>&nbsp;<span class="mycol">{{.CurrentPage}}</span>&nbsp;<span data-lang="string_page">页</span>
+          </span>
+          <h2 class="title"><span data-lang="message">留言</span></h2>
+        </div>
+        <ul class="part_rows">
+          {{range .Items}}
+          <li class="comm_each line_top margin cmt-thread" id="gbook-{{.ID}}">
+            <div class="cmt-row">
+              <div class="cmt-avatar-wrap">
+                <span class="mac-avatar mac-avatar--xs mac-avatar--list comm_avat part_roun">
+                  <img class="mac-avatar__img" src="/theme/default/images/member/touxiang.png" alt="{{.UserName}}" loading="lazy" decoding="async">
+                </span>
+              </div>
+              <div class="cmt-body">
+                <div class="cmt-meta">
+                  <strong class="cmt-name text_line">{{if .IsMember}}{{.UserName}}{{else}}{{.NameHTML}}{{end}}</strong>
+                </div>
+                <div class="cmt-text comm_content">{{.ContentHTML}}</div>
+                <div class="cmt-footer cmt-footer--gbook cmt-footer--no-actions">
+                  <time class="cmt-time part_tips" datetime="{{.CreatedAt}}" title="{{.CreatedAt}}">{{.CreatedAt}}</time>
+                  <span class="cmt-gbook-meta" aria-label="留言序号">
+                    <span class="hidden_mb"><span class="mycol">{{.ID}}#</span></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            {{if .HasReply}}
+            <div class="comm_cont cmt-replies">
+              <div class="comm_reply back_ashen comm_tops cmt-reply-item cmt-gbook-admin">
+                <div class="cmt-row cmt-row--reply cmt-row--admin">
+                  <div class="cmt-body">
+                    <div class="cmt-meta">
+                      <strong class="cmt-name mycol" data-lang="ui_b1dae9bc5c">管理员</strong>
+                    </div>
+                    <div class="cmt-text comm_content">{{.ReplyHTML}}</div>
+                    {{if .RepliedAt}}
+                    <div class="cmt-footer cmt-footer--gbook cmt-footer--no-actions">
+                      <time class="cmt-time part_tips" datetime="{{.RepliedAt}}" title="{{.RepliedAt}}">{{.RepliedAt}}</time>
+                    </div>
+                    {{end}}
+                  </div>
+                </div>
+              </div>
+            </div>
+            {{end}}
+          </li>
+          {{else}}
+          <li class="text_center text_black" data-lang="string_gbook_mrly">还没有人留言哎！</li>
+          {{end}}
+        </ul>
+        <nav class="mac-paging" aria-label="分页">
+        {{if .HasPager}}
+          <ul class="page text_center cleafix">
+            <li class="hidden_mb"><a href="{{.FirstURL}}"{{if eq .CurrentPage 1}} class="btns_disad"{{end}} data-lang="string_home">首页</a></li>
+            <li>{{if gt .CurrentPage 1}}<a href="{{.PrevURL}}" data-lang="string_syy">上一页</a>{{else}}<a class="btns_disad" data-lang="string_syy">上一页</a>{{end}}</li>
+            {{if .ShowLeadingEllipsis}}<li class="hidden_xs"><span class="btns_disad">...</span></li>{{end}}
+            {{range .PageNumbers}}<li class="hidden_xs{{if eq . $.CurrentPage}} active{{end}}"><a href="{{$.PageURL .}}">{{.}}</a></li>{{end}}
+            {{if .ShowTrailingEllipsis}}<li class="hidden_xs"><span class="btns_disad">...</span></li>{{end}}
+            <li>{{if lt .CurrentPage .TotalPages}}<a href="{{.NextURL}}"><span data-lang="string_xyy">下一页</span></a>{{else}}<a class="btns_disad"><span data-lang="string_xyy">下一页</span></a>{{end}}</li>
+            <li class="hidden_mb"><a href="{{.LastURL}}"{{if eq .CurrentPage .TotalPages}} class="btns_disad"{{end}} data-lang="string_last_page">尾页</a></li>
+          </ul>
+          <div class="page_tips hidden_mb">
+            <span data-lang="string_now">当前</span>
+            <span><span data-lang="string_is">第</span>{{.CurrentPage}}<span data-lang="string_page">页</span></span>
+            &nbsp;/&nbsp; <span data-lang="string_zg">共有</span>{{.TotalPages}}<span data-lang="string_page">页</span>
+          </div>
+        {{end}}
+        </nav>
+      </div>
+    </div>
+
+  </div>
+</div>
+</main>
+</body>
+</html>
