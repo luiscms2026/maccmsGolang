@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-user-social">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left" class="dl-bl">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right" class="dr-no">
+      <main class="co-right co-right-bg mac-social" data-page="dynamics">
+        <header class="mac-social__hero">
+          <div class="mac-social__hero-copy">
+            <h1>我的圈子</h1>
+            <p>分享近况，发现朋友的新动态</p>
+          </div>
+          <div class="mac-social__hero-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        </header>
+
+        <section class="mac-social__workspace">
+          <header class="mac-social__section-head">
+            <div>
+              <span class="mac-social__section-kicker">我的圈子</span>
+              <h2>我的动态</h2>
+            </div>
+          </header>
+
+          <div class="mac-social__content">
+            {{if .Items}}
+            <ul class="mac-social__list">
+              {{range .Items}}
+              <li class="mac-social__item mac-moments__item" data-id="{{.ID}}" data-user-id="{{.UserID}}" data-type="{{.Type}}">
+                <span class="mac-social__avatar mac-moments__avatar" aria-hidden="true">我</span>
+                <article class="mac-social__body mac-moments__body">
+                  <header class="mac-moments__header">
+                    <span class="mac-social__name mac-moments__name">我</span>
+                  </header>
+                  {{if .Body}}<div class="mac-social__text mac-moments__text">{{.Body}}</div>{{end}}
+                  <footer class="mac-moments__footer">
+                    <time>{{.CreatedAt}}</time>
+                    <span>{{.TypeLabel}}</span>
+                  </footer>
+                </article>
+              </li>
+              {{end}}
+            </ul>
+
+            <nav class="mac-social__pager" aria-label="动态分页">
+              <span class="mac-social__page-btn is-disabled" aria-disabled="true">上一页</span>
+              <span class="mac-social__page-label">已加载 {{len .Items}} 条</span>
+              {{if .HasNext}}<a class="mac-social__page-btn" href="{{.NextHref}}">下一页</a>{{else}}<span class="mac-social__page-btn is-disabled" aria-disabled="true">下一页</span>{{end}}
+            </nav>
+            {{if not .HasNext}}<p class="mac-social__infinite is-end"><span>没有更多了</span></p>{{end}}
+            {{else}}
+            <div class="mac-social__empty">
+              <span class="mac-social__empty-mark" aria-hidden="true"></span>
+              <strong>暂无内容</strong>
+              <small>这里还没有新动态</small>
+            </div>
+            {{end}}
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+</body>
+</html>
