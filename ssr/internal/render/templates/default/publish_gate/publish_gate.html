@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang .DefaultLang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.SiteName}}</title>
+<meta name="robots" content="noindex">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body class="publish-gate-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="detail-head">
+  <div class="detail-head__body">
+    <h1 class="detail-head__title">{{.SiteName}}</h1>
+    <p>本站已启用地址访问门闸，请从下方任一入口进入。</p>
+    {{$perm := sanitizeURL .PermanentURL}}
+    {{if and .HasPermanent $perm}}
+    <p><a class="btn btn-outline" href="{{$perm}}">{{.PermanentText}}</a></p>
+    {{end}}
+  </div>
+</div>
+
+{{if .HasGroups}}
+<h2 class="section-title">域名组</h2>
+<div class="card-grid">
+  {{range .Groups}}
+  {{$href := sanitizeURL .Href}}
+  {{if $href}}
+  <a class="card" href="{{$href}}">
+    <div class="card__body">
+      <div class="card__title">{{.Title}}</div>
+    </div>
+  </a>
+  {{end}}
+  {{end}}
+</div>
+{{else if .Links}}
+<h2 class="section-title">域名组</h2>
+<ul class="tag-list">
+  {{range .Links}}
+  {{$u := sanitizeURL .URL}}
+  {{if $u}}
+  <li><a href="{{$u}}">{{.Name}}</a></li>
+  {{end}}
+  {{end}}
+</ul>
+{{end}}
+
+<p><a class="btn" href="{{.EnterURL}}">进入本站</a></p>
+</main>
+</body>
+</html>
