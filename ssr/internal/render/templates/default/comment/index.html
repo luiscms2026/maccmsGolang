@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .Lang}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
+{{end}}
+</head>
+<body class="comment-page">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="container">
+  <div class="pannel clearfix" id="pinglun">
+    <div class="pannel_head clearfix">
+      <span class="pull_right"><a href="{{.ContentURL}}" class="comment_page_back">{{.BackTextOr}}</a></span>
+      <h1 class="title">{{.TitleOr}} <em class="mycol">{{.Pager.Total}}</em></h1>
+    </div>
+
+    <div class="mac_comment comm_list comm_list_box" data-id="{{.Rid}}" data-mid="{{.Mid}}" data-comment-ssr="1">
+      <div class="part_rows_fa">
+        <form class="comment_form cmt_form clearfix">
+          <input type="hidden" name="comment_pid" value="0">
+          <div class="input_wrap clearfix">
+            <textarea class="comment_content" name="comment_content" placeholder="文明发言，共建和谐社会"></textarea>
+            <div class="smt fr clearfix">
+              <div class="comm_tips fl"><span>还可以输入</span> <span class="comment_remaining">200</span> <span>字</span></div>
+              <input class="comment_submit cmt_post fr" type="button" value="发布">
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {{if .Items}}
+      <ul class="part_rows comment_list_rows comment_list_ssr">
+        {{range .Items}}
+        <li class="comm_each line_top margin cmt-thread" data-comment-id="{{.ID}}">
+          <div class="cmt-body">
+            <div class="cmt-meta"><strong class="cmt-name text_line">{{.UserName}}</strong></div>
+            <div class="cmt-text comm_content">{{.ContentHTML}}</div>
+            <div class="cmt-footer"><time class="cmt-time part_tips">{{.CreatedAt}}</time></div>
+          </div>
+          {{if .Replies}}
+          <div class="comm_cont cmt-replies">
+            {{range .Replies}}
+            <div class="comm_reply comm_reply_child comm_tops cmt-reply-item" data-comment-id="{{.ID}}">
+              <div class="cmt-body">
+                <div class="cmt-meta"><strong class="cmt-name text_line">{{.UserName}}</strong></div>
+                <div class="cmt-text comm_content">{{.ContentHTML}}</div>
+                <div class="cmt-footer"><time class="cmt-time part_tips">{{.CreatedAt}}</time></div>
+              </div>
+            </div>
+            {{end}}
+          </div>
+          {{end}}
+        </li>
+        {{end}}
+      </ul>
+      {{else}}
+      <div class="no-message">
+        <div class="message-img"></div>
+        <p>暂无留言</p>
+      </div>
+      {{end}}
+    </div>
+
+    {{if .Pager.HasPages}}
+    <nav class="mac-paging" aria-label="分页">
+      <ul class="page text_center clearfix">
+        <li><a href="{{.Pager.PageURL 1}}"{{if eq .Pager.Page 1}} class="btns_disad"{{end}}>首页</a></li>
+        <li><a href="{{.Pager.PageURL .Pager.PrevPage}}"{{if eq .Pager.Page 1}} class="btns_disad"{{end}}>上一页</a></li>
+        <li><a href="{{.Pager.PageURL .Pager.NextPage}}"{{if eq .Pager.Page .Pager.TotalPages}} class="btns_disad"{{end}}>下一页</a></li>
+        <li><a href="{{.Pager.PageURL .Pager.TotalPages}}"{{if eq .Pager.Page .Pager.TotalPages}} class="btns_disad"{{end}}>尾页</a></li>
+      </ul>
+      <div class="page_tips">第 {{.Pager.Page}} / 共 {{.Pager.TotalPages}} 页</div>
+    </nav>
+    {{end}}
+  </div>
+</div>
+</main>
+</body>
+</html>
