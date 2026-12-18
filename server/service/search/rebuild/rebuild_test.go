@@ -37,9 +37,10 @@ func TestIsVisible(t *testing.T) {
 func TestLikePatternEscapesWildcards(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"hero", "%hero%"},
-		{"100%", `%100\%%`},
-		{"a_b", `%a\_b%`},
-		{`a\b`, `%a\\b%`},
+		{"100%", `%100!%%`},
+		{"a_b", `%a!_b%`},
+		{`a\b`, `%a\b%`}, // backslash is a literal under ESCAPE '!'
+		{"a!b", `%a!!b%`},
 		{"", "%%"},
 	}
 	for _, c := range cases {

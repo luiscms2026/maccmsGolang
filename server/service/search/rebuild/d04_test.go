@@ -119,7 +119,7 @@ func TestD04(t *testing.T) {
 	})
 
 	t.Run("G01/like_escape_and_default_match_columns", func(t *testing.T) {
-		if got, want := LikePattern(`50%_\`), `%50\%\_\\%`; got != want {
+		if got, want := LikePattern(`50%_!\`), `%50!%!_!!\%`; got != want {
 			t.Fatalf("LikePattern = %q, want %q", got, want)
 		}
 		for _, m := range Modules {

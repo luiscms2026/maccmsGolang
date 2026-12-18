@@ -158,18 +158,25 @@ func SortHits(hits []Hit) {
 	})
 }
 
-// LikePattern builds a MySQL LIKE pattern for one keyword variant: the keyword
-// wrapped in `%...%` with the LIKE wildcard/escape characters (`%`, `_`, `\`)
-// backslash-escaped, mirroring v11 buildUnion's
-// `'%' . addcslashes($v, "%_\\") . '%'`. The result matches the keyword as a
-// substring.
+// LikePattern builds a LIKE pattern for one keyword variant: the keyword
+// wrapped in `%...%` with the LIKE wildcard characters (`%`, `_`) and the
+// escape character (`!`) prefixed by `!`, mirroring v11 buildUnion's
+// `'%' . addcslashes($v, "%_\\") . '%'` literal-match intent. The result
+// matches the keyword as a substring.
+//
+// The escape character is `!` rather than backslash so the same literal
+// semantics hold identically on MySQL and SQLite: MySQL 8.4 treats `\` as an
+// escape inside string literals (so `LIKE ? ESCAPE '\'` is a 1064 syntax
+// error), while SQLite's LIKE has no default escape character — `!` is
+// unambiguous in both dialects and a literal backslash then needs no escaping.
+// The companion queries in gorm.go issue `ESCAPE '!'`.
 func LikePattern(wd string) string {
 	var b strings.Builder
 	b.Grow(len(wd) + 2)
 	b.WriteByte('%')
 	for _, r := range wd {
-		if r == '%' || r == '_' || r == '\\' {
-			b.WriteByte('\\')
+		if r == '%' || r == '_' || r == '!' {
+			b.WriteByte('!')
 		}
 		b.WriteRune(r)
 	}
