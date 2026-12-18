@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang .DefaultLang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.GroupTitle}} - {{.SiteName}}</title>
+<meta name="robots" content="noindex">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body class="publish-group-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<nav class="breadcrumb"><a href="{{.BackURL}}">首页</a> › {{.GroupTitle}}</nav>
+
+<h1>{{.GroupTitle}}</h1>
+{{if .GroupHint}}<p>{{.GroupHint}}</p>{{end}}
+
+<h2 class="section-title">可用地址</h2>
+<ul class="tag-list">
+  {{range .GroupURLs}}
+  {{$u := sanitizeURL .}}
+  {{if $u}}
+  <li><a href="{{$u}}">{{$u}}</a></li>
+  {{end}}
+  {{end}}
+</ul>
+
+{{$perm := sanitizeURL .PermanentURL}}
+{{if and .HasPermanent $perm}}
+<p><a class="btn btn-outline" href="{{$perm}}">{{.PermanentText}}</a></p>
+{{end}}
+
+<p><a class="btn" href="{{.BackURL}}">返回首页</a></p>
+</main>
+</body>
+</html>
