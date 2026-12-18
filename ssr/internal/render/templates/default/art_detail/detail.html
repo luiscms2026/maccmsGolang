@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta property="og:type" content="article">
+{{if .Art.Name}}<meta property="og:title" content="{{.Art.Name}}">{{end}}
+{{if .MetaDescription}}<meta property="og:description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Art.Pic}}<meta property="og:image" content="{{.Art.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+{{if .Art.Name}}<meta name="twitter:title" content="{{.Art.Name}}">{{end}}
+{{if .MetaDescription}}<meta name="twitter:description" content="{{.MetaDescription}}">{{end}}
+{{if .Art.Pic}}<meta name="twitter:image" content="{{.Art.Pic}}">{{end}}
+</head>
+<body class="art-detail-csr-body" data-detail-id="{{.Art.ID}}">
+<main class="site-main art-detail-main">
+<div id="artcon_page" class="content-detail-app content-detail-app--novel{{if not .Art.Pic}} content-detail-app--nopic{{end}}">
+<div class="container">
+<div class="art_list_row">
+<div class="pannel article_box content-detail-panel art-novel-panel">
+<div class="content-detail-app-main">
+<article class="art-novel-sheet">
+<header class="art-novel-hero{{if not .Art.Pic}} art-novel-hero--text{{end}}">
+{{if .Art.Pic}}
+<a class="art-novel-cover" href="{{.Art.ReadURL}}" title="{{.Art.Name}}">
+<img class="art-novel-cover__img" src="{{.Art.Pic}}" alt="" width="72" height="96" loading="lazy">
+</a>
+{{end}}
+<div class="art-novel-hero__main">
+<p class="art-novel-kicker">
+{{if .Art.TypeName}}<span>{{.Art.TypeName}}</span>{{end}}
+{{if .Art.HasChapters}}<span>{{.Art.PageTotal}}章</span>{{end}}
+{{if .Art.Remarks}}<span class="art-novel-kicker__status{{if .Art.Ended}} is-end{{else}} is-ongoing{{end}}">{{.Art.Remarks}}</span>{{end}}
+</p>
+<h1 class="content-detail-title">{{.Art.Name}}{{if .Art.Sub}} <small>{{.Art.Sub}}</small>{{end}}</h1>
+<p class="art-novel-byline">
+<span>作者 <strong>{{.Art.AuthorOr}}</strong></span>
+<span class="art-novel-byline__dot" aria-hidden="true">·</span>
+<span>阅读 <strong>{{.Art.Hits}}</strong></span>
+{{if .Art.UpdatedAt}}<span class="art-novel-byline__dot" aria-hidden="true">·</span>
+<time>{{.Art.UpdatedAt}}</time>{{end}}
+</p>
+{{if .Art.Tags}}
+<div class="content-detail-tags">
+{{range .Art.Tags}}<span class="cd-tag">{{.}}</span>{{end}}
+</div>
+{{end}}
+</div>
+</header>
+
+<div class="art-novel-cta">
+<a class="art-novel-read cdb-primary" href="{{.Art.ReadURL}}"><span>开始阅读</span></a>
+</div>
+
+{{if .Art.AccessRestricted}}
+<section class="art-novel-blurb content-detail-intro-vod content-detail-intro-before-playlist">
+<h2>简介</h2>
+<div class="content_desc context clearfix"><span>本文需要密码访问，简介不可见。</span></div>
+</section>
+{{else}}
+<section class="art-novel-blurb content-detail-intro-vod content-detail-intro-before-playlist">
+<h2>简介</h2>
+<div class="content_desc context clearfix">
+{{if .Art.Blurb}}<span>{{.Art.Blurb}}</span>{{else}}<span class="list_tips">暂无</span>{{end}}
+</div>
+</section>
+{{end}}
+
+{{if .Art.HasChapters}}
+<a class="art-novel-latest" href="{{.Art.LatestURL}}">
+<span class="art-novel-latest__label">最近更新</span>
+<span class="art-novel-latest__chapter">{{.Art.LatestLabel}}</span>
+{{if .Art.UpdatedAt}}<span class="art-novel-latest__date">{{.Art.UpdatedAt}}</span>{{end}}
+<i class="iconfont art-novel-latest__chev" aria-hidden="true">&#xe623;</i>
+</a>
+{{end}}
+</article>
+
+{{if .Art.HasTOC}}
+<div class="pannel article_box clearfix" id="art-playlist-panel">
+<div class="pannel_head pannel_head--vod-playlist content-detail-playlist-head">
+<h3 class="title">目录</h3>
+</div>
+<div class="play_source content-detail-play-source">
+<div class="play_list_box show">
+<ul class="content_playlist list_scroll">
+{{range .Art.Pages}}<li><a href="{{$.Art.ChapterURL .Page}}" title="{{$.Art.Name}}{{if .Title}} {{.Title}}{{end}}">{{.Label}}</a></li>{{end}}
+</ul>
+</div>
+</div>
+</div>
+{{end}}
+
+{{if or .Prev .Next}}
+<div class="pannel art_pren_list" style="display:flex">
+{{if .Prev}}<a class="art_prev" href="{{.Prev.Href}}"><span>上一篇</span><div class="art_name_prev">{{.Prev.Name}}</div></a>{{end}}
+{{if .Next}}<a class="art_next" href="{{.Next.Href}}"><span>下一篇</span><div class="art_name_next">{{.Next.Name}}</div></a>{{end}}
+</div>
+{{end}}
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+</body>
+</html>
