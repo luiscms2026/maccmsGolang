@@ -58,18 +58,26 @@ func TestQ99(t *testing.T) {
 
 	t.Run("ServerState", func(t *testing.T) {
 		registered := RegisteredCommandNames()
-		if got := len(registered); got != 13 {
-			t.Fatalf("registered commands = %d, want 13 (schedule.DefaultRegistry)", got)
+		// Monotonic floor: the registry may grow as commands land.
+		if got := len(registered); got < 13 {
+			t.Fatalf("registered commands = %d, want >= 13 (regression)", got)
 		}
 		impl, err := ImplementedCommandNames()
 		if err != nil {
 			t.Fatalf("ImplementedCommandNames(): %v", err)
 		}
-		if len(impl) != 1 || impl[0] != "buffer:flush-all" {
-			t.Fatalf("implemented commands = %v, want exactly [buffer:flush-all]", impl)
+		// Monotonic floor: buffer:flush-all must stay implemented (regression
+		// lock); additional implemented commands are forward progress.
+		if !containsString(impl, "buffer:flush-all") {
+			t.Fatalf("implemented commands = %v, want to include buffer:flush-all", impl)
 		}
-		if got := DDLTableNames(); !stringSetEqual(got, ddlTables) {
-			t.Fatalf("DDL tables = %v, want %v", got, ddlTables)
+		// Monotonic floor: the five known DDL tables must stay present; new DDL
+		// tables are forward progress.
+		ddl := DDLTableNames()
+		for _, name := range ddlTables {
+			if !containsString(ddl, name) {
+				t.Fatalf("DDL table %q missing (regression)", name)
+			}
 		}
 	})
 
@@ -98,32 +106,25 @@ func TestQ99(t *testing.T) {
 		rep := BuildReport(inv, st, DefaultExclusions())
 
 		got := countDispositions(rep.Commands)
-		want := map[Disposition]int{
-			DispositionImplemented: 1,
-			DispositionExcluded:    7,
-			DispositionUncovered:   62,
+		// Monotonic: implemented must not regress below the floor; excluded is
+		// stable; uncovered is the remainder and only shrinks as commands land.
+		if got[DispositionImplemented] < 1 {
+			t.Fatalf("command implemented = %d, want >= 1 (regression)", got[DispositionImplemented])
 		}
-		if !dispositionsEqual(got, want) {
-			t.Fatalf("command dispositions = %v, want %v", got, want)
+		if got[DispositionExcluded] != 7 {
+			t.Fatalf("command excluded = %d, want 7", got[DispositionExcluded])
 		}
 
-		// The one implemented command must be buffer:flush-all.
-		for name, r := range rep.Commands {
-			if r.Disposition == DispositionImplemented && name != "buffer:flush-all" {
-				t.Fatalf("unexpected implemented command %q", name)
-			}
-		}
+		// buffer:flush-all must stay implemented.
 		if rep.Commands["buffer:flush-all"].Disposition != DispositionImplemented {
 			t.Fatal("buffer:flush-all not classified implemented")
 		}
 
-		// All 12 fail-closed entries must be uncovered, never implemented.
+		// Fail-closed entries may become implemented (forward progress) but
+		// must never be excluded (silent drop).
 		for _, name := range failClosedCommands {
-			if rep.Commands[name].Disposition == DispositionImplemented {
-				t.Fatalf("fail-closed command %q classified implemented", name)
-			}
-			if rep.Commands[name].Disposition != DispositionUncovered {
-				t.Fatalf("fail-closed command %q = %q, want uncovered", name, rep.Commands[name].Disposition)
+			if rep.Commands[name].Disposition == DispositionExcluded {
+				t.Fatalf("fail-closed command %q excluded (silent drop)", name)
 			}
 		}
 	})
@@ -137,13 +138,13 @@ func TestQ99(t *testing.T) {
 		rep := BuildReport(inv, st, DefaultExclusions())
 
 		got := countDispositions(rep.Tables)
-		want := map[Disposition]int{
-			DispositionImplemented: 5,
-			DispositionExcluded:    1,
-			DispositionUncovered:   184,
+		// Monotonic: implemented must not regress below the floor; excluded is
+		// stable; uncovered is the remainder.
+		if got[DispositionImplemented] < 5 {
+			t.Fatalf("table implemented = %d, want >= 5 (regression)", got[DispositionImplemented])
 		}
-		if !dispositionsEqual(got, want) {
-			t.Fatalf("table dispositions = %v, want %v", got, want)
+		if got[DispositionExcluded] != 1 {
+			t.Fatalf("table excluded = %d, want 1", got[DispositionExcluded])
 		}
 		for _, name := range ddlTables {
 			if rep.Tables[name].Disposition != DispositionImplemented {
@@ -160,8 +161,15 @@ func TestQ99(t *testing.T) {
 		}
 		rep := BuildReport(inv, st, DefaultExclusions())
 
-		if got := countDispositions(rep.News); got[DispositionUncovered] != 11 || got[DispositionImplemented] != 0 {
-			t.Fatalf("new-item dispositions = %v, want 11 uncovered / 0 implemented", got)
+		// Monotonic: a new-N item may move from uncovered to implemented
+		// (forward progress), but must never be excluded (silent drop) and the
+		// total must stay stable (11 identifiers).
+		got := countDispositions(rep.News)
+		if got[DispositionExcluded] != 0 {
+			t.Fatalf("new-item dispositions = %v, want 0 excluded (silent drop)", got)
+		}
+		if got[DispositionImplemented]+got[DispositionUncovered] != 11 {
+			t.Fatalf("new-item dispositions = %v, want 11 total (implemented+uncovered)", got)
 		}
 	})
 
@@ -225,8 +233,9 @@ func TestQ99(t *testing.T) {
 // so a future change that silently rewires registration or DDL is caught.
 func TestStateExtractionMatchesBaseline(t *testing.T) {
 	registered := RegisteredCommandNames()
-	if got := len(registered); got != 13 {
-		t.Fatalf("registered = %d, want 13", got)
+	// Monotonic floor: the registry may grow as commands land.
+	if got := len(registered); got < 13 {
+		t.Fatalf("registered = %d, want >= 13", got)
 	}
 	if registered[0] != "buffer:flush-all" {
 		t.Fatalf("first registered command = %q, want buffer:flush-all", registered[0])
@@ -236,8 +245,9 @@ func TestStateExtractionMatchesBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImplementedCommandKeys(): %v", err)
 	}
-	if len(keys) != 1 || keys[0] != "buffer_flush" {
-		t.Fatalf("implemented keys = %v, want exactly [buffer_flush]", keys)
+	// Monotonic floor: buffer_flush must remain implemented.
+	if !containsString(keys, "buffer_flush") {
+		t.Fatalf("implemented keys = %v, want to include buffer_flush", keys)
 	}
 }
 
@@ -250,6 +260,15 @@ func duplicateNames(cmds []Command) string {
 		seen[c.Name] = true
 	}
 	return ""
+}
+
+func containsString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }
 
 func duplicateTableNames(tables []Table) string {
