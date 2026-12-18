@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="user-gbook-body">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left" class="dl-bl">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right" class="dr-no">
+      <div class="co-right co-right-bg">
+        <div class="m-nav">
+          <a href="/user/index" class="btn-left"><i class="iconfont ico-right" aria-hidden="true">&#xe625;</i></a>
+          <span class="mb-title">我的留言</span>
+        </div>
+        <h2>我的留言</h2>
+        {{if .Items}}
+        <ul class="comment-list">
+          {{range .Items}}
+          <li class="comment-list__item" data-id="{{.ID}}">
+            <div class="comment-list__content">{{emReplace .Content}}</div>
+            {{if .HasReply}}
+            <div class="comment-list__reply"><strong>管理员</strong>：<span class="comment-list__reply-text">{{.Reply}}</span></div>
+            {{end}}
+            <div class="comment-list__meta">
+              <span class="comment-list__time">{{.CreatedAt}}</span>
+            </div>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <div class="empty-state">暂无留言</div>
+        {{end}}
+        {{if .HasPager}}
+        <div class="member-page">
+          {{if .HasPrev}}<a rel="prev" href="/user/gbook?page={{.PrevPage}}">上一页</a>{{end}}
+          <span class="pager-status">第 {{.Page}} 页 / 共 {{.TotalPages}} 页</span>
+          {{if .HasNext}}<a rel="next" href="/user/gbook?page={{.NextPage}}">下一页</a>{{end}}
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
