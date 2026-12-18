@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .IsNotFound}}<meta name="robots" content="noindex">{{end}}
+<link rel="stylesheet" href="/theme/kanju/asset/css/ai-chat.css">
+</head>
+<body class="k-ais-page">
+{{if .SessionOK}}
+<div class="k-page k-ais k-ais--chat k-chat k-ais--session" data-k-chat data-k-chat-endpoint="{{.APIURL}}" data-k-session-id="{{.SessionID}}" data-k-chat-autoboot="{{if .AutoBoot}}1{{else}}0{{end}}"{{if .SeedQuestion}} data-k-chat-seed-question="{{.SeedQuestion}}"{{end}}>
+  <header class="k-page__bar k-ais__bar">
+    <div class="k-ais__bar-left">
+      <a class="k-ais__ctrl k-page__back k-ais__back" href="/" aria-label="返回首页" title="返回首页"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    </div>
+    <h1 class="k-page__bar-title k-chat__brand">{{.BarTitle}}</h1>
+    <button type="button" class="k-ais__ctrl k-ais__edit" data-k-chat-new aria-label="新对话" title="新对话"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+  </header>
+
+  <div class="k-ais__chat-scroll" data-k-chat-scroll>
+    <section class="k-ais__page-body">
+      <div class="k-ais__thread k-chat__log" data-k-chat-log role="log" aria-live="polite">
+        {{if .SeedQuestion}}
+        <div class="k-msg k-msg--user"><div class="k-msg__bubble" data-k-msg-text>{{.SeedQuestion}}</div></div>
+        {{else}}
+        <div class="k-chat__empty" data-k-chat-empty>
+          <p class="k-chat__empty-title">还没有消息</p>
+          <p class="k-chat__empty-desc">在下方输入，继续这段对话</p>
+        </div>
+        {{end}}
+      </div>
+    </section>
+  </div>
+
+  <div class="k-ais__dock">
+    <form class="k-composer k-ais__composer k-chat__form" data-k-composer data-k-chat-form autocomplete="off">
+      <div class="k-composer__field">
+        <textarea class="k-composer__input k-chat__input" rows="1" name="question" maxlength="{{.MaxCharsOr}}" placeholder="{{.I18n.InputPlaceholder}}" aria-label="AI 对话"></textarea>
+      </div>
+      <div class="k-composer__toolbar k-chat__row">
+        <div class="k-composer__toolbar-end">
+          <button type="submit" class="k-composer__send" aria-label="发送">{{.I18n.Send}}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="application/json" id="aiChatBoot">{{.BootJSON}}</script>
+{{else}}
+<div class="k-page k-ais k-ais--chat k-ais--session">
+  <header class="k-page__bar k-ais__bar">
+    <div class="k-ais__bar-left">
+      <a class="k-ais__ctrl k-page__back k-ais__back" href="/" aria-label="返回首页" title="返回首页"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    </div>
+    <h1 class="k-page__bar-title">{{.SiteName}}</h1>
+    <a class="k-ais__ctrl k-ais__edit k-ais__edit--link" href="/ai-chat" aria-label="新对话" title="新对话"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></a>
+  </header>
+  <section class="k-ais__page-body k-ais__page-body--center">
+    <div class="k-ses" role="status">
+      <span class="k-ses__icon" aria-hidden="true">⚠</span>
+      <h2 class="k-ses__title">这段对话已结束</h2>
+      <p class="k-ses__desc">返回首页，继续寻找想看的内容吧。</p>
+      <a class="k-btn k-btn--ghost k-ses__back" href="/">返回首页</a>
+    </div>
+  </section>
+</div>
+{{end}}
+</body>
+</html>
