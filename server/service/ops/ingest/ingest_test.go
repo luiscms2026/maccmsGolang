@@ -253,6 +253,27 @@ func TestD15(t *testing.T) {
 			t.Fatalf("Code(unknown prop key) = %q, want %q", got, CodeValidationFailed)
 		}
 	})
+
+	// Server-side pageview de-dup (recordServerPv / consumeServerMark) and the
+	// mac_ana_pend pending-browse cookie — the two slices the first delivery
+	// declared out of scope. Each sub-case delegates to a named test in
+	// serverpv_test.go.
+	t.Run("server_pv_dedup", TestRecordServerPvDedup)
+	t.Run("server_pv_route_specific", TestRecordServerPvDedupRouteSpecific)
+	t.Run("server_pv_one_mark_offsets_once", TestRecordServerPvOneMarkOffsetsOnce)
+	t.Run("server_pv_mark_write_failure_overcounts", TestRecordServerPvMarkWriteFailureOvercounts)
+	t.Run("server_pv_del_failure_overcounts", TestConsumeServerMarkDelFailureOvercounts)
+	t.Run("server_pv_mark_ttl_expiry", TestRecordServerPvMarkTTLExpiry)
+	t.Run("server_pv_bot_not_recorded", TestRecordServerPvBotNotRecorded)
+	t.Run("server_pv_generates_session", TestRecordServerPvGeneratesSession)
+	t.Run("server_pv_server_track_off_no_dedup", TestServerTrackOffNoDedup)
+	t.Run("pending_cookie_sign_and_confirm", TestPendingCookieSignAndConfirm)
+	t.Run("pending_cookie_tamper_rejected", TestPendingCookieTamperRejected)
+	t.Run("pending_cookie_session_mismatch", TestPendingCookieSessionMismatch)
+	t.Run("pending_cookie_empty_secret_disabled", TestPendingCookieEmptySecretDisabled)
+	t.Run("pending_cookie_field_validation", TestPendingCookieFieldValidation)
+	t.Run("pending_cookie_confirm_before_rate_limit", TestPendingConfirmBeforeRateLimit)
+	t.Run("server_mark_key_format", TestServerMarkKeyFormat)
 }
 
 // decodeHeartbeat fails the test unless raw decodes cleanly.

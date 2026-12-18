@@ -23,12 +23,13 @@
 //     fail-closed (backend unavailable is also too_many_requests, v11 stage
 //     19V-3).
 //
-// Persistence is expressed through injected interfaces (RateLimiter, Buffer)
-// so a Valkey adapter can plug in production while MemoryStore backs tests.
-// Out of scope for this slice and left to the integrator: region-code
-// resolution (config.analytics.track_region, off by default), the server-side
-// pageview de-dup marks (recordServerPv / consumeServerMark), the pending-browse
-// HMAC cookie, and the stat_* flush/rollup cron jobs (BufferFlushService).
+// Persistence is expressed through injected interfaces (RateLimiter, Buffer,
+// ServerMark) so a Valkey adapter can plug in production while MemoryStore
+// backs tests. The server-side pageview de-dup marks (RecordServerPV /
+// consumeServerMark) and the pending-browse HMAC cookie (mac_ana_pend) live in
+// serverpv.go. Out of scope for this slice and left to the integrator:
+// region-code resolution (config.analytics.track_region, off by default) and
+// the stat_* flush/rollup cron jobs (BufferFlushService).
 package ingest
 
 import (
@@ -123,6 +124,13 @@ type Config struct {
 	// analytics.rate_limit_visitor). <= 0 disables the visitor bucket.
 	RateLimitVisitor int
 
+	// ServerTrack toggles the server-side pageview de-dup (v11
+	// analytics.server_track, off by default = v10). When on, RecordPV consumes
+	// the mark RecordServerPV leaves for the same session+route, so a page
+	// rendered by the SSR and then re-reported by the front-end beacon counts
+	// once, not twice (issue #839 / issues.md D15「SSR 与浏览器同访问不双计」).
+	ServerTrack bool
+
 	// EventsWhitelist toggles the v11 analytics.events_whitelist switch
 	// (off = v10 regex judgement for event names, no property-key filter).
 	EventsWhitelist bool
@@ -198,34 +206,98 @@ type RecordEventsResult struct {
 
 // Service implements the D15 analytics ingest slice.
 type Service struct {
-	cfg     Config
-	limiter RateLimiter
-	buffer  Buffer
+	cfg        Config
+	limiter    RateLimiter
+	buffer     Buffer
+	serverMark ServerMark
+	// secret is the HMAC signing secret for the mac_ana_pend pending-browse
+	// cookie (v11 uses the database password digest; empty disables the cookie
+	// — no cookie is issued or accepted).
+	secret string
+}
+
+// Option configures a Service.
+type Option func(*Service)
+
+// WithServerMark injects the Valkey de-dup boundary (analytics:ss:*/ and
+// analytics:pend:* keys). The integrator passes a thin go-redis adapter at
+// wiring time; tests use MemoryStore.
+func WithServerMark(sm ServerMark) Option {
+	return func(s *Service) { s.serverMark = sm }
+}
+
+// WithSecret injects the mac_ana_pend HMAC signing secret (v11 derives it from
+// the database password). An empty secret disables the cookie: PendingServerPV
+// returns "" and ConfirmPendingServerPV always rejects.
+func WithSecret(secret string) Option {
+	return func(s *Service) { s.secret = secret }
 }
 
 // New returns a Service backed by the given limiter and buffer. A nil limiter
-// never blocks (no rate limit); a nil buffer drops writes (no-op).
-func New(cfg Config, limiter RateLimiter, buffer Buffer) *Service {
+// never blocks (no rate limit); a nil buffer drops writes (no-op). The
+// server-mark boundary defaults to a no-op (de-dup disabled, over-count
+// preserved) unless WithServerMark is supplied; the pending cookie is disabled
+// unless WithSecret is supplied.
+func New(cfg Config, limiter RateLimiter, buffer Buffer, opts ...Option) *Service {
 	if limiter == nil {
 		limiter = noopLimiter{}
 	}
 	if buffer == nil {
 		buffer = noopBuffer{}
 	}
-	return &Service{cfg: cfg, limiter: limiter, buffer: buffer}
+	s := &Service{cfg: cfg, limiter: limiter, buffer: buffer, serverMark: noopServerMark{}}
+	for _, o := range opts {
+		o(s)
+	}
+	if s.serverMark == nil {
+		s.serverMark = noopServerMark{}
+	}
+	return s
 }
 
 // RecordPV validates-free business path for one pageview. The request body is
 // already key-whitelist / session_id / type validated by DecodePV; this method
-// applies the bot short-circuit, the double rate-limit bucket, IP truncation
-// and the buffer write. It mirrors v11 AnalyticsIngestService::recordPv.
+// applies the bot short-circuit, the double rate-limit bucket, IP truncation,
+// the server-mark de-dup and the buffer write. It mirrors v11
+// AnalyticsIngestService::recordPv without the pending-browse cookie (the
+// mac_ana_pend cookie is wired through RecordPVWithPending).
 func (s *Service) RecordPV(ctx context.Context, ip, userAgent string, req PVRequest) (*RecordPVResult, error) {
+	return s.recordPV(ctx, ip, userAgent, req, "")
+}
+
+// RecordPVWithPending is RecordPV plus the mac_ana_pend pending-browse cookie.
+// When a valid session_id is claimed and the cookie confirms a pending
+// server-rendered browse, the browse is written once and the request returns
+// without consuming a rate-limit slot (the pending confirm runs before
+// guardRate in v11 recordPv). The HTTP adapter reads the mac_ana_pend cookie
+// and calls this instead of RecordPV once wired.
+func (s *Service) RecordPVWithPending(ctx context.Context, ip, userAgent string, req PVRequest, pendingCookie string) (*RecordPVResult, error) {
+	return s.recordPV(ctx, ip, userAgent, req, pendingCookie)
+}
+
+// recordPV mirrors v11 AnalyticsIngestService::recordPv in order: bot
+// short-circuit → pending-browse confirm (before rate limit) → guardRate →
+// server-mark de-dup (after rate limit) → writePv.
+func (s *Service) recordPV(ctx context.Context, ip, userAgent string, req PVRequest, pendingCookie string) (*RecordPVResult, error) {
 	if isBot(userAgent) {
 		return &RecordPVResult{SessionID: resolveSessionID(req.SessionID)}, nil
 	}
+
+	// 待确认浏览确认先于限频：真人首访不因限频丢首次浏览。
+	if req.SessionID != "" && s.ConfirmPendingServerPV(ctx, pendingCookie, ip, userAgent, req.SessionID) {
+		return &RecordPVResult{SessionID: req.SessionID}, nil
+	}
+
 	if err := s.guardRate(domainPV, domainPVVisitor, ip, req.SessionID); err != nil {
 		return nil, err
 	}
+
+	// issue #839：服务端渲染已记过同会话同路由，前端再报一次不重复计数；
+	// 一个标记只抵消一次。
+	if s.cfg.ServerTrack && req.SessionID != "" && s.consumeServerMark(ctx, req.SessionID, req.Route) {
+		return &RecordPVResult{SessionID: req.SessionID}, nil
+	}
+
 	return &RecordPVResult{SessionID: s.writePV(ctx, ip, userAgent, req.SessionID, req.Route, req.ContentRef, req.Source)}, nil
 }
 
