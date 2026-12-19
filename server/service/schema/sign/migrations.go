@@ -24,9 +24,9 @@ const (
 // Migrations returns the three D18 sign tables in ascending version order.
 func Migrations() []versionledger.Migration {
 	return []versionledger.Migration{
-		{Version: VersionSignLog, Name: "sign_log", Up: signLogUp, Down: signLogDown},
-		{Version: VersionSignMilestone, Name: "sign_milestone", Up: signMilestoneUp, Down: signMilestoneDown},
-		{Version: VersionSignMilestoneLog, Name: "sign_milestone_log", Up: signMilestoneLogUp, Down: signMilestoneLogDown},
+		{Version: VersionSignLog, Name: "create_sign_log", Up: signLogUp, Down: signLogDown},
+		{Version: VersionSignMilestone, Name: "create_sign_milestone", Up: signMilestoneUp, Down: signMilestoneDown},
+		{Version: VersionSignMilestoneLog, Name: "create_sign_milestone_log", Up: signMilestoneLogUp, Down: signMilestoneLogDown},
 	}
 }
 

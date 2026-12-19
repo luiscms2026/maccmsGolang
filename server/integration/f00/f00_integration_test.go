@@ -85,6 +85,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
+	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"github.com/go-sql-driver/mysql"
@@ -152,6 +153,9 @@ func expectedLedger() []ledgerRow {
 		{Version: int64(adminbootstrap.VersionUsernameUK), Name: "add_sys_users_username_unique"},
 		{Version: int64(schedule.ScheduleTablesVersion), Name: "create_schedule_tables"},
 		{Version: int64(bufferflush.BufferFlushLogVersion), Name: "create_buffer_flush_log"},
+		{Version: int64(signschema.VersionSignLog), Name: "create_sign_log"},
+		{Version: int64(signschema.VersionSignMilestone), Name: "create_sign_milestone"},
+		{Version: int64(signschema.VersionSignMilestoneLog), Name: "create_sign_milestone_log"},
 	}
 }
 

@@ -296,12 +296,15 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 			t.Fatalf("super-admin wildcard rows = %d, want 1", wildcard)
 		}
 		// 版本化迁移：open_app + admin_audit + username UK + schedule +
-		// buffer_flush_log 共 5 版。
-		if n := countRows(t, db, "schema_migrations"); n != 5 {
-			t.Fatalf("schema_migrations rows = %d, want 5", n)
+		// buffer_flush_log + sign_log/sign_milestone/sign_milestone_log 共 8 版。
+		if n := countRows(t, db, "schema_migrations"); n != 8 {
+			t.Fatalf("schema_migrations rows = %d, want 8", n)
 		}
 		if !db.Migrator().HasTable("buffer_flush_log") {
 			t.Fatal("buffer_flush_log not created by migrations")
+		}
+		if !db.Migrator().HasTable("sign_log") || !db.Migrator().HasTable("sign_milestone") || !db.Migrator().HasTable("sign_milestone_log") {
+			t.Fatal("sign_log / sign_milestone / sign_milestone_log not created by migrations")
 		}
 		// schedule 表 + 锁行播种 + 索引。
 		if !db.Migrator().HasTable("schedule_lock") || !db.Migrator().HasTable("schedule_run") {
