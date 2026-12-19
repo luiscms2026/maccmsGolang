@@ -138,9 +138,10 @@ func (c *Catalog) MenusFor(actions *Set) []string {
 }
 
 // DefaultCatalog returns the D01 baseline permission-point mapping (admin
-// account CRUD, config read/update, theme-display and D17 open-app credential
-// management). It is the canonical seed the wiring phase registers once the
-// D01/D17 routes are mounted; the exact path/method pairs are finalized
+// account CRUD, config read/update, the options dictionary, theme-display and
+// D17 open-app credential management). It is the canonical seed the wiring
+// phase registers once the D01/D17 routes are mounted; the exact path/method
+// pairs are finalized
 // against the mounted router by the integrator. Dynamic `config_scope.<scope>`
 // points are produced with ConfigScopePoint rather than enumerated here.
 //
@@ -238,6 +239,27 @@ func DefaultCatalog() (*Catalog, error) {
 			Group: "open_app",
 			Actions: []Action{
 				{Path: "/admin/open-apps/:id", Method: "DELETE"},
+			},
+		},
+		// D01 options dictionary (01-admin.md A8; v11
+		// app/admin/route/route.php:143,145). GET reads the stored string
+		// array (or factory defaults); PUT replaces the whole value. Menu is
+		// left empty: v11 has no dedicated options menu page — the dictionary
+		// is consumed by the vod/art/manga/website admin forms, so these
+		// points grant API actions without controlling a menu (matching the
+		// open_app treatment until wiring lands).
+		Point{
+			Name:  "options.read",
+			Group: "options",
+			Actions: []Action{
+				{Path: "/admin/options/:key", Method: "GET"},
+			},
+		},
+		Point{
+			Name:  "options.update",
+			Group: "options",
+			Actions: []Action{
+				{Path: "/admin/options/:key", Method: "PUT"},
 			},
 		},
 	)

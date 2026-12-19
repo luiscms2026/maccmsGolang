@@ -456,6 +456,7 @@ func TestDefaultCatalogAndScopePoint(t *testing.T) {
 		"admin.delete", "admin.read", "admin.update",
 		"config.read", "config.update",
 		"open_app.delete", "open_app.read", "open_app.update",
+		"options.read", "options.update",
 		"theme_display.read", "theme_display.update",
 	}
 	if !reflect.DeepEqual(names, wantNames) {
@@ -900,6 +901,232 @@ func TestOpenAppNoDefaultAuthorization(t *testing.T) {
 			if read.AllowsRequest(r.Path, r.Method) {
 				t.Fatalf("read grant must not authorize %s %s", r.Method, r.Path)
 			}
+		}
+	})
+}
+
+// optionsReadActions / optionsUpdateActions mirror the v11 options dictionary
+// routes (app/admin/route/route.php:143,145): read = GET /admin/options/:key,
+// update = PUT /admin/options/:key. Kept as functions so the registered catalog
+// points and the grant/rejection expectations can never drift apart.
+func optionsReadActions() []Action {
+	return []Action{
+		act("/admin/options/:key", "GET"),
+	}
+}
+
+func optionsUpdateActions() []Action {
+	return []Action{
+		act("/admin/options/:key", "PUT"),
+	}
+}
+
+func TestDefaultCatalogOptionsPoints(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("read point registered with GET route", func(t *testing.T) {
+		p, ok := cat.Point("options.read")
+		if !ok {
+			t.Fatal("options.read not registered")
+		}
+		if p.Group != "options" {
+			t.Fatalf("options.read group = %q, want %q", p.Group, "options")
+		}
+		want := NewSet(optionsReadActions()...)
+		got := NewSet(p.Actions...)
+		if !got.Equal(want) {
+			t.Fatalf("options.read actions = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+
+	t.Run("update point registered with PUT route", func(t *testing.T) {
+		p, ok := cat.Point("options.update")
+		if !ok {
+			t.Fatal("options.update not registered")
+		}
+		if p.Group != "options" {
+			t.Fatalf("options.update group = %q, want %q", p.Group, "options")
+		}
+		want := NewSet(optionsUpdateActions()...)
+		got := NewSet(p.Actions...)
+		if !got.Equal(want) {
+			t.Fatalf("options.update actions = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+
+	t.Run("resolve read only yields read action", func(t *testing.T) {
+		got, err := cat.Resolve([]string{"options.read"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := NewSet(optionsReadActions()...)
+		if !got.Equal(want) {
+			t.Fatalf("Resolve(options.read) = %v, want %v", got.Actions(), want.Actions())
+		}
+	})
+
+	t.Run("options points control no menu", func(t *testing.T) {
+		// v11 has no dedicated options menu page: the dictionary is consumed
+		// by the vod/art/manga/website admin forms, so an options grant must
+		// not make any menu visible.
+		if got := cat.MenusFor(NewSet(optionsReadActions()...)); len(got) != 0 {
+			t.Fatalf("MenusFor(options.read) = %v, want empty", got)
+		}
+		if got := cat.MenusFor(NewSet(optionsUpdateActions()...)); len(got) != 0 {
+			t.Fatalf("MenusFor(options.update) = %v, want empty", got)
+		}
+	})
+}
+
+func TestOptionsRestrictedGrant(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var svc Service
+
+	// An ordinary admin holding exactly the options.read point.
+	readOnly := NewSet(optionsReadActions()...)
+
+	t.Run("read holder can grant read", func(t *testing.T) {
+		if err := svc.ValidateGrantPoints(cat, readOnly, []string{"options.read"}); err != nil {
+			t.Fatalf("ValidateGrantPoints(read->read) = %v, want nil", err)
+		}
+	})
+
+	t.Run("read holder cannot grant update", func(t *testing.T) {
+		err := svc.ValidateGrantPoints(cat, readOnly, []string{"options.update"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+		var v *Violation
+		if !errors.As(err, &v) {
+			t.Fatalf("error is not *Violation: %T", err)
+		}
+		want := NewSet(optionsUpdateActions()...).Actions()
+		if !reflect.DeepEqual(v.Actions, want) {
+			t.Fatalf("Violation.Actions = %v, want %v", v.Actions, want)
+		}
+	})
+
+	t.Run("update holder cannot grant read (asymmetric)", func(t *testing.T) {
+		updateOnly := NewSet(optionsUpdateActions()...)
+		if err := svc.ValidateGrantPoints(cat, updateOnly, []string{"options.update"}); err != nil {
+			t.Fatalf("ValidateGrantPoints(update->update) = %v, want nil", err)
+		}
+		err := svc.ValidateGrantPoints(cat, updateOnly, []string{"options.read"})
+		if code := ViolationCode(err); code != CodeGrantExceedsSelf {
+			t.Fatalf("ViolationCode() = %q, want %q", code, CodeGrantExceedsSelf)
+		}
+	})
+
+	t.Run("super admin can grant both points", func(t *testing.T) {
+		super := NewSet(Wildcard)
+		if err := svc.ValidateGrantPoints(cat, super, []string{"options.read", "options.update"}); err != nil {
+			t.Fatalf("ValidateGrantPoints(super->all) = %v, want nil", err)
+		}
+	})
+}
+
+func TestOptionsNoDefaultAuthorization(t *testing.T) {
+	cat, err := DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The catalog is a registry, not a grant. Registering options.* must not
+	// authorize any ordinary role: an empty role and an unrelated role both
+	// deny every options request at runtime (AllowsRequest uses keyMatch2 so
+	// :key matches a concrete segment).
+	readRequests := []Action{
+		act("/admin/options/vod_year", "GET"),
+	}
+	writeRequests := []Action{
+		act("/admin/options/vod_year", "PUT"),
+	}
+
+	t.Run("empty role authorizes no options request", func(t *testing.T) {
+		empty := NewSet()
+		for _, r := range append(readRequests, writeRequests...) {
+			if empty.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("empty role must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
+
+	t.Run("unrelated role authorizes no options request", func(t *testing.T) {
+		unrelated := NewSet(act("/admin/config/:scope", "GET"))
+		for _, r := range append(readRequests, writeRequests...) {
+			if unrelated.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("config-only role must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
+
+	t.Run("reverse mapping shows no implicit grant", func(t *testing.T) {
+		// PointsFor(empty) must not report options.* — the catalog does not
+		// confer anything just by containing the points.
+		if got := cat.PointsFor(NewSet()); len(got) != 0 {
+			t.Fatalf("PointsFor(empty) = %v, want empty (no default grant)", got)
+		}
+	})
+
+	t.Run("explicit read grant authorizes only GET", func(t *testing.T) {
+		read, err := cat.Resolve([]string{"options.read"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range readRequests {
+			if !read.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("read grant must authorize %s %s", r.Method, r.Path)
+			}
+		}
+		for _, r := range writeRequests {
+			if read.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("read grant must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
+
+	t.Run("explicit update grant authorizes only PUT", func(t *testing.T) {
+		update, err := cat.Resolve([]string{"options.update"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range writeRequests {
+			if !update.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("update grant must authorize %s %s", r.Method, r.Path)
+			}
+		}
+		for _, r := range readRequests {
+			if update.AllowsRequest(r.Path, r.Method) {
+				t.Fatalf("update grant must not authorize %s %s", r.Method, r.Path)
+			}
+		}
+	})
+
+	t.Run("reverse mapping recovers options points from their actions", func(t *testing.T) {
+		readSet, err := cat.Resolve([]string{"options.read"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cat.PointsFor(readSet); !reflect.DeepEqual(got, []string{"options.read"}) {
+			t.Fatalf("PointsFor(options.read actions) = %v, want [options.read]", got)
+		}
+		updateSet, err := cat.Resolve([]string{"options.update"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := cat.PointsFor(updateSet); !reflect.DeepEqual(got, []string{"options.update"}) {
+			t.Fatalf("PointsFor(options.update actions) = %v, want [options.update]", got)
+		}
+		both := NewSet(optionsReadActions()...)
+		both.Add(optionsUpdateActions()[0])
+		if got := cat.PointsFor(both); !reflect.DeepEqual(got, []string{"options.read", "options.update"}) {
+			t.Fatalf("PointsFor(both) = %v, want [options.read options.update]", got)
 		}
 	})
 }
