@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="{{.RobotsValue}}">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
+{{end}}
+</head>
+<body class="k-page k-downer">
+<header class="k-page__bar">
+  <a class="k-page__back" href="{{.BackHref}}" aria-label="返回">‹</a>
+  <span class="k-page__bar-title">{{.BarTitle}}</span>
+</header>
+
+<div class="k-detail">
+  <div class="k-detail__cover">
+    <img src="{{.Vod.PicValue}}" alt="{{.Vod.Name}}" loading="lazy" decoding="async">
+  </div>
+  <div class="k-detail__body">
+    <h1 class="k-detail__title">{{.Vod.Name}}</h1>
+    {{if .Vod.Remarks}}<span class="k-lcard__tag">{{.Vod.Remarks}}</span>{{end}}
+    {{if .Vod.Tags}}<p class="k-detail__tags">{{range .Vod.Tags}}{{if .}}<span>{{.}}</span>{{end}}{{end}}</p>{{end}}
+    {{if .Vod.MetaLine}}<p class="k-detail__sub">{{.Vod.MetaLine}}</p>{{end}}
+  </div>
+</div>
+
+{{if .Episode.URL}}
+<section class="k-downer__current" aria-label="当前下载">
+  <strong>{{.Vod.Name}}{{if .Episode.Name}} {{.Episode.Name}}{{end}}</strong>
+  <div><a id="downer-url" href="{{.Episode.URL}}" rel="nofollow noopener" target="_blank">{{.Episode.URL}}</a></div>
+</section>
+{{else}}
+<div class="k-rail-empty">{{.EmptyValue}}</div>
+{{end}}
+
+{{if .Source.URLs}}
+<section class="k-downer__list" aria-label="选集">
+  <div class="k-downer__head"><span>{{.Source.ShowNameValue}}</span></div>
+  <ul class="k-downer__list-ul">
+    {{range .Source.URLs}}<li><a href="{{$.EpisodeHref .}}"{{if eq .NID $.Episode.NID}} class="active"{{end}}>{{.Name}}</a></li>{{end}}
+  </ul>
+</section>
+{{end}}
+</body>
+</html>

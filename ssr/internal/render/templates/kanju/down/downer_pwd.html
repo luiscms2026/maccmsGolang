@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="{{.RobotsValue}}">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+</head>
+<body class="k-page k-downer-pwd">
+<header class="k-page__bar">
+  <a class="k-page__back" href="{{.BackHref}}" aria-label="返回">‹</a>
+  <span class="k-page__bar-title">{{.BarTitle}}</span>
+</header>
+
+<div class="k-pwd-box" id="vod-pwd-gate" data-action="{{.PasswordAction}}" data-dimension="down">
+  <p class="k-pwd-box__hint">访问此数据需要密码</p>
+  <form class="k-pwd-box__form" id="vod-pwd-form" method="post" action="{{.PasswordAction}}">
+    <input type="password" name="pwd" placeholder="请在此输入访问密码" autocomplete="off" aria-label="访问密码">
+    <button type="submit">确认</button>
+  </form>
+  {{if or .Password.URL .Password.Text}}
+  <div class="k-pwd-box__tip">
+    {{if .Password.URL}}<a href="{{.Password.URL}}" target="_blank" rel="nofollow noopener">点击获取密码</a>{{end}}
+    {{if .Password.Text}}<span>密码：{{.Password.Text}}</span>{{end}}
+  </div>
+  {{end}}
+</div>
+</body>
+</html>
