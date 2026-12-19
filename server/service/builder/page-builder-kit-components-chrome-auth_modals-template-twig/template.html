@@ -1,0 +1,37 @@
+{{- define "modal" -}}
+<div class="auth-modal" data-auth-modal="{{ .ID }}" hidden aria-hidden="true">
+  <div class="auth-modal__backdrop" data-auth-close tabindex="-1" aria-hidden="true"></div>
+  <div class="auth-modal__dialog{{ if .DialogWide }} auth-modal__dialog--wide{{ end }}" role="dialog" aria-modal="true" aria-labelledby="{{ .TitleID }}">
+    <div class="auth-card{{ if .CardRecovery }} auth-card--recovery{{ end }}">
+      <button type="button" class="auth-modal__close" data-auth-close data-lang-aria-label="{{ .CloseLabelLang }}" aria-label="{{ .CloseLabel }}">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="auth-card__visual{{ if .Tint }} auth-card__visual--tint{{ end }}{{ if .TintM }} auth-card__visual--tint-m{{ end }}" aria-hidden="true">
+        <picture>
+          <source media="(max-width: 640px)" data-pb-auth-hero-srcset="{{ .HeroMobileSrc }}">
+          <img class="auth-card__art" data-pb-auth-hero-src="{{ .HeroSrc }}" alt="" width="512" height="768" decoding="async">
+        </picture>
+        <div class="auth-card__visual-shade"></div>
+        <div class="auth-card__brand">
+          <img class="auth-card__logo" src="{{ .Logo }}" alt="" width="40" height="40" decoding="async">
+          <p class="auth-card__welcome"{{ if .WelcomeLang }} data-lang="{{ .WelcomeLang }}"{{ end }}>{{ .Welcome }}</p>
+          <p class="auth-card__hint"{{ if .HintLang }} data-lang="{{ .HintLang }}"{{ end }}>{{ .Hint }}</p>
+        </div>
+      </div>
+      <div class="auth-card__body">
+        <header class="auth-card__head{{ if .HeadCompact }} auth-card__head--compact{{ end }}">
+          <h2 class="auth-card__title" id="{{ .TitleID }}" data-lang="{{ .TitleLang }}">{{ .TitleText }}</h2>{{ if .Subtitle }}
+          <p class="auth-card__sub"{{ if .SubtitleLang }} data-lang="{{ .SubtitleLang }}"{{ end }}>{{ .Subtitle }}</p>{{ end }}
+        </header>
+        {{ .Body }}
+        <footer class="auth-card__foot">{{ if .FootFindpass }}
+          <a class="auth-card__link" href="#" data-auth-switch="login" data-lang="{{ .FootLang }}">{{ .FootText }}</a>{{ end }}</footer>
+      </div>
+    </div>
+  </div>
+</div>
+{{- end -}}
+<div class="pb-auth-modals" data-component="auth_modals">
+{{ template "modal" .Login }}
+{{ template "modal" .Findpass }}
+</div>
