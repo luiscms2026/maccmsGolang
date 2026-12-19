@@ -62,6 +62,18 @@ type Tx interface {
 	// matched=false when the row no longer has status `from` (a 0-row conditional
 	// update), and nil error otherwise.
 	UpdateStatus(id int64, from Status, u StatusUpdate) (bool, error)
+	// ValueMatches reports whether the current persisted value for (mid, rid,
+	// typ) still equals the value a write of `suggested` would produce (i.e.
+	// what accept wrote). The store owns this comparison because it knows how
+	// accept persisted the value: for tag it resolves the suggested names
+	// against the tag table using the database's own collation and compares the
+	// resolved id list against the current content_tag rows (order-sensitive),
+	// so the accept-side per-name normalization and collation de-duplication are
+	// not mistaken for a manual edit; for every other type it is
+	// valuesEqual(current, adoptValue(typ, suggested)). It must be read-only
+	// (never create rows or write content). A missing content row is not an
+	// error here — the caller already gates on ContentValue for that.
+	ValueMatches(mid, rid int64, typ, suggested string) (bool, error)
 }
 
 // Repository is the persistence boundary for the suggestion slice. The
@@ -393,6 +405,21 @@ func (t *memTx) UpdateStatus(id int64, from Status, u StatusUpdate) (bool, error
 		r.ProcessedAt = &u.At
 	}
 	return true, nil
+}
+
+// ValueMatches implements Tx. The in-memory store persists a tag as the raw
+// adopted string (no tag table / collation), so the comparison is the plain
+// valuesEqual(current, adoptValue(typ, suggested)) the GORM adapter performs
+// for content columns; there is no collation de-duplication to emulate here.
+func (t *memTx) ValueMatches(mid, rid int64, typ, suggested string) (bool, error) {
+	current, ok, err := t.m.contentValueLocked(mid, rid, typ)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, nil
+	}
+	return valuesEqual(current, adoptValue(typ, suggested)), nil
 }
 
 // clone returns a defensive copy of a row (shallow pointer fields are copied by

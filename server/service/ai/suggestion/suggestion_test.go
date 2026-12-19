@@ -789,3 +789,91 @@ func TestBatchAcceptAbortsOnUnexpectedRepositoryError(t *testing.T) {
 		t.Fatalf("B status = %v, must stay pending", snap.Status)
 	}
 }
+
+// errDeadlockSentinel emulates the GORM adapter's retryable deadlock error
+// (MySQL 1213). It is distinct from a suggestion.Error so the Service treats it
+// as a raw persistence failure and lets the repository roll back + retry.
+var errDeadlockSentinel = errors.New("suggestion: simulated deadlock")
+
+// deadlockRetryingStore wraps MemoryStore and emulates GormStore's
+// runWithDeadlockRetry: when the callback surfaces errDeadlockSentinel the
+// (already rolled-back) transaction is retried exactly once, so the Service's
+// callback is invoked twice for one logical operation.
+type deadlockRetryingStore struct {
+	*MemoryStore
+	injectOnRID int64 // first WriteValue for this rid fails with the sentinel
+	injected    bool
+	attempts    int
+}
+
+func (s *deadlockRetryingStore) Transact(ctx context.Context, fn func(tx Tx) error) error {
+	for {
+		s.attempts++
+		err := s.MemoryStore.Transact(ctx, func(tx Tx) error {
+			return fn(&deadlockTx{Tx: tx, store: s})
+		})
+		if err == nil || !errors.Is(err, errDeadlockSentinel) || s.attempts >= 2 {
+			return err
+		}
+	}
+}
+
+type deadlockTx struct {
+	Tx
+	store *deadlockRetryingStore
+}
+
+func (t *deadlockTx) WriteValue(mid, rid int64, typ, value string) error {
+	if !t.store.injected && rid == t.store.injectOnRID {
+		t.store.injected = true
+		return errDeadlockSentinel
+	}
+	return t.Tx.WriteValue(mid, rid, typ, value)
+}
+
+// TestBatchAcceptDeadlockRetryNoDuplicateResults pins the deadlock-retry
+// idempotency contract: when the repository retries a rolled-back transaction,
+// BatchAccept must return each accepted/failed id exactly once and fire exactly
+// one invalidation per accepted row (the rolled-back attempt's results must not
+// leak into the committed attempt's results).
+func TestBatchAcceptDeadlockRetryNoDuplicateResults(t *testing.T) {
+	store := NewMemoryStore()
+	clk := &clock{t: t0}
+	inval := &recordingInvalidator{}
+	retry := &deadlockRetryingStore{MemoryStore: store, injectOnRID: 8}
+	svc := New(retry, func() Config { return enabledCfg() }, &fakeSubmitter{}, inval)
+	svc.now = clk.now
+
+	store.SeedContent(midVod, 7, map[string]string{"blurb": "旧A", "name": "A"})
+	store.SeedContent(midVod, 8, map[string]string{"blurb": "旧B", "name": "B"})
+	sugA, sugB := "新A", "新B"
+	sidA := store.SeedSuggestion(Suggestion{Mid: midVod, RID: 7, Type: TypeSummary, Status: StatusPending, OriginalValue: "旧A", SuggestedValue: &sugA})
+	sidB := store.SeedSuggestion(Suggestion{Mid: midVod, RID: 8, Type: TypeSummary, Status: StatusPending, OriginalValue: "旧B", SuggestedValue: &sugB})
+
+	res, err := svc.BatchAccept(context.Background(), []BatchItem{
+		{ID: sidA, ConfirmToken: ConfirmToken(*store.Snapshot(sidA))},
+		{ID: sidB, ConfirmToken: ConfirmToken(*store.Snapshot(sidB))},
+	}, 2, int64Ptr(1))
+	if err != nil {
+		t.Fatalf("BatchAccept: %v", err)
+	}
+	if retry.attempts != 2 {
+		t.Fatalf("attempts = %d, want 2 (deadlock + one retry)", retry.attempts)
+	}
+	if len(res.Accepted) != 2 || res.Accepted[0] != sidA || res.Accepted[1] != sidB {
+		t.Fatalf("accepted = %v, want [%d %d] with no duplicates", res.Accepted, sidA, sidB)
+	}
+	if len(res.Failed) != 0 {
+		t.Fatalf("failed = %v, want empty", res.Failed)
+	}
+	if calls := inval.Calls(); len(calls) != 2 {
+		t.Fatalf("invalidations = %v, want exactly 2 (one per accepted, no dup)", calls)
+	}
+	// The committed attempt's writes are present exactly once.
+	if got, _ := store.ContentField(midVod, 7, "blurb"); got != "新A" {
+		t.Fatalf("A blurb = %q, want 新A", got)
+	}
+	if got, _ := store.ContentField(midVod, 8, "blurb"); got != "新B" {
+		t.Fatalf("B blurb = %q, want 新B", got)
+	}
+}

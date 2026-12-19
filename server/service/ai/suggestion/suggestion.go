@@ -17,9 +17,12 @@
 //     bare read-then-write.
 //   - revoke() is only allowed within config.ai_content.revoke_window_minutes
 //     (default 60) of processed_at, and only while the current content value is
-//     still byte-identical to the suggested value after trim() (valuesEqual) —
-//     an expired window is 422 ai_suggestion_revoke_window_closed and a
-//     changed value is 409 ai_suggestion_value_stale.
+//     still equal to the value accept wrote — content columns compare byte-wise
+//     after trim (valuesEqual), while a tag defers to the store's own comparison
+//     (Tx.ValueMatches) so the database collation, per-name normalization and
+//     truncation accept applies are not mistaken for a manual edit — an expired
+//     window is 422 ai_suggestion_revoke_window_closed and a changed value is
+//     409 ai_suggestion_value_stale.
 //   - batchAccept() re-computes each row's sha256 confirm_token
 //     (id|status|original_value|suggested_value) and rejects the whole batch
 //     with 409 ai_suggestion_batch_confirm_stale if any single token differs,

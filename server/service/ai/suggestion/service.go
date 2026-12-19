@@ -247,11 +247,12 @@ func (s *Service) Reject(ctx context.Context, id int64, adminID *int64) (*Sugges
 
 // Revoke implements POST /admin/ai/suggestions/{id}/revoke (v11 revoke(), :580):
 // lock the row, require accepted, enforce the revoke window (processed_at +
-// revoke_window_minutes, default 60) and valuesEqual(current, suggested_value),
-// write the original value back, conditionally flip accepted→reverted, and fire
-// invalidateAfterApply after commit. Expired → ai_suggestion_revoke_window_closed
-// (422); a changed current value → ai_suggestion_value_stale (409); a
-// non-accepted row → ai_suggestion_not_accepted.
+// revoke_window_minutes, default 60) and the store's value-still-unchanged
+// comparison (Tx.ValueMatches), write the original value back, conditionally
+// flip accepted→reverted, and fire invalidateAfterApply after commit. Expired →
+// ai_suggestion_revoke_window_closed (422); a changed current value →
+// ai_suggestion_value_stale (409); a non-accepted row →
+// ai_suggestion_not_accepted.
 func (s *Service) Revoke(ctx context.Context, id int64, adminID *int64) (*Suggestion, error) {
 	var mid, rid int64
 	err := s.repo.Transact(ctx, func(tx Tx) error {
@@ -268,7 +269,7 @@ func (s *Service) Revoke(ctx context.Context, id int64, adminID *int64) (*Sugges
 			return ErrRevokeWindowClosed
 		}
 
-		current, ok, err := tx.ContentValue(mid, rid, row.Type)
+		_, ok, err := tx.ContentValue(mid, rid, row.Type)
 		if err != nil {
 			return err
 		}
@@ -279,11 +280,19 @@ func (s *Service) Revoke(ctx context.Context, id int64, adminID *int64) (*Sugges
 		if row.SuggestedValue != nil {
 			suggested = *row.SuggestedValue
 		}
-		// Compare against the value that accept actually wrote (adoptValue:
-		// summary/tag trimmed+truncated), not the raw suggested_value. Otherwise
-		// an untouched >255-rune summary (or >100-rune tag) would look "stale"
-		// forever and could never be revoked inside the window.
-		if !valuesEqual(current, adoptValue(row.Type, suggested)) {
+		// The store owns the "value still unchanged" comparison (Tx.ValueMatches)
+		// because it knows how accept persisted the value: for a tag it resolves
+		// the suggested names against the tag table using the database's own
+		// collation (so the accept-side trim/whitespace-collapse/truncation and
+		// collation de-duplication are not mistaken for a manual edit, and an
+		// untouched >255-rune summary / >100-rune tag stays revocable); content
+		// columns compare byte-wise after trim, which still catches any real
+		// edit including a case-only change.
+		match, err := tx.ValueMatches(mid, rid, row.Type, suggested)
+		if err != nil {
+			return err
+		}
+		if !match {
 			return ErrValueStale
 		}
 
@@ -339,6 +348,16 @@ func (s *Service) BatchAccept(ctx context.Context, items []BatchItem, expectedCo
 	var failed []FailedItem
 
 	err := s.repo.Transact(ctx, func(tx Tx) error {
+		// Reset per attempt: the repository may re-run this callback when a
+		// transaction rolls back with a retryable deadlock (MySQL 1213 /
+		// SQLSTATE 40001). A rolled-back attempt's writes are gone, so any
+		// locked rows / accepted / failed accumulated there must not leak into
+		// — or duplicate — the committed attempt's results (v11 batchAccept
+		// keeps $accepted/$failed local to the Db::transaction closure).
+		locked = make(map[int64]*Suggestion, len(items))
+		accepted = nil
+		failed = nil
+
 		for _, it := range items {
 			row, err := tx.LockRow(it.ID)
 			if err != nil {
