@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-manga-channel">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div id="manga_index_page" class="manga-channel">
+  {{if .HasMosaic}}
+  <section class="mc-mosaic pb-manga-mosaic" data-component="manga_mosaic_hero" data-mc-mosaic aria-label="推荐拼贴">
+    <div class="mc-mosaic__viewport">
+      <div class="mc-mosaic__track">
+        <div class="mc-mosaic__group is-focus" data-group="0">
+        {{range $i, $c := .MosaicCards}}
+          {{if or (eq $c.Pos 1) (eq $c.Pos 4)}}<div class="mc-mosaic__stack">{{end}}
+          {{if eq $c.Pos 3}}<div class="mc-mosaic__slot">{{end}}
+          <a class="mc-mosaic__card mc-mosaic__card--{{$c.Shape}}" href="{{$c.URL}}" data-i="{{$i}}" title="{{$c.Title}}">
+            <span class="mc-mosaic__cover" style="background-image:url('{{$c.Pic}}')"></span>
+            {{if eq $c.Shape "tall"}}
+            <span class="mc-mosaic__shade"></span>
+            <span class="mc-mosaic__meta">
+              <span class="mc-mosaic__thumb" style="background-image:url('{{$c.Pic}}')"></span>
+              <span class="mc-mosaic__meta-body">
+                <strong>{{$c.Title}}</strong>
+                {{if $c.Tag}}<span class="mc-mosaic__tag">{{$c.Tag}}</span>{{end}}
+                {{if $c.MosaicMeta}}<em>{{$c.MosaicMeta}}</em>{{end}}
+              </span>
+            </span>
+            {{end}}
+          </a>
+          {{if eq $c.Pos 3}}</div>{{end}}
+          {{if or (eq $c.Pos 2) (eq $c.Pos 5)}}</div>{{end}}
+        {{end}}
+        {{if .MosaicTrailingClose}}</div>{{end}}
+        </div>
+      </div>
+    </div>
+  </section>
+  {{end}}
+
+  <div class="manga-channel__body">
+    {{if .TypeItems}}
+    <nav class="manga-channel__cats" aria-label="漫画分类">
+      {{range .TypeItems}}<a class="manga-channel__cat" href="{{.URL}}" data-channel-type-exit="1">{{.Name}}</a>
+      {{end}}
+    </nav>
+    {{else if .HasFilterLink}}
+    <div class="manga-channel__exit">
+      <a href="{{.TypeRoot.URL}}" data-channel-type-exit="1"><span>进入分类筛选</span>{{if .TypeRoot.Name}} · {{.TypeRoot.Name}}{{end}}</a>
+    </div>
+    {{end}}
+
+    {{if .HasPick}}
+    <section class="mc-sec mc-sec--pick" data-component="manga_home_spotlight" data-mc-pick aria-labelledby="mc-pick-h">
+      <header class="mc-sec__head">
+        <div class="mc-sec__intro">
+          <h2 class="mc-sec__title" id="mc-pick-h">为你推荐</h2>
+          <p class="mc-sec__sub">Pick 你的最爱</p>
+        </div>
+      </header>
+      <div class="mc-spot">
+        <div class="mc-spot__box">
+          <a class="mc-spot__bg-wrap" data-spot-art href="{{.PickItem.URL}}" aria-label="{{.PickItem.Title}}">
+            <span class="mc-spot__bg" data-spot-bg data-current="{{.PickItem.Pic}}" style="background-image:url('{{.PickItem.Pic}}')"></span>
+          </a>
+          <div class="mc-spot__shade" aria-hidden="true"></div>
+          <div class="mc-spot__top">
+            <div class="mc-spot__meta">
+              <h3 class="mc-spot__name" data-spot-name>{{.PickItem.Title}}</h3>
+              <div class="mc-spot__tags" data-spot-tags>
+                {{if .PickItem.Remarks}}<span>{{.PickItem.Remarks}}</span>{{end}}
+                {{if .PickItem.Author}}<span>{{.PickItem.Author}}</span>{{end}}
+              </div>
+            </div>
+            <a class="mc-spot__hero" data-spot-art href="{{.PickItem.URL}}" aria-hidden="true" tabindex="-1">
+              <span class="mc-spot__hero-img" data-spot-img style="background-image:url('{{.PickItem.Pic}}')"></span>
+            </a>
+          </div>
+          <div class="mc-spot__body">
+            {{if .PickItem.Blurb}}<p class="mc-spot__desc" data-spot-desc>{{.PickItem.Blurb}}</p>{{else}}<p class="mc-spot__desc" data-spot-desc><span>暂无简介</span></p>{{end}}
+            {{if .HasPickThumbs}}
+            <div class="mc-spot__thumbs" role="tablist" aria-label="切换推荐">
+              {{range $i, $t := .PickThumbs}}
+              <button type="button"
+                class="mc-spot__thumb{{if eq $i 0}} is-on{{end}}"
+                data-i="{{$i}}"
+                data-name="{{$t.Title}}"
+                data-desc="{{$t.Blurb}}"
+                data-href="{{$t.URL}}"
+                data-img="{{$t.Pic}}"
+                data-tags="{{$t.TagsCSV}}"
+                style="background-image:url('{{$t.Pic}}')"
+                aria-label="{{$t.Title}}"
+                aria-selected="{{if eq $i 0}}true{{else}}false{{end}}"></button>
+              {{end}}
+            </div>
+            {{end}}
+            <a class="mc-spot__cta" data-spot-link href="{{.PickItem.URL}}">立即阅读</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    {{end}}
+
+    {{if .HasHot}}
+    <section class="mc-sec" aria-labelledby="mc-buzz-h">
+      <header class="mc-sec__head">
+        <div class="mc-sec__intro">
+          <h2 class="mc-sec__title" id="mc-buzz-h">全网热议</h2>
+          <p class="mc-sec__sub">恭喜你发现宝藏</p>
+        </div>
+        {{if .HasFilterLink}}<a class="mc-sec__more" href="{{.TypeRoot.URL}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      <div class="mc-row" role="list">
+        {{range .HotItems}}
+        <a class="mc-row__item" role="listitem" href="{{.URL}}" title="{{.Title}}">
+          <span class="mc-row__cover" style="background-image:url('{{.Pic}}')">
+            {{if .Remarks}}<i>{{.Remarks}}</i>{{end}}
+          </span>
+          <strong>{{.Title}}</strong>
+          <em>{{.RowMeta}}</em>
+        </a>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if .HasLatest}}
+    <section class="mc-sec" aria-labelledby="mc-latest-h">
+      <header class="mc-sec__head">
+        <div class="mc-sec__intro">
+          <h2 class="mc-sec__title" id="mc-latest-h">最近更新</h2>
+          <p class="mc-sec__sub">追更不间断</p>
+        </div>
+        {{if .HasFilterLink}}<a class="mc-sec__more" href="{{.TypeRoot.URL}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      <div class="mc-row" role="list">
+        {{range .LatestItems}}
+        <a class="mc-row__item" role="listitem" href="{{.URL}}" title="{{.Title}}">
+          <span class="mc-row__cover" style="background-image:url('{{.Pic}}')">
+            {{if .Remarks}}<i>{{.Remarks}}</i>{{end}}
+          </span>
+          <strong>{{.Title}}</strong>
+          <em>{{.RowMeta}}</em>
+        </a>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+
+    {{if .HasRank}}
+    <section class="mc-sec mc-sec--rank" id="manga-channel-hot" aria-labelledby="mc-rank-h">
+      <header class="mc-sec__head">
+        <div class="mc-sec__intro">
+          <h2 class="mc-sec__title" id="mc-rank-h">热门排行</h2>
+          <p class="mc-sec__sub">本周人气精选</p>
+        </div>
+        {{if .HasFilterLink}}<a class="mc-sec__more" href="{{.TypeRoot.URL}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      <ol class="mc-rank">
+        {{range $i, $item := .RankItems}}
+        <li>
+          <a class="mc-rank__card" href="{{$item.URL}}" data-rank="{{$.RankAt $i}}">
+            <span class="mc-rank__n" aria-hidden="true">{{$.RankAt $i}}</span>
+            <span class="mc-rank__cover" style="background-image:url('{{$item.Pic}}')"></span>
+            <strong class="mc-rank__name">{{$item.Title}}</strong>
+            <em class="mc-rank__meta">{{$item.RankMeta}}</em>
+          </a>
+        </li>
+        {{end}}
+      </ol>
+    </section>
+    {{else if .HasEmptyState}}
+    <div class="manga-channel__empty"><span>暂无漫画，请稍后再来</span></div>
+    {{end}}
+  </div>
+</div>
+</main>
+</body>
+</html>
