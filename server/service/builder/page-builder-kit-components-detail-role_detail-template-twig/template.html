@@ -1,0 +1,38 @@
+<div class="pb-entity-detail" data-component="role_detail">
+  <nav class="pb-entity-detail__crumb mac-crumb" aria-label="breadcrumb">
+    <a href="{{ .Path }}" data-lang="string_home">首页</a>
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <a href="{{ .RoleIndexURL }}" data-lang="string_role">角色</a>
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <span class="pb-entity-detail__crumb-cur">{{ .Title }}</span>
+  </nav>
+
+  <header class="pb-entity-detail__head">
+    <div class="pb-entity-detail__pic" data-label="{{ .DataLabel }}">
+      <img src="{{ .Cover }}" alt="{{ .Title }}" width="180" height="180" decoding="async" fetchpriority="high" loading="eager" onerror="this.classList.add('is-broken'); this.removeAttribute('src');">
+    </div>
+    <div class="pb-entity-detail__body">
+      <h1 class="pb-entity-detail__title">{{ .Title }}</h1>
+      <dl class="pb-entity-detail__meta-dl">
+        {{ if .HasActor }}<dt data-lang="site_map_actor">演员</dt><dd>{{ .ActorHTML }}</dd>{{ end }}
+        {{ if .HasRemarks }}<dt data-lang="mall_remarks">备注</dt><dd>{{ .Remarks }}</dd>{{ end }}
+      </dl>
+    </div>
+  </header>
+
+  {{ if .ShowIntro }}
+  <section class="pb-entity-detail__panel" id="role-intro">
+    <h2 class="pb-entity-detail__panel-title" data-lang="string_intro_short">介绍</h2>
+    <div class="pb-entity-detail__panel-body prose">{{ .Content }}</div>
+  </section>
+  {{ end }}
+
+  {{ if .HasVods }}
+  <section class="pb-entity-detail__panel pb-entity-detail__vod pb-cover pb-cover--poster-h pb-cover--landscape" id="role-vod">
+    <h2 class="pb-entity-detail__panel-title"{{ if .DataLang }} data-lang="{{ .DataLang }}"{{ end }}>{{ .VodTitle }}</h2>
+    <div class="bili-grid pb-entity-detail__grid">
+      {{ range .Cards }}{{ . }}{{ end }}
+    </div>
+  </section>
+  {{ end }}
+</div>
