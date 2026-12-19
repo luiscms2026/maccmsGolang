@@ -1,0 +1,10 @@
+<section class="pb-friend-links" data-component="friend_links">
+  <h2 class="pb-friend-links__title" data-lang="string_friend_link">友情链接</h2>
+  <ul class="pb-friend-links__list">
+{{- range .Links }}
+    <li class="pb-friend-links__item">
+      <a class="pb-friend-links__link{{ if .IsLogo }} pb-friend-links__link--logo{{ end }}" href="{{ .URL }}" rel="noopener noreferrer" target="_blank"{{ if .Name }} title="{{ .Name }}"{{ end }}>{{ if .IsLogo }}<img class="pb-friend-link-logo" src="{{ .LogoSrc }}" alt="{{ .Name }}" decoding="async" loading="lazy">{{ else }}{{ .Name }}{{ end }}</a>
+    </li>
+{{- end }}
+  </ul>
+</section>
