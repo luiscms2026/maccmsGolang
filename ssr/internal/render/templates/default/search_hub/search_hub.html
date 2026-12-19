@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="search-hub-body">
+<main class="site-main">
+  <div class="member-wrap">
+    <div class="container">
+      <div class="row">
+        <div class="pannel clearfix">
+          <form class="search-hub" id="searchHubForm" method="get" action="{{.SearchActionOr}}"{{if .HasAskAI}} data-ai-url="{{.AskAI.URL}}"{{end}}>
+            <input type="text" name="wd" id="searchHubWd" placeholder="{{.PlaceholderOr}}" data-placeholder="ui_e2f8ff1023" autofocus>
+            {{if .HasAskAI}}
+            <label class="search-hub__ask-ai"><input type="checkbox" id="searchHubAskAi" autocomplete="off"> <span>{{.AskAI.Label}}</span></label>
+            {{end}}
+            <button data-lang="string_search" type="submit">{{.SubmitLabelOr}}</button>
+          </form>
+          <section class="search-hub__section search-hub__history" id="searchHubHistory" hidden aria-labelledby="searchHubHistoryTitle">
+            <div class="search-hub__section-head">
+              <h2 class="search-hub__section-title" id="searchHubHistoryTitle" data-lang="string_search_history">搜索历史</h2>
+              <button type="button" class="search-hub__history-clear" id="searchHubHistoryClear" data-lang="string_qk" title="清空" data-title="string_qk" aria-label="清空搜索历史" data-aria-label="ui_1aaedfdf70">清空</button>
+            </div>
+            <div class="search-hub__history-body">
+              <div class="search-hub__tags" id="searchHubHistoryTags"></div>
+              <div class="search-hub__history-toggle-wrap">
+                <button type="button" class="search-hub__history-toggle" id="searchHubHistoryToggle" aria-expanded="false" aria-label="展开或收起历史" data-aria-label="ui_215b3e6931">
+                  <i class="iconfont search-hub__history-toggle-ico">&#xe623;</i>
+                </button>
+              </div>
+            </div>
+          </section>
+          {{if .HotWords}}
+          <div class="search-hub-hot">{{range .HotWords}}<a href="{{.Href}}">{{.Keyword}}</a> {{end}}</div>
+          {{end}}
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+<script defer src="/theme/default/js/search-history.js"></script>
+{{if .HasAskAI}}<script src="/theme/default/js/search-hub.js"></script>{{end}}
+</body>
+</html>
