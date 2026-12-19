@@ -12,8 +12,9 @@
 //
 // 版本号：延续 businessMigrations 严格升序（open_app 20260920000101、
 // adminbootstrap 20260921000101/02、schedule 20260922000101、buffer_flush_log
-// 20260922000102），本包使用 20260922000103。整合人（initialize/schema_migration.go
-// 的 businessMigrations）把 Migrations() 追加到 bufferflush 之后；本包只提供
+// 20260922000102、collect 202609230001xx、customschedule 20260924000101、sign
+// 20260925000101/02/03），本包使用 20260925000104。整合人（initialize/schema_migration.go
+// 的 businessMigrations）把 Migrations() 追加到 sign 之后；本包只提供
 // 切片，不自行应用。
 package update
 

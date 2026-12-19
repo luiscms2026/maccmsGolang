@@ -50,7 +50,7 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 	// Valkey 键 + 真实业务表 Flusher）。db/rdb 缺失时 FlushAll 自身 fail-closed。
 	flusher := bufferflush.New(bufferflush.DefaultRegistry(), db, rdb, "")
 	// 真实 UpdateCheckService 装配：empty CheckURL 时 fail-closed 记 update_trust_unavailable，
-	// 不外出请求、不安装制品。
+	// 不外出请求、不安装制品。db 为 nil 时返回 nil（run 记为可见失败）。
 	upd := updateCheckService(db)
 
 	return func(ctx context.Context, entry schedule.Entry) (string, error) {
@@ -62,12 +62,15 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 			}
 			return res.Summary(), nil
 		case "update_check":
+			if upd == nil {
+				return "", fmt.Errorf("update:check not configured (no database)")
+			}
 			st, err := upd.Check(ctx, false)
 			if err != nil {
 				return "", fmt.Errorf("update:check: %w", err)
 			}
 			if st.Error != "" {
-				return fmt.Sprintf("update:check %s: %s", st.Channel, st.Error), nil
+				return "", fmt.Errorf("update:check %s: %s", st.Channel, st.Error)
 			}
 			return fmt.Sprintf("update:check %s: state=%s latest=%s", st.Channel, st.State, st.LatestVersion), nil
 		default:
@@ -79,8 +82,11 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 // updateCheckService 构造生产 UpdateCheckService（真实 GORM Store + StateService
 // + AuditService）。CheckConfig 的 CheckURL 为空（未配置 check_url）时 Check
 // fail-closed 返回 update_trust_unavailable，不发出站请求、不落地制品——生产信任根/
-// check_url 由后续配置接线。
+// check_url 由后续配置接线。db 为 nil 时返回 nil（调用方 fail-closed）。
 func updateCheckService(db *gorm.DB) *update.UpdateCheckService {
+	if db == nil {
+		return nil
+	}
 	store := update.NewGormStore(db)
 	audit := update.NewAuditService(store)
 	state := update.NewStateService(store, audit)
