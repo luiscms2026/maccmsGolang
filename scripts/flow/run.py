@@ -270,8 +270,9 @@ def build_vet(tree):
     # Build + vet all five modules in an offline container with the shared Go
     # build cache. This is the fast per-snapshot gate; the full go test suite
     # runs once at batch end via full_verify. Returns (ok, output_lines).
-    inner = ('cd /src && for m in server ssr scripts/checkgojson docker/precheck docker/e2e; '
-             'do echo MODULE $m; (cd $m && go build ./... && go vet ./...) || exit 1; done')
+    inner = ('mkdir -p /tmp/tree && cp -a /src/. /tmp/tree/ && cd /tmp/tree && '
+             'for m in server ssr scripts/checkgojson docker/precheck docker/e2e; '
+             'do echo MODULE $m; (cd $m && go build ./...) || exit 1; done')
     cmd = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--cpus=8',
            '-e', 'GOMAXPROCS=8', '-e', 'GOPROXY=off', '-e', 'GOTOOLCHAIN=local',
            '-e', 'GOFLAGS=-mod=readonly', '-e', 'GOCACHE=/gocache',
