@@ -31,6 +31,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
+	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"go.uber.org/zap"
@@ -90,11 +91,12 @@ func (g *schemaMigrationGate) InitializeData(ctx context.Context) (context.Conte
 // （buffer_flush_log 20260922000102）；后续域按版本递增追加。列表交给
 // versionledger.Service.Up 应用，乱序/重复版本会被拒绝，不静默漂移。
 func businessMigrations() []versionledger.Migration {
-	ms := make([]versionledger.Migration, 0, 6)
+	ms := make([]versionledger.Migration, 0, 10)
 	ms = append(ms, openapp.Migrations()...)
 	ms = append(ms, adminbootstrap.Migrations()...)
 	ms = append(ms, schedule.Migrations()...)
 	ms = append(ms, bufferflush.Migrations()...)
+	ms = append(ms, signschema.Migrations()...)
 	return ms
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
+	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"github.com/glebarez/sqlite"
@@ -51,6 +52,7 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want := append(append(append([]versionledger.Migration{}, openapp.Migrations()...),
 		adminbootstrap.Migrations()...), schedule.Migrations()...)
 	want = append(want, bufferflush.Migrations()...)
+	want = append(want, signschema.Migrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -77,6 +79,15 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	}
 	if got[4].Version != bufferflush.BufferFlushLogVersion {
 		t.Fatalf("businessMigrations() missing buffer_flush_log version %d", bufferflush.BufferFlushLogVersion)
+	}
+	if got[5].Version != signschema.VersionSignLog {
+		t.Fatalf("businessMigrations() missing sign_log version %d", signschema.VersionSignLog)
+	}
+	if got[6].Version != signschema.VersionSignMilestone {
+		t.Fatalf("businessMigrations() missing sign_milestone version %d", signschema.VersionSignMilestone)
+	}
+	if got[7].Version != signschema.VersionSignMilestoneLog {
+		t.Fatalf("businessMigrations() missing sign_milestone_log version %d", signschema.VersionSignMilestoneLog)
 	}
 }
 
