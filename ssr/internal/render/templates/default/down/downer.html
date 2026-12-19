@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="{{.RobotsValue}}">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+<style>
+  body { margin: 0; padding: 12px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #333; background: #fff; }
+  .downer-current { padding: 10px; border: 1px solid #e5e5e5; border-radius: 4px; word-break: break-all; }
+  .downer-list { list-style: none; margin: 12px 0 0; padding: 0; }
+  .downer-list li { display: inline-block; margin: 0 6px 6px 0; }
+  .downer-list a { display: inline-block; padding: 2px 10px; border: 1px solid #ddd; border-radius: 3px; color: #333; text-decoration: none; }
+  .downer-list a.active { border-color: #f60; color: #f60; }
+  .list_tips { color: #999; }
+</style>
+</head>
+<body>
+<div class="downer-current">
+<strong>{{.Vod.Name}}{{if .Episode.Name}} {{.Episode.Name}}{{end}}</strong>
+{{if .Episode.URL}}<div><a id="downer-url" href="{{.Episode.URL}}" rel="nofollow noopener" target="_blank">{{.Episode.URL}}</a></div>{{else}}<div class="list_tips">{{.EmptyValue}}</div>{{end}}
+</div>
+{{if .Source.URLs}}
+<ul class="downer-list">
+{{range .Source.URLs}}<li><a href="{{$.EpisodeHref .}}"{{if eq .NID $.Episode.NID}} class="active"{{end}}>{{.Name}}</a></li>{{end}}
+</ul>
+{{end}}
+</body>
+</html>
