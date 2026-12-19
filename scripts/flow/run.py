@@ -253,11 +253,15 @@ def resume_holds(state, limit=10):
 _last_recycle = 0.0
 
 
-def recycle_worktrees(state, limit=40):
+def recycle_worktrees(state, limit=40, interval=600):
     # Remove dev/review worktrees whose branch commit is already merged into the
     # current head. Never touches the live integration tree, snapshot evidence, or
-    # dirty/unmerged work. Bounded per call so a large backlog drains gradually.
+    # dirty/unmerged work. Bounded per call and self-throttled by `interval`.
     global _last_recycle
+    now = time.time()
+    if now - _last_recycle < interval:
+        return 0
+    _last_recycle = now
     head = state.get('head')
     if not head:
         return 0
@@ -307,11 +311,9 @@ def schedule():
             done=wait(running,timeout=3,return_when=FIRST_COMPLETED).done
             for f in done:finish(*running.pop(f),f)
             if done:checkpoint()
-            if time.time()-_last_recycle > 600:
-                _last_recycle = time.time()
-                n = recycle_worktrees(state)
-                if n:
-                    d.log('recycled worktrees', n)
+            n = recycle_worktrees(state)
+            if n:
+                d.log('recycled worktrees', n)
             if (out/'pause').exists() or d.memory()<6500 or shutil.disk_usage(root).free<12*2**30:
                 time.sleep(10);continue
             if resume_holds(state):
