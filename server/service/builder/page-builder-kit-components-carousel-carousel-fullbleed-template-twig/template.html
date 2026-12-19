@@ -1,0 +1,29 @@
+{{- if .Slides -}}
+<section class="pb-cfb"{{ if .DataCoverKind }} data-cover-kind="{{ .DataCoverKind }}"{{ end }} aria-label="精选推荐" data-lang-aria-label="carousel_pick_aria" data-pb-carousel-fullbleed>
+  <div class="pb-cfb__root" data-pb-cfb-root>
+    <div class="pb-cfb__slides">
+      {{- range .Slides -}}
+      <a class="pb-cfb__slide{{ if .First }} is-on{{ end }}" href="{{ .URL }}" data-i="{{ .Index }}" data-cover-auto="fit"{{ if .Orient }} data-cover-orient="{{ .Orient }}"{{ end }}>
+        <span class="pb-cfb__backdrop" data-cover-backdrop aria-hidden="true"></span>
+        <img data-cover src="{{ .Pic }}" alt="{{ .Name }}"{{ if .First }} fetchpriority="high"{{ end }}>
+        <div class="pb-cfb__overlay">
+          <h2 class="pb-cfb__title">{{ .Name }}</h2>
+          {{- if .Blurb }}<p class="pb-cfb__sub">{{ .Blurb }}</p>{{ end -}}
+        </div>
+      </a>
+      {{- end -}}
+    </div>
+    <div class="pb-cfb__bar">
+      <div class="pb-cfb__dots" role="tablist">
+        {{- range .Slides -}}
+        <button type="button" class="pb-cfb__dot{{ if .First }} is-on{{ end }}" data-i="{{ .Index }}" aria-label="第{{ .N }}张" data-aria-label="pb_dot_slide" data-lang-vars='{"n": {{ .N }}}'></button>
+        {{- end -}}
+      </div>
+      <div class="pb-cfb__nav">
+        <button type="button" class="pb-cfb__btn" data-dir="-1" aria-label="上一张" data-lang-aria-label="carousel_prev_slide_aria">‹</button>
+        <button type="button" class="pb-cfb__btn" data-dir="1" aria-label="下一张" data-lang-aria-label="carousel_next_slide_aria">›</button>
+      </div>
+    </div>
+  </div>
+</section>
+{{- end -}}
