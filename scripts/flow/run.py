@@ -302,8 +302,11 @@ def light_verify(folder, tree, head, label):
 
 
 def full_verify(folder, tree, head):
-    # Full gate: the real verify.sh (all modules' go test on MySQL/Valkey) plus
-    # the final independent review. Runs once per batch, not per snapshot.
+    # Full gate: the web build/test plus the real verify.sh (all modules' go test
+    # on MySQL/Valkey) plus the final independent review. Runs once per batch.
+    with (folder/'web.log').open('w') as f:
+        sp.run(['bash', logs/'teams/verify-web.sh', 'verify', volume], cwd=tree, stdout=f, stderr=sp.STDOUT, timeout=900, check=True)
+    require('WEB_PASS' in (folder/'web.log').read_text(), 'web not verified')
     d.verify('flow-checks-full', folder, tree, head,
              scope='全量批次验证：核实本批全部快照已合并、tasks.json 完整、五模块全量 go test（MySQL/Valkey）与 web.log、最终独立复核；禁止用局部通过代替整体通过。')
     return old.signed(d, folder, tree)
@@ -327,11 +330,9 @@ def integrate(batch,head,label):
         d.git(tree,'merge','-q','--no-ff','-m',label+' '+k,sha)
         d.git(tree,'merge-base','--is-ancestor',sha,'HEAD')
         require(not d.git(tree,'diff','--name-only',sha,'HEAD','--',j['path']),'merge changed files')
-    with (folder/'web.log').open('x') as f:
-        sp.run(['bash',logs/'teams/verify-web.sh','verify',volume],cwd=tree,stdout=f,stderr=sp.STDOUT,timeout=900,check=True)
-    require('WEB_PASS' in (folder/'web.log').read_text(),'web not verified')
-    # Per-snapshot gate is light (build+vet + final review); the full go test
-    # suite runs once at batch end (see full_verify), per the 全量一批一次 policy.
+    # Per-snapshot gate is light (Go build+vet + final review); the full go test
+    # suite AND the web build/test run once at batch end (see full_verify), per
+    # the 全量一批一次 policy.
     approved = light_verify(folder, tree, head, label)
     return approved, str(tree)
 
