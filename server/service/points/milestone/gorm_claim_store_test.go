@@ -32,6 +32,7 @@ var claimSchemaDDL = []string{
 		milestone_id INTEGER NOT NULL,
 		days INTEGER NOT NULL DEFAULT 0,
 		points INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT,
 		PRIMARY KEY (user_id, milestone_id)
 	)`,
 	`CREATE TABLE user (

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/points/ledger"
 	"github.com/go-sql-driver/mysql"
@@ -15,10 +16,11 @@ import (
 // key (user_id, milestone_id) is the claim idempotency guard — a second insert
 // collides and surfaces as ErrAlreadyClaimed.
 type claimLogRow struct {
-	UserID      int64 `gorm:"column:user_id;primaryKey"`
-	MilestoneID int64 `gorm:"column:milestone_id;primaryKey"`
-	Days        int   `gorm:"column:days"`
-	Points      int64 `gorm:"column:points"`
+	UserID      int64  `gorm:"column:user_id;primaryKey"`
+	MilestoneID int64  `gorm:"column:milestone_id;primaryKey"`
+	Days        int    `gorm:"column:days"`
+	Points      int64  `gorm:"column:points"`
+	CreatedAt   string `gorm:"column:created_at"`
 }
 
 // TableName pins the v11 table name.
@@ -74,7 +76,7 @@ func (s *GormClaimStore) Claimed(ctx context.Context, userID, milestoneID int64)
 func (s *GormClaimStore) RecordClaim(ctx context.Context, userID int64, m *Milestone) (int64, error) {
 	var balanceAfter int64
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		row := claimLogRow{UserID: userID, MilestoneID: m.ID, Days: m.Days, Points: m.Points}
+		row := claimLogRow{UserID: userID, MilestoneID: m.ID, Days: m.Days, Points: m.Points, CreatedAt: time.Now().Format("2006-01-02 15:04:05")}
 		if err := tx.Create(&row).Error; err != nil {
 			if isDuplicateKey(err) {
 				return ErrAlreadyClaimed
@@ -84,7 +86,7 @@ func (s *GormClaimStore) RecordClaim(ctx context.Context, userID int64, m *Miles
 		res, err := s.ledger.ApplyDeltaInTx(ctx, tx, ledger.DeltaOp{
 			UID:            userID,
 			BizType:        BizTypeSignMilestone,
-			IdempotencyKey: ledger.BuildIdempotencyKey(BizTypeSignMilestone, userID, strconv.FormatInt(m.ID, 10)),
+			IdempotencyKey: ledger.BuildIdempotencyKey(BizTypeSignMilestone, userID, IdempotencyKey(m.ID)),
 			Delta:          m.Points,
 			BizID:          strconv.FormatInt(m.ID, 10),
 			Remark:         m.Name,
