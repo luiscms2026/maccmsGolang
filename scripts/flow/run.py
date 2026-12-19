@@ -110,8 +110,8 @@ def dev_outcome(label):
     return ('needs', need[1]) if need else ('retry', label)
 
 
-def commit_task_files(tree, k, path, base, label):
-    require(d.git(tree,'rev-parse','HEAD')==base and d.git(tree,'branch','--show-current')=='flow/'+label,'unapproved commit')
+def commit_task_files(tree, k, path, base, label, stage='flow'):
+    require(d.git(tree,'rev-parse','HEAD')==base and d.git(tree,'branch','--show-current')==stage+'/'+label,'unapproved commit')
     require(not d.git(tree,'diff','--cached','--name-only'),'index changed')
     files=d.git(tree,'ls-files','-mo','--exclude-standard').splitlines()
     require(files and (tree/path).resolve()==tree/path,'empty or redirected path')
@@ -136,7 +136,7 @@ def develop(k,j,label):
     ok=d.agent(out,tree,label,dev_goal(k,j,base))
     if not ok:
         return dev_outcome(label)
-    return 'review',commit_task_files(tree,k,path,base,label)
+    return 'review',commit_task_files(tree,k,path,base,label,stage)
 
 
 # --- fixed-worktree pool (optional persistent-worker mode) ---
@@ -429,7 +429,7 @@ def schedule():
             if resume_holds(state):
                 checkpoint()
             roles={item[0] for item in running.values()}
-            if 'survey' not in roles:
+            if 'survey' not in roles and not state.get('surface_mode'):
                 pending=[c for c in survey.cards if c not in state['surveys'] and c not in state['holds']]
                 if pending:
                     card=pending[0]
@@ -448,7 +448,7 @@ def schedule():
                 keys=[k for k in accepted if not jobs[k].get('solo')][:16] or accepted[:1]
                 for k in keys:jobs[k]['status']='checking'
                 submit('snapshot',keys,integrate,{k:jobs[k].copy() for k in keys},state['head'])
-            if 'survey' not in roles:
+            if 'survey' not in roles and not state.get('surface_mode'):
                 integrated=sum(j['status']=='integrated' for j in jobs.values())
                 delta=integrated-state.get('survey_count',0)
                 if delta>=56 or (not running and delta>0):

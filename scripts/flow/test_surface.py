@@ -74,6 +74,16 @@ class Surface(unittest.TestCase):
         self.assertEqual(surface.surface_worktree("page"), "worktrees-page")
         self.assertEqual(surface.surface_worktree("command"), "worktrees-command")
 
+    def test_seed_into_idempotent(self):
+        items = [dict(kind="TABLE", name="open_app")]
+        state = {'jobs': {}}
+        self.assertEqual(surface.seed_into(state, items), 1)
+        self.assertTrue(state.get('surface_mode'))
+        # mark the task integrated, then re-seed: must not reset it
+        state['jobs']['F00000']['status'] = 'integrated'
+        self.assertEqual(surface.seed_into(state, items), 0)
+        self.assertEqual(state['jobs']['F00000']['status'], 'integrated')
+
 
 if __name__ == "__main__":
     unittest.main()

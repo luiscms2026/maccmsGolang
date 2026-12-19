@@ -128,8 +128,10 @@ def seed(items):
 
 def seed_into(state, items):
     """Seed the surface backlog into state['jobs'] under the F-prefix keys, and
-    mark every survey card done so the legacy service-slice survey never runs in
-    surface mode. Returns the number of jobs added."""
+    mark surface mode so the legacy service-slice survey never runs. Idempotent:
+    a second call returns 0 and never resets already-integrated F-tasks."""
+    if state.get('surface_mode'):
+        return 0
     jobs = state.setdefault('jobs', {})
     added = 0
     for i, item in enumerate(items):
@@ -144,6 +146,7 @@ def seed_into(state, items):
         )
         added += 1
     state['surveys'] = dict.fromkeys(survey_cards(), 'surface')
+    state['surface_mode'] = True
     return added
 
 
