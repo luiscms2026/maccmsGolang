@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .CanonicalValue}}<link rel="canonical" href="{{.CanonicalValue}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="k-page">
+<div class="k-page__bar">
+  <a class="k-page__back" href="{{.BackHref}}" aria-label="返回">‹</a>
+  <span class="k-page__bar-title">{{.BarTitle}}</span>
+</div>
+<div class="k-detail">
+  <div class="k-detail__cover">
+    <img src="{{.PlaceholderPoster}}" alt="{{.BarTitle}}" loading="lazy" decoding="async">
+  </div>
+  <div class="k-detail__body">
+    <h1 class="k-detail__title">{{.BarTitle}}</h1>
+  </div>
+</div>
+</body>
+</html>
