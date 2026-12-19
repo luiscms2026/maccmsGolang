@@ -1,0 +1,160 @@
+<link rel="stylesheet" href="{{ .CSSHref }}">
+<footer class="pb-site-footer pb-site-footer--{{ .Variant }}" role="contentinfo">
+  <div class="pb-site-footer__accent" aria-hidden="true"></div>
+  <div class="pb-site-footer__shell">
+{{- if eq .Variant "compact" }}
+    <div class="pb-site-footer__strip">
+      <a class="pb-site-footer__brand" href="{{ .HomeHref }}" title="{{ .Brand.Alt }}">
+{{- if .Brand.IsDefault }}
+        <span class="brand brand--lockup" style="--brand-h: {{ .Brand.Height }}px;">
+          <svg class="brand__mark" viewBox="0 0 48 44" width="{{ .Brand.MarkWidth }}" height="{{ .Brand.Height }}" focusable="false" aria-hidden="true">
+            <path fill="var(--c-accent)" d="M2 14.5C2 8.15 7.15 3 13.5 3h21C40.85 3 46 8.15 46 14.5v15C46 35.85 40.85 41 34.5 41h-21C7.15 41 2 35.85 2 29.5v-15z"/>
+            <circle fill="var(--c-accent)" cx="34.5" cy="5" r="3.2"/>
+            <circle fill="var(--c-accent)" cx="42.5" cy="7" r="3.2"/>
+            <path fill="var(--c-on-media, #fff)" d="M18.2 15.6c-1-.6-2.25.13-2.25 1.3v13.2c0 1.17 1.25 1.9 2.25 1.3l11.2-6.6c.96-.57.96-2.03 0-2.6l-11.2-6.6z"/>
+          </svg>
+          <span class="brand__name"{{ if .Brand.NameLang }} data-lang="{{ .Brand.NameLang }}"{{ end }}>{{ .Brand.Name }}</span>
+        </span>
+{{- else }}
+        <img class="pb-site-footer__logo" src="{{ .Brand.LogoSrc }}" alt="{{ .Brand.Alt }}" decoding="async">
+{{- end }}
+      </a>
+{{- if .ShowNav }}
+      <nav class="pb-site-footer__strip-nav" data-lang-aria-label="footer_nav_aria">
+{{- range .TypeRows }}
+        <a href="{{ .URL }}">{{ .TypeName }}</a>
+{{- end }}
+        <a href="{{ .Routes.MapIndex }}" data-lang="string_foot_ditu">网站地图</a>
+        <a href="{{ .Routes.GbookIndex }}" data-lang="string_gbook">留言</a>
+        <a href="{{ .Routes.RankIndex }}" data-lang="string_rank">排行榜</a>
+        <a href="{{ .Routes.TopicIndex }}" data-lang="string_topic">专题</a>
+      </nav>
+{{- end }}
+    </div>
+{{- if and .ShowLinks (gt (len .CustomLinks) 0) }}
+    <div class="pb-site-footer__custom">
+      <span class="pb-site-footer__friends-label" data-lang="footer_custom_links">快捷链接</span>
+      <ul class="pb-site-footer__chips">
+{{- range .CustomLinks }}
+        <li><a class="pb-site-footer__chip" href="{{ .URL }}" rel="nofollow">{{ .Text }}</a></li>
+{{- end }}
+      </ul>
+    </div>
+{{- end }}
+{{- if and .ShowFriends (gt (len .FriendLinks) 0) }}
+    <div class="pb-site-footer__friends">
+      <span class="pb-site-footer__friends-label" data-lang="string_friend_link">友情链接</span>
+      <ul class="pb-site-footer__chips">
+{{- range .FriendLinks }}
+        <li>
+          <a class="pb-site-footer__chip{{ if .IsLogo }} pb-site-footer__chip--logo{{ end }}" href="{{ .Href }}" rel="nofollow"{{ if .Name }} title="{{ .Name }}"{{ end }}>
+{{- if .IsLogo }}
+            <img class="pb-friend-link-logo" src="{{ .LogoSrc }}" alt="{{ .Name }}" decoding="async" loading="lazy">
+{{- else }}
+            {{ .Name }}
+{{- end }}
+          </a>
+        </li>
+{{- end }}
+      </ul>
+    </div>
+{{- end }}
+    <p class="pb-site-footer__meta-line">{{ .Copyright }}</p>
+{{- else }}
+    <div class="pb-site-footer__top">
+      <div class="pb-site-footer__brand-col">
+        <a class="pb-site-footer__brand" href="{{ .HomeHref }}" title="{{ .Brand.Alt }}">
+{{- if .Brand.IsDefault }}
+          <span class="brand brand--lockup" style="--brand-h: {{ .Brand.Height }}px;">
+            <svg class="brand__mark" viewBox="0 0 48 44" width="{{ .Brand.MarkWidth }}" height="{{ .Brand.Height }}" focusable="false" aria-hidden="true">
+              <path fill="var(--c-accent)" d="M2 14.5C2 8.15 7.15 3 13.5 3h21C40.85 3 46 8.15 46 14.5v15C46 35.85 40.85 41 34.5 41h-21C7.15 41 2 35.85 2 29.5v-15z"/>
+              <circle fill="var(--c-accent)" cx="34.5" cy="5" r="3.2"/>
+              <circle fill="var(--c-accent)" cx="42.5" cy="7" r="3.2"/>
+              <path fill="var(--c-on-media, #fff)" d="M18.2 15.6c-1-.6-2.25.13-2.25 1.3v13.2c0 1.17 1.25 1.9 2.25 1.3l11.2-6.6c.96-.57.96-2.03 0-2.6l-11.2-6.6z"/>
+            </svg>
+            <span class="brand__name"{{ if .Brand.NameLang }} data-lang="{{ .Brand.NameLang }}"{{ end }}>{{ .Brand.Name }}</span>
+          </span>
+{{- else }}
+          <img class="pb-site-footer__logo" src="{{ .Brand.LogoSrc }}" alt="{{ .Brand.Alt }}" decoding="async">
+{{- end }}
+        </a>
+        <p class="pb-site-footer__tagline"{{ if .TaglineDefault }} data-lang="footer_tagline_default"{{ end }}>{{ .Tagline }}</p>
+      </div>
+{{- if .ShowNav }}
+      <nav class="pb-site-footer__nav" data-lang-aria-label="footer_nav_aria">
+{{- if gt (len .TypeRows) 0 }}
+        <div class="pb-site-footer__group">
+          <p class="pb-site-footer__heading" data-lang="footer_categories">分类</p>
+          <ul class="pb-site-footer__links">
+{{- range .TypeRows }}
+            <li><a href="{{ .URL }}">{{ .TypeName }}</a></li>
+{{- end }}
+{{- if .HasMoreTypes }}
+            <li><a class="pb-site-footer__more" href="{{ .Routes.MapIndex }}" data-lang="footer_categories_more">全部分类</a></li>
+{{- end }}
+          </ul>
+        </div>
+{{- end }}
+        <div class="pb-site-footer__group">
+          <p class="pb-site-footer__heading" data-lang="footer_explore">探索</p>
+          <ul class="pb-site-footer__links">
+            <li><a href="{{ .Routes.VodLast }}" data-lang="string_zuijingx">最近更新</a></li>
+            <li><a href="{{ .Routes.RankIndex }}" data-lang="string_rank">排行榜</a></li>
+            <li><a href="{{ .Routes.TopicIndex }}" data-lang="string_topic">专题</a></li>
+          </ul>
+        </div>
+        <div class="pb-site-footer__group">
+          <p class="pb-site-footer__heading" data-lang="footer_about">关于</p>
+          <ul class="pb-site-footer__links">
+            <li><a href="{{ .Routes.GbookIndex }}" data-lang="string_gbook">留言</a></li>
+          </ul>
+        </div>
+        <div class="pb-site-footer__group">
+          <p class="pb-site-footer__heading" data-lang="footer_user">用户</p>
+          <ul class="pb-site-footer__links">
+{{- if ne .AuthExternal "" }}
+            <li><a href="{{ .AuthExternal }}" target="_blank" rel="noopener noreferrer" data-lang="string_mac_hyzx">会员中心</a></li>
+            <li><a href="{{ .AuthExternal }}" target="_blank" rel="noopener noreferrer" data-lang="string_fav">收藏</a></li>
+{{- else }}
+            <li><a href="{{ .Routes.UserIndex }}" data-lang="string_mac_hyzx">会员中心</a></li>
+            <li><a href="{{ .Routes.UserFavs }}" data-lang="string_fav">收藏</a></li>
+{{- end }}
+          </ul>
+        </div>
+      </nav>
+{{- end }}
+    </div>
+{{- if and .ShowLinks (gt (len .CustomLinks) 0) }}
+    <div class="pb-site-footer__custom">
+      <span class="pb-site-footer__friends-label" data-lang="footer_custom_links">快捷链接</span>
+      <ul class="pb-site-footer__chips">
+{{- range .CustomLinks }}
+        <li><a class="pb-site-footer__chip" href="{{ .URL }}" rel="nofollow">{{ .Text }}</a></li>
+{{- end }}
+      </ul>
+    </div>
+{{- end }}
+{{- if and .ShowFriends (gt (len .FriendLinks) 0) }}
+    <div class="pb-site-footer__friends">
+      <span class="pb-site-footer__friends-label" data-lang="string_friend_link">友情链接</span>
+      <ul class="pb-site-footer__chips">
+{{- range .FriendLinks }}
+        <li>
+          <a class="pb-site-footer__chip{{ if .IsLogo }} pb-site-footer__chip--logo{{ end }}" href="{{ .Href }}" rel="nofollow"{{ if .Name }} title="{{ .Name }}"{{ end }}>
+{{- if .IsLogo }}
+            <img class="pb-friend-link-logo" src="{{ .LogoSrc }}" alt="{{ .Name }}" decoding="async" loading="lazy">
+{{- else }}
+            {{ .Name }}
+{{- end }}
+          </a>
+        </li>
+{{- end }}
+      </ul>
+    </div>
+{{- end }}
+    <div class="pb-site-footer__bottom">
+      <p class="pb-site-footer__copy">{{ .Copyright }}</p>
+    </div>
+{{- end }}
+  </div>
+</footer>
