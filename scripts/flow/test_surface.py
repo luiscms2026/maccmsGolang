@@ -60,6 +60,20 @@ class Surface(unittest.TestCase):
         self.assertEqual(len(groups["table"]), 1)
         self.assertEqual(len(groups["component"]), 1)
 
+    def test_seed_assigns_surface_and_group(self):
+        items = [
+            dict(kind="PAGE", theme="default", method="GET", route="/vod", action="Vod/index", page_type="vod_index"),
+            dict(kind="PAGE", theme="kanju", method="GET", route="/vod", action="Vod/index", page_type="vod_index"),
+            dict(kind="COMMAND", name="alert:evaluate", domain="15"),
+            dict(kind="TABLE", name="open_app"),
+        ]
+        jobs = surface.seed(items)
+        self.assertEqual(len(jobs), 4)
+        self.assertTrue(all(j["surface"] for j in jobs.values()))
+        self.assertTrue(all(j["group"] in "ABCDEFGH" for j in jobs.values()))
+        self.assertEqual(surface.surface_worktree("page"), "worktrees-page")
+        self.assertEqual(surface.surface_worktree("command"), "worktrees-command")
+
 
 if __name__ == "__main__":
     unittest.main()

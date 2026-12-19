@@ -93,3 +93,42 @@ def group_by_surface(items):
 def count(items):
     from collections import Counter
     return Counter(item["kind"] for item in items)
+
+
+# surface -> group (the pool.DEV/REV concurrency group). Theme pages split by
+# theme so each theme keeps its own slots; command/table/component map to the
+# Go-business / persistence / builder groups.
+_SURFACE_GROUP = {"page": "D", "command": "A", "table": "B", "component": "G"}
+
+
+def group_for(item):
+    """Return the pool group for a backlog item. Theme pages use the theme's
+    letter (default=D, kanju=E, lulu=F)."""
+    if item["kind"] in ("PAGE", "TEMPLATE"):
+        return {"default": "D", "kanju": "E", "lulu": "F"}.get(item["theme"], "D")
+    return _SURFACE_GROUP.get(task_for(item)[0] if task_for(item) else "", "A")
+
+
+def seed(items):
+    """Map backlog items to a jobs dict keyed by a stable surface-scoped id,
+    each with a 'surface' field so the dispatcher can pick the worktree."""
+    jobs = {}
+    for i, item in enumerate(items):
+        mapped = task_for(item)
+        if mapped is None:
+            continue
+        surface, path, goal = mapped
+        key = "F%04d" % i
+        jobs[key] = dict(
+            group=group_for(item), path=path, goal=goal, wave=13, needs=[],
+            status="queued", attempt=0, note="", reviews=0, surface=surface,
+        )
+    return jobs
+
+
+def surface_worktree(surface):
+    """Return the dedicated worktree subdirectory for a surface."""
+    for s, subdir, _ in SURFACES:
+        if s == surface:
+            return subdir
+    return "worktrees-flow"

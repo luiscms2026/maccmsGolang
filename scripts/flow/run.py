@@ -128,7 +128,10 @@ def commit_task_files(tree, k, path, base, label):
 
 def develop(k,j,label):
     base=j['base']; path=j['path']
-    tree=d.tree('flow',label,base)
+    # Each coverage surface owns its own worktree subdirectory (worktrees-page,
+    # worktrees-command, ...), so surfaces never interfere.
+    stage = j.get('surface', 'flow')
+    tree=d.tree(stage,label,base)
     require(tree.joinpath(path).resolve()==tree/path and (not (tree/path).exists() or (tree/path).is_dir()),'unsafe task root')
     ok=d.agent(out,tree,label,dev_goal(k,j,base))
     if not ok:
