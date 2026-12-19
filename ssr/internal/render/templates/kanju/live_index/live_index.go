@@ -85,6 +85,12 @@ type Page struct {
 	// Title is the resolved document <title>. Empty falls back to DefaultTitle
 	// (v11 T.t('pt_live', lang)).
 	Title string `json:"title,omitempty"`
+	// Description is the SEO meta description (v11 seo_meta.twig fallback to
+	// site_config().description for the list page).
+	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta.twig fallback to
+	// site_config().keywords for the list page).
+	Keywords string `json:"keywords,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
 	// Canonical is the pre-resolved canonical URL (/live or /{lang}/live with

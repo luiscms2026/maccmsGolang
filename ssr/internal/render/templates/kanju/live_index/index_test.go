@@ -58,6 +58,34 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	}
 }
 
+// TestRenderMetadata asserts the SEO description/keywords meta render for the
+// list page (v11 seo_meta.twig fallback to site_config().description/keywords)
+// and are contextually escaped; empty values emit no meta tag.
+func TestRenderMetadata(t *testing.T) {
+	got := render(t, Page{
+		Title:       "直播",
+		Description: `综合 <直播> "频道" & 节目单`,
+		Keywords:    "直播,频道,央视",
+		Canonical:   "https://example.test/live",
+	})
+
+	if !strings.Contains(got, `<meta name="description" content="综合 &lt;直播&gt; &#34;频道&#34; &amp; 节目单">`) {
+		t.Errorf("escaped description meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="直播,频道,央视">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
+	if strings.Contains(got, "<直播>") {
+		t.Errorf("raw description markup was not escaped:\n%s", got)
+	}
+
+	// Empty description/keywords emit no meta tag.
+	empty := render(t, Page{Title: "直播"})
+	if strings.Contains(empty, `<meta name="description"`) || strings.Contains(empty, `<meta name="keywords"`) {
+		t.Errorf("empty SEO fields must not render meta tags:\n%s", empty)
+	}
+}
+
 // TestRenderDefaults asserts the page-level defaults (title, lang, live base)
 // are applied when fields are empty, matching the v11 pt_live/zh-Hans factory
 // configuration.
@@ -316,10 +344,12 @@ func TestRenderPageDefaultsToOne(t *testing.T) {
 // including the delivered live-category and live list-item shapes.
 func TestPageJSONRoundTrip(t *testing.T) {
 	p := Page{
-		SiteName:  "看剧站",
-		Title:     "直播",
-		Lang:      "zh-Hans",
-		Canonical: "/live",
+		SiteName:    "看剧站",
+		Title:       "直播",
+		Description: "综合频道直播",
+		Keywords:    "直播,央视",
+		Lang:        "zh-Hans",
+		Canonical:   "/live",
 		Alternates: []Alternate{
 			{Lang: "zh-Hans", Href: "/live"},
 		},
@@ -343,16 +373,17 @@ func TestPageJSONRoundTrip(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	for _, key := range []string{
-		`"site_name"`, `"live_base"`, `"alternates"`, `"live_categories"`,
-		`"cate_id"`, `"cate_id":1`, `"hits_day"`, `"hits_week"`, `"hits_month"`,
-		`"updated_at"`, `"total_pages"`, `"empty_text"`, `"href"`,
+		`"site_name"`, `"description"`, `"keywords"`, `"live_base"`,
+		`"alternates"`, `"live_categories"`, `"cate_id"`, `"cate_id":1`,
+		`"hits_day"`, `"hits_week"`, `"hits_month"`, `"updated_at"`,
+		`"total_pages"`, `"empty_text"`, `"href"`,
 	} {
 		if !strings.Contains(string(b), key) {
 			t.Errorf("wire key %s missing from JSON:\n%s", key, b)
 		}
 	}
 	// Go field names must not leak.
-	for _, leak := range []string{`"SiteName"`, `"LiveBase"`, `"CateID"`, `"TotalPages"`, `"HitsDay"`, `"UpdatedAt"`} {
+	for _, leak := range []string{`"SiteName"`, `"Description"`, `"Keywords"`, `"LiveBase"`, `"CateID"`, `"TotalPages"`, `"HitsDay"`, `"UpdatedAt"`} {
 		if strings.Contains(string(b), leak) {
 			t.Errorf("Go field name leaked into JSON: %s\n%s", leak, b)
 		}
@@ -380,7 +411,7 @@ func TestPageOmitEmpty(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	s := string(b)
-	if strings.Contains(s, `"site_name"`) || strings.Contains(s, `"live_base"`) || strings.Contains(s, `"href"`) {
+	if strings.Contains(s, `"site_name"`) || strings.Contains(s, `"live_base"`) || strings.Contains(s, `"description"`) || strings.Contains(s, `"keywords"`) || strings.Contains(s, `"href"`) {
 		t.Errorf("omitempty optional fields not honored:\n%s", s)
 	}
 	if !strings.Contains(s, `"items":[{"id":1,"name":"CCTV-1"}]`) {
