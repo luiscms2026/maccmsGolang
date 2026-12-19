@@ -7,6 +7,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
@@ -53,6 +54,7 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 		adminbootstrap.Migrations()...), schedule.Migrations()...)
 	want = append(want, bufferflush.Migrations()...)
 	want = append(want, signschema.Migrations()...)
+	want = append(want, update.Migrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -88,6 +90,9 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	}
 	if got[7].Version != signschema.VersionSignMilestoneLog {
 		t.Fatalf("businessMigrations() missing sign_milestone_log version %d", signschema.VersionSignMilestoneLog)
+	}
+	if got[8].Version != update.UpdateTablesVersion {
+		t.Fatalf("businessMigrations() missing update tables version %d", update.UpdateTablesVersion)
 	}
 }
 

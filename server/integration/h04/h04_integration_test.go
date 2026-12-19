@@ -298,7 +298,7 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		// 版本化迁移：open_app + admin_audit + username UK + schedule +
 		// buffer_flush_log + sign_log/sign_milestone/sign_milestone_log 共 8 版。
 		if n := countRows(t, db, "schema_migrations"); n != 8 {
-			t.Fatalf("schema_migrations rows = %d, want 8", n)
+			t.Fatalf("schema_migrations rows = %d, want 9", n)
 		}
 		if !db.Migrator().HasTable("buffer_flush_log") {
 			t.Fatal("buffer_flush_log not created by migrations")
@@ -328,7 +328,7 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		t.Cleanup(func() { global.GVA_CONFIG.System.DisableAutoMigrate = oldDisable })
 		initialize.RegisterTables()
 		if n := countRows(t, db, "schema_migrations"); n != 8 {
-			t.Fatalf("schema_migrations after restart path = %d, want still 8", n)
+			t.Fatalf("schema_migrations after restart path = %d, want still 9", n)
 		}
 		if n := countRows(t, db, "schedule_lock"); int(n) != len(schedule.DefaultRegistry().Keys()) {
 			t.Fatalf("schedule_lock after restart path = %d, want still %d", n, len(schedule.DefaultRegistry().Keys()))

@@ -22,6 +22,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -48,6 +49,9 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 	// 真实 BufferFlushService 装配：与生产启动路径同构（真实 GORM 台账 + 真实
 	// Valkey 键 + 真实业务表 Flusher）。db/rdb 缺失时 FlushAll 自身 fail-closed。
 	flusher := bufferflush.New(bufferflush.DefaultRegistry(), db, rdb, "")
+	// 真实 UpdateCheckService 装配：empty CheckURL 时 fail-closed 记 update_trust_unavailable，
+	// 不外出请求、不安装制品。
+	upd := updateCheckService(db)
 
 	return func(ctx context.Context, entry schedule.Entry) (string, error) {
 		switch entry.Key {
@@ -57,10 +61,32 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 				return "", fmt.Errorf("buffer:flush-all: %w", err)
 			}
 			return res.Summary(), nil
+		case "update_check":
+			st, err := upd.Check(ctx, false)
+			if err != nil {
+				return "", fmt.Errorf("update:check: %w", err)
+			}
+			if st.Error != "" {
+				return fmt.Sprintf("update:check %s: %s", st.Channel, st.Error), nil
+			}
+			return fmt.Sprintf("update:check %s: state=%s latest=%s", st.Channel, st.State, st.LatestVersion), nil
 		default:
 			return "", fmt.Errorf("schedule command not implemented: %s (%s)", entry.Command, entry.Key)
 		}
 	}
+}
+
+// updateCheckService 构造生产 UpdateCheckService（真实 GORM Store + StateService
+// + AuditService）。CheckConfig 的 CheckURL 为空（未配置 check_url）时 Check
+// fail-closed 返回 update_trust_unavailable，不发出站请求、不落地制品——生产信任根/
+// check_url 由后续配置接线。
+func updateCheckService(db *gorm.DB) *update.UpdateCheckService {
+	store := update.NewGormStore(db)
+	audit := update.NewAuditService(store)
+	state := update.NewStateService(store, audit)
+	return update.NewCheckService(store, state, update.CheckServiceConfig{
+		Config: update.CheckConfig{Channel: "stable"},
+	})
 }
 
 // NewScheduleWorker 构造生产 schedule.run 消费者：真实 GORM Store（schedule_lock /

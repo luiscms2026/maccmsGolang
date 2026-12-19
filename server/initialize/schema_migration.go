@@ -29,6 +29,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
@@ -97,6 +98,7 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, schedule.Migrations()...)
 	ms = append(ms, bufferflush.Migrations()...)
 	ms = append(ms, signschema.Migrations()...)
+	ms = append(ms, update.Migrations()...)
 	return ms
 }
 

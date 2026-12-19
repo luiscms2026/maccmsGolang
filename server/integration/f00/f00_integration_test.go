@@ -83,6 +83,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/bootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
@@ -156,6 +157,7 @@ func expectedLedger() []ledgerRow {
 		{Version: int64(signschema.VersionSignLog), Name: "create_sign_log"},
 		{Version: int64(signschema.VersionSignMilestone), Name: "create_sign_milestone"},
 		{Version: int64(signschema.VersionSignMilestoneLog), Name: "create_sign_milestone_log"},
+		{Version: int64(update.UpdateTablesVersion), Name: "create_update_task_tables"},
 	}
 }
 
@@ -173,7 +175,8 @@ func classifyTable(name string) (example, business, unknown bool) {
 	switch name {
 	case "casbin_rule", "gva_announcements_info", "jwt_blacklists",
 		"open_app", "admin_audit", "schedule_lock", "schedule_run", "buffer_flush_log", "schema_migrations",
-		"sign_log", "sign_milestone", "sign_milestone_log":
+		"sign_log", "sign_milestone", "sign_milestone_log",
+		"update_site_state", "update_task", "update_audit":
 		return false, true, false
 	}
 	return false, false, true
