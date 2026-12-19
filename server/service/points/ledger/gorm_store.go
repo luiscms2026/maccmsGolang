@@ -71,6 +71,16 @@ func (s *GormStore) ApplyDelta(ctx context.Context, op DeltaOp) (Result, error) 
 	return out, nil
 }
 
+// ApplyDeltaInTx applies one signed delta on an existing transaction (the
+// caller owns the transaction boundary and the conflict resolution). It is the
+// public form of applyDeltaOn for callers that must atomically combine the
+// ledger write with another write in one unit of work — for the sign-milestone
+// claim, the claim-log insert primary key is the idempotency guard, so no
+// replay pre-check is needed here.
+func (s *GormStore) ApplyDeltaInTx(ctx context.Context, tx *gorm.DB, op DeltaOp) (Result, error) {
+	return s.applyDeltaOn(ctx, tx, op)
+}
+
 // applyDeltaOn performs the conditional points update and the ledger insert on
 // tx (which may be a top-level transaction or a caller's transaction). It does
 // no replay pre-check; the caller owns that and the conflict resolution.
