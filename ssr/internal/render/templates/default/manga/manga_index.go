@@ -1,6 +1,6 @@
-// Package mangaindex renders the default theme 漫画频道首页（`/manga`，
-// v11 `Manga::index()`，default/html/manga/index.twig）as a server-side,
-// JavaScript-free first screen.
+// Package mangaindex renders the default theme 漫画频道首页（`/manga` and
+// `/:lang/manga`，v11 `Manga::index()`，default/html/manga/index.twig）as a
+// server-side, JavaScript-free first screen.
 //
 // This package is a self-contained feature slice: it owns the typed page model,
 // the embedded html/template and the render entrypoint. It is not wired into
@@ -10,9 +10,13 @@
 // touch any public template, registry, route or shared model.
 //
 // Faithful to v11 (theme/default/html/manga/index.twig): the first screen —
-// document shell, the canonical link (fixed literal `/manga` or `/{lang}/manga`,
-// the channel has no `seo.manga.*` keyword/description meta so those are
-// emitted only when the server resolves them), the 推荐拼贴 mosaic hero
+// document shell, the canonical link (fixed literal `/manga` or `/{lang}/manga`
+// per `Manga::index`; the hreflang alternates are built from the enabled
+// languages and rendered when present), the `<html lang>` (v11
+// `lang|default(site.default_lang)` with the `data-lang-routed` marker on a
+// language-prefixed request), the channel has no `seo.manga.*` keyword/
+// description meta so those are emitted only when the server resolves them),
+// the 推荐拼贴 mosaic hero
 // (spotlight_items, first group of six), the 分类 chip nav (type_items) or the
 // 进入分类筛选 exit link (type_root), the 为你推荐 spotlight pick, the 全网热议
 // hot row, the 最近更新 latest row and the 热门排行 rank (hot_items top six) —
@@ -63,8 +67,16 @@ type Page struct {
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
-	// Lang is the html lang attribute; empty defaults to "zh-Hans".
+	// Lang is the active URL language (v11 $activeLang). Empty means the
+	// default language; a non-empty Lang drives the language-prefixed
+	// canonical /{lang}/manga and the data-lang-routed marker.
 	Lang string `json:"lang,omitempty"`
+	// DefaultLang is site.default_lang, the <html lang> fallback when Lang is
+	// empty (v11 base layout `lang|default(site.default_lang)`).
+	DefaultLang string `json:"default_lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates, built by
+	// Manga::index for each enabled language).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// TypeRoot is the first top-level manga category (v11 type_root, mid = 12).
 	// It drives the 进入分类筛选 exit link and the 更多 links; nil means the
@@ -81,6 +93,16 @@ type Page struct {
 	HotItems []MangaItem `json:"hot_items,omitempty"`
 	// LatestItems is the 最近更新 list (v11 latest_items, order time, ≤12).
 	LatestItems []MangaItem `json:"latest_items,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates, built by
+// Manga::index for each enabled language: href is the default-language path
+// `/manga` or the language-prefixed `/{lang}/manga`).
+type Alternate struct {
+	// Lang is the alternate language code (v11 alt.lang, e.g. zh-Hans/en/ja).
+	Lang string `json:"lang,omitempty"`
+	// Href is the alternate URL (v11 alt.href).
+	Href string `json:"href,omitempty"`
 }
 
 // TypeLink is one category link in the channel nav (v11 type_items/type_root).
@@ -192,6 +214,22 @@ func (p Page) DocumentTitle() string {
 	}
 	return "漫画"
 }
+
+// LangOr returns the <html lang>, falling back to DefaultLang and then the v11
+// default "zh-Hans" (v11 base layout `lang|default(site.default_lang)`).
+func (p Page) LangOr() string {
+	if p.Lang != "" {
+		return p.Lang
+	}
+	if p.DefaultLang != "" {
+		return p.DefaultLang
+	}
+	return "zh-Hans"
+}
+
+// HasLangRouted reports whether the page is language-prefix routed (v11 base
+// layout renders data-lang-routed="1" when lang is non-empty).
+func (p Page) HasLangRouted() bool { return p.Lang != "" }
 
 // HasFilterLink reports whether the type_root exit/更多 link renders.
 func (p Page) HasFilterLink() bool { return p.TypeRoot != nil }

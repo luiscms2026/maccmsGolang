@@ -83,6 +83,58 @@ func TestRenderMangaIndexTitleFallback(t *testing.T) {
 	}
 }
 
+// TestRenderMangaIndexLangVariant locks the language-prefixed route
+// (/:lang/manga): the <html lang> resolves through Lang → DefaultLang →
+// zh-Hans, the data-lang-routed marker renders only when an active lang is
+// present, the canonical is the language-prefixed URL and the hreflang
+// alternates render with escaped hrefs — all without JavaScript.
+func TestRenderMangaIndexLangVariant(t *testing.T) {
+	got := render(t, Page{
+		SiteName:    "默认站",
+		Lang:        "en",
+		DefaultLang: "zh-Hans",
+		Canonical:   "https://example.test/en/manga",
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/manga"},
+			{Lang: "en", Href: "https://example.test/en/manga"},
+			{Lang: "ja", Href: "https://example.test/ja/manga?x=1&y=2"},
+		},
+	})
+
+	if !strings.Contains(got, `<html lang="en" data-lang-routed="1">`) {
+		t.Errorf("lang-prefixed <html lang> or data-lang-routed marker missing:\n%s", got)
+	}
+	if !strings.Contains(got, `href="https://example.test/en/manga"`) {
+		t.Errorf("lang-prefixed canonical missing:\n%s", got)
+	}
+	for _, want := range []string{
+		`<link rel="alternate" hreflang="zh-Hans" href="https://example.test/manga">`,
+		`<link rel="alternate" hreflang="en" href="https://example.test/en/manga">`,
+		`<link rel="alternate" hreflang="ja" href="https://example.test/ja/manga?x=1&amp;y=2">`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("alternate missing:\n  want: %s\n%s", want, got)
+		}
+	}
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("lang-prefixed first screen must not depend on JavaScript:\n%s", got)
+	}
+
+	// Default language (no Lang) falls back to DefaultLang and must not carry
+	// the data-lang-routed marker.
+	withDefault := render(t, Page{SiteName: "默认站", DefaultLang: "zh-Hans"})
+	if !strings.Contains(withDefault, `<html lang="zh-Hans">`) {
+		t.Errorf("DefaultLang fallback missing:\n%s", withDefault)
+	}
+	if strings.Contains(withDefault, `data-lang-routed`) {
+		t.Errorf("data-lang-routed must be absent without an active lang:\n%s", withDefault)
+	}
+	bare := render(t, Page{SiteName: "默认站"})
+	if !strings.Contains(bare, `<html lang="zh-Hans">`) {
+		t.Errorf("bare zh-Hans fallback missing:\n%s", bare)
+	}
+}
+
 // TestRenderMangaIndexMosaicHero asserts the 推荐拼贴 mosaic hero renders the
 // first six-card group with the v11 tall/md/sm shape mapping, the tall-card
 // meta (name/tag/em) and escaping, without JavaScript.
@@ -634,8 +686,13 @@ func TestPageJSONRoundTripContract(t *testing.T) {
 		Canonical:   "https://example.test/manga",
 		Robots:      "index,follow",
 		Lang:        "zh-Hans",
-		TypeRoot:    &TypeLink{ID: 12, En: "manhua", Name: "漫画", URL: "/type/manhua"},
-		TypeItems:   []TypeLink{{ID: 121, En: "rexue", Name: "热血", URL: "/type/rexue"}},
+		DefaultLang: "zh-Hans",
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/manga"},
+			{Lang: "en", Href: "https://example.test/en/manga"},
+		},
+		TypeRoot:  &TypeLink{ID: 12, En: "manhua", Name: "漫画", URL: "/type/manhua"},
+		TypeItems: []TypeLink{{ID: 121, En: "rexue", Name: "热血", URL: "/type/rexue"}},
 		SpotlightItems: []MangaItem{
 			{Item: page.Item{Title: "推荐", URL: "/manga/1.html"}, ID: 1, Pic: "/pic/1.jpg", Remarks: "完结", Author: "作者甲", Sub: "简介"},
 		},
