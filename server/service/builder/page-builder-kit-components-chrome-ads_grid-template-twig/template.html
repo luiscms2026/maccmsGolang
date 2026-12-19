@@ -1,0 +1,16 @@
+{{- if .Cells -}}
+<div class="pb-ads-grid{{ if .Splash }} pb-ads-grid--splash np2-ads{{ end }}" data-component="ads_grid" aria-label="广告" data-aria-label="pb_ads_aria">
+  {{- range .Cells -}}
+  <a class="pb-ads-grid__item" href="{{ .Href }}"{{ if .External }} target="_blank" rel="noopener noreferrer"{{ end }}>
+    <div class="pb-ads-grid__tile pb-ads-grid__tile--c{{ .Color }}">
+      {{- if .Cover -}}
+      <img src="{{ .Cover }}" alt="{{ .Label }}" loading="lazy" decoding="async" onerror="this.hidden=true">
+      {{- end -}}
+    </div>
+    {{- if .Cap -}}
+    <span class="pb-ads-grid__cap"{{ if .Lang }} data-lang="{{ .Lang }}"{{ end }}>{{ .Cap }}</span>
+    {{- end -}}
+  </a>
+  {{- end -}}
+</div>
+{{- end -}}
