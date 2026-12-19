@@ -71,8 +71,10 @@ class Queue(unittest.TestCase):
             (flow / 'r1-3-snapshot-C').mkdir()  # snapshot: kept
             (flow / 'r1-4-dev-D').mkdir()       # dirty: kept
             (flow / 'r1-5-dev-E').mkdir()       # unmerged: kept
-            state = {'head': 'HEAD', 'tree': str(flow / 'r1-3-snapshot-C')}
-            heads = {'r1-1-dev-A': 'cA', 'r1-2-review-B': 'cB', 'r1-4-dev-D': 'cD', 'r1-5-dev-E': 'cE'}
+            (flow / 'r1-6-dev-S123').mkdir()   # active task: kept
+            state = {'head': 'HEAD', 'tree': str(flow / 'r1-3-snapshot-C'),
+                     'jobs': {'S123': {'status': 'developing'}}}
+            heads = {'r1-1-dev-A': 'cA', 'r1-2-review-B': 'cB', 'r1-4-dev-D': 'cD', 'r1-5-dev-E': 'cE', 'r1-6-dev-S123': 'cF'}
             removed_paths = []
             def fake_git(w, *args):
                 if args and args[0] == 'rev-parse':
@@ -89,7 +91,7 @@ class Queue(unittest.TestCase):
             d = SimpleNamespace(git=fake_git, repo=root / 'repo', log=lambda *a: None)
             with patch.object(run, 'd', d), patch.object(run, 'root', root):
                 n = run.recycle_worktrees(state, limit=40)
-            self.assertEqual(n, 2)  # dev-A + review-B removed
+            self.assertEqual(n, 2)  # dev-A + review-B removed (active S123 + dirty D + unmerged E + snapshot C kept)
             self.assertEqual(removed_paths, [str(flow / 'r1-1-dev-A'), str(flow / 'r1-2-review-B')])
 
     @unittest.skipIf(shutil.which('git') is None, 'git not available')

@@ -378,6 +378,13 @@ def recycle_worktrees(state, limit=40, interval=600):
             continue  # keep snapshot/integration/survey trees
         if tree and wt.resolve() == tree:
             continue
+        # skip worktrees whose task is still active (developing/reviewing/checking):
+        # a developing task sits on its base (an ancestor of head), so the
+        # ancestor check alone would wrongly delete a live session's tree.
+        task_key = name.split('-')[-1]
+        job = state['jobs'].get(task_key)
+        if job and job['status'] in ('developing', 'reviewing', 'checking'):
+            continue
         try:
             wt_head = d.git(wt, 'rev-parse', 'HEAD')
             # raises (exit 1) when wt_head is not an ancestor of head: unmerged.
