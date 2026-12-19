@@ -1,13 +1,23 @@
 // Package kanjumap renders the kanju (看剧) theme HTML map page (/map and
 // /:lang/map) as a server-side, JavaScript-free first screen.
 //
-// Faithful to v11 (theme/kanju/html/map/index.twig + layout/base.twig): the
-// document title/SEO head, the back bar, the "最近更新" heading, the total
-// count ("共 N 部"), the ordered list of every category's vod (newest-update
-// first) and the prev/next pager are all rendered server-side. The v11 shell's
-// theme toggle, i18n-routing, htmx and app scripts are progressive enhancement
-// and are intentionally absent here, so the first screen stays readable and
-// navigable without JavaScript (05-ssr.md A5's no-JS first-screen requirement).
+// Faithful to v11 (theme/kanju/html/map/index.twig + layout/base.twig +
+// widget/seo_meta.twig): the document title/SEO head (title, description and
+// keywords from the site config, plus the canonical URL and hreflang
+// alternates), the back bar, the "最近更新" heading, the total count
+// ("共 N 部"), the ordered list of every category's vod (newest-update first)
+// and the prev/next pager are all rendered server-side. The v11 shell's theme
+// toggle, i18n-routing, htmx and app scripts are progressive enhancement and
+// are intentionally absent here, so the first screen stays readable and
+// navigable without JavaScript (05-ssr.md A5's no-JS first-screen
+// requirement).
+//
+// Error state: v11 Map::index turns a read failure into an HttpException and
+// mappage.Build turns an out-of-bounds page into a 422 validation_failed, so
+// the map page's error states are HTTP status codes emitted above this slice,
+// never an in-page HTML error state. This slice therefore renders exactly two
+// in-page states — the item list (with pager) and the empty placeholder — and
+// surfaces template-execution failures only as the Render error return.
 //
 // This package is a self-contained feature slice: it owns the typed page model,
 // the embedded html/template and the render entrypoint. It reuses the map
@@ -107,13 +117,20 @@ type Page struct {
 	ChannelBase string `json:"channel_base,omitempty"` // "/map"
 
 	// Render-only fields (theme labels / SEO head), not in mappage.Model.
-	SiteName   string      `json:"site_name,omitempty"`  // title suffix " - {site.name}"
-	Title      string      `json:"title,omitempty"`      // map_title; empty → DefaultTitle
-	Recent     string      `json:"recent,omitempty"`     // map_recent; empty → DefaultRecent
-	EmptyText  string      `json:"empty_text,omitempty"` // map_empty; empty → DefaultEmptyText
-	BackLabel  string      `json:"back_label,omitempty"` // page_back; empty → DefaultBackLabel
-	Canonical  string      `json:"canonical,omitempty"`  // canonical URL
-	Alternates []Alternate `json:"alternates,omitempty"` // hreflang alternates
+	SiteName  string `json:"site_name,omitempty"`  // title suffix " - {site.name}"
+	Title     string `json:"title,omitempty"`      // map_title; empty → DefaultTitle
+	Recent    string `json:"recent,omitempty"`     // map_recent; empty → DefaultRecent
+	EmptyText string `json:"empty_text,omitempty"` // map_empty; empty → DefaultEmptyText
+	BackLabel string `json:"back_label,omitempty"` // page_back; empty → DefaultBackLabel
+	Canonical string `json:"canonical,omitempty"`  // canonical URL
+	// Description/Keywords are the pre-resolved SEO meta values (v11
+	// widget/seo_meta.twig falls back to site_config().description/.keywords,
+	// meta_text-truncated by the page API before reaching this slice). Both are
+	// omitted from the document when empty, exactly like the Twig non-empty
+	// guard.
+	Description string      `json:"description,omitempty"` // SEO meta description
+	Keywords    string      `json:"keywords,omitempty"`    // SEO meta keywords
+	Alternates  []Alternate `json:"alternates,omitempty"`  // hreflang alternates
 
 	Items      []Item     `json:"items,omitempty"`
 	Pagination Pagination `json:"pagination,omitempty"`

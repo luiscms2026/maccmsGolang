@@ -21,10 +21,12 @@ func render(t *testing.T, p Page) string {
 // escaped, with no <script> dependency at all.
 func TestRenderNoJSFirstScreen(t *testing.T) {
 	got := render(t, Page{
-		SiteName:  "看剧站",
-		Title:     `站点 <地图> "测试" & 详情`,
-		Canonical: "https://example.test/map",
-		Items:     []Item{{ID: 1, Name: "第一集"}},
+		SiteName:    "看剧站",
+		Title:       `站点 <地图> "测试" & 详情`,
+		Description: "看剧站 全网最新影片 & 剧集",
+		Keywords:    "看剧, 影片",
+		Canonical:   "https://example.test/map",
+		Items:       []Item{{ID: 1, Name: "第一集"}},
 	})
 
 	if !strings.HasPrefix(got, "<!DOCTYPE html>") {
@@ -55,6 +57,41 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	}
 	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/map">`) {
 		t.Errorf("canonical link missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="description" content="看剧站 全网最新影片 &amp; 剧集">`) {
+		t.Errorf("description meta missing or not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="看剧, 影片">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
+}
+
+// TestRenderSEOMetaEscapingAndOmission asserts the description/keywords meta
+// tags (v11 widget/seo_meta.twig fallback to site_config) are escaped and that
+// empty values omit the tags entirely, matching the Twig non-empty guard.
+func TestRenderSEOMetaEscapingAndOmission(t *testing.T) {
+	got := render(t, Page{
+		Description: `看剧站 <meta http-equiv="refresh" content="0"> & "简介"`,
+		Keywords:    `影片, <script>alert(1)</script>`,
+	})
+
+	if strings.Contains(got, `<meta http-equiv="refresh"`) {
+		t.Errorf("description markup was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="description" content="看剧站 &lt;meta http-equiv=&#34;refresh&#34; content=&#34;0&#34;&gt; &amp; &#34;简介&#34;">`) {
+		t.Errorf("escaped description meta missing:\n%s", got)
+	}
+	if strings.Contains(got, `<script>alert(1)</script>`) {
+		t.Errorf("keywords markup was not escaped:\n%s", got)
+	}
+
+	// Empty Description/Keywords must omit the tags (v11 `!= ''` guard).
+	plain := render(t, Page{Title: "站点地图"})
+	if strings.Contains(plain, `<meta name="description"`) {
+		t.Errorf("empty Description must omit the description meta:\n%s", plain)
+	}
+	if strings.Contains(plain, `<meta name="keywords"`) {
+		t.Errorf("empty Keywords must omit the keywords meta:\n%s", plain)
 	}
 }
 
