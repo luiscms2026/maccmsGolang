@@ -1,0 +1,26 @@
+{{- if .Slides -}}
+<section class="nv-banner" data-component="novel_home_banner" data-nv-banner aria-label="编辑推荐" data-lang-aria-label="novel_banner_editor_pick_aria">
+  {{- if .HasNav -}}
+  <button type="button" class="nv-banner__btn nv-banner__btn--prev" data-dir="-1" aria-label="向左" data-lang-aria-label="carousel_prev_aria">‹</button>
+  {{- end -}}
+  <div class="nv-banner__viewport">
+    <div class="nv-banner__track">
+      {{- range .Slides -}}
+      <a class="nv-banner__slide" href="{{ .URL }}">
+        <span class="nv-banner__cover">
+          <img data-cover src="{{ .Pic }}" alt="{{ .Name }}" width="120" height="160" loading="lazy" decoding="async">
+        </span>
+        <span class="nv-banner__body">
+          <strong>{{ .Name }}</strong>
+          <em>{{ if .HasBlurb }}{{ .Blurb }}{{ if .BlurbTruncated }}…{{ end }}{{ else }}<span data-lang="carousel_pick_aria">精选推荐</span>{{ end }}</em>
+          <span class="nv-banner__cta"{{ if $.CtaLang }} data-lang="{{ $.CtaLang }}"{{ end }}>{{ $.Cta }}</span>
+        </span>
+      </a>
+      {{- end -}}
+    </div>
+  </div>
+  {{- if .HasNav -}}
+  <button type="button" class="nv-banner__btn nv-banner__btn--next" data-dir="1" aria-label="向右" data-lang-aria-label="carousel_next_aria">›</button>
+  {{- end -}}
+</section>
+{{- end -}}
