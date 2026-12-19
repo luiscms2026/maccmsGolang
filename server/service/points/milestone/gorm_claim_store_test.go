@@ -132,6 +132,16 @@ func TestGormClaimStoreRecordClaimAtomicAndIdempotent(t *testing.T) {
 		t.Fatalf("Claimed after claim = (%v,%v,%v), want found", r, found, err)
 	}
 
+	// ledger idempotency key must match the v11 contract sign_milestone:<uid>:milestone:<id>
+	var idemKey string
+	if err := db.Raw("SELECT idempotency_key FROM points_log WHERE user_id = 42").Scan(&idemKey).Error; err != nil {
+		t.Fatalf("read idempotency_key: %v", err)
+	}
+	want := ledger.BuildIdempotencyKey(BizTypeSignMilestone, 42, IdempotencyKey(id))
+	if idemKey != want {
+		t.Fatalf("idempotency_key = %q, want %q", idemKey, want)
+	}
+
 	// duplicate claim → ErrAlreadyClaimed, no double grant
 	if _, err := s.RecordClaim(context.Background(), 42, &Milestone{ID: id, Name: "7天连签", Days: 7, Points: 100, Status: StatusEnabled}); !errors.Is(err, ErrAlreadyClaimed) {
 		t.Fatalf("second RecordClaim err = %v, want ErrAlreadyClaimed", err)

@@ -13,12 +13,12 @@ package sign
 import "github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 
 // VersionSignLog / VersionSignMilestone / VersionSignMilestoneLog are the
-// ledger versions. They sort after collect (20260923000101/102/103) and before
-// nothing yet (2026-09-24 block).
+// ledger versions. They sort after customschedule (20260924000101) — the
+// 20260925 block is the next free date.
 const (
-	VersionSignLog          = 20260924000101
-	VersionSignMilestone    = 20260924000102
-	VersionSignMilestoneLog = 20260924000103
+	VersionSignLog          = 20260925000101
+	VersionSignMilestone    = 20260925000102
+	VersionSignMilestoneLog = 20260925000103
 )
 
 // Migrations returns the three D18 sign tables in ascending version order.
