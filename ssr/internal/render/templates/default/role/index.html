@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="role-index-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="member-wrap">
+  <div class="container">
+    <div class="row">
+      <div class="pannel clearfix">
+        <div class="pannel_head clearfix">
+          <h1 class="title"><i class="iconfont" aria-hidden="true">&#xe654;</i><span>角色</span></h1>
+        </div>
+
+        <div class="mac-catalog-show"><div class="vod_all">
+          <div class="mac-catalog-filter-h-scroll" data-testid="role-letter-filter">
+            <div class="mac-catalog-filter-h-scroll__label mac-filter-field-label"><span class="text_muted">字母</span></div>
+            <div class="wrapper_fl mac-catalog-filter-h-scroll__track">
+              <ul class="screen_list clearfix">
+                <li{{if .LetterAllActive}} class="hl"{{end}}><a href="{{.LetterAllURL}}">全部</a></li>
+                {{range .Letters}}
+                <li{{if $.LetterActive .}} class="hl"{{end}}><a href="{{$.LetterValueURL .}}">{{.}}</a></li>
+                {{end}}
+              </ul>
+            </div>
+          </div>
+        </div></div>
+
+        <div class="wrapper_fl wrapper_tm">
+          <ul class="screen_list sx_tz clearfix" data-testid="role-sort-switch">
+            <li{{if .SortActive "time"}} class="hl_fl"{{end}}><a href="{{.SortURL "time"}}">更新时间</a></li>
+            <li{{if .SortActive "hits"}} class="hl_fl"{{end}}><a href="{{.SortURL "hits"}}">人气热度</a></li>
+          </ul>
+        </div>
+
+        {{if .Error}}
+        <div class="no-data mac-catalog-show__error" role="alert">
+          <p class="nodata-txt">{{.Error}}</p>
+        </div>
+        {{else if .Items}}
+        <ul class="vodlist vodlist_wi clearfix">
+          {{range $i, $it := .Items}}
+          <li class="vodlist_item rolelist_item num_{{$i}}">
+            <a class="vodlist_thumb rolelist_thumb" href="{{$it.CardHref}}" title="{{$it.Title}}">
+              {{if $it.Thumb}}<img src="{{$it.Thumb}}" alt="{{$it.Title}}" loading="lazy">{{end}}
+              {{if $it.Remarks}}<span class="pic_text">{{$it.Remarks}}</span>{{end}}
+            </a>
+            <div class="vodlist_titbox rolelist_title">
+              <p class="vodlist_title"><a href="{{$it.CardHref}}">{{$it.Title}}</a></p>
+              {{if $it.ActorName}}<p class="vodlist_sub">{{$it.ActorName}}</p>{{end}}
+            </div>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <div class="no-data">
+          <div class="nodata-img"></div>
+          <p class="nodata-txt">{{or .EmptyText "暂无数据"}}</p>
+        </div>
+        {{end}}
+
+        {{if and (not .Error) .Pager.HasPages}}
+        <div class="mac-paging" aria-label="分页">
+          <ul class="page text_center clearfix">
+            <li class="hidden_mb"><a href="{{$.PageURL 1}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>首页</a></li>
+            <li><a href="{{$.PageURL .Pager.PrevPage}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>上一页</a></li>
+            <li><a href="{{$.PageURL .Pager.NextPage}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>下一页</a></li>
+            <li class="hidden_mb"><a href="{{$.PageURL .Pager.TotalPages}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>尾页</a></li>
+          </ul>
+          <div class="page_tips hidden_mb">第 {{.Pager.Page}} 页 / 共 {{.Pager.TotalPages}} 页</div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+</body>
+</html>
