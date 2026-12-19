@@ -1,6 +1,7 @@
 """Run only the authorized wave-10 leaves before close9. No snapshot API in this phase."""
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -97,6 +98,15 @@ def main():
     state=run.state=json.loads(run.ledger.read_text())
     jobs=run.jobs=state['jobs']
     pool.recover(state);run.checkpoint()
+    if os.environ.get('FLOW_SURFACE') == '1':
+        # Feature-surface mode: seed the v11 backlog (pages/commands/tables/
+        # components) instead of the legacy service-slice survey. Each surface
+        # owns its own worktree (see run.develop), so surfaces never interfere.
+        import surface as surface_mod
+        items = surface_mod.read_backlog(run.root/'docs/reference/backlog.tsv')
+        added = surface_mod.seed_into(state, items)
+        run.checkpoint()
+        print('FLOW_SURFACE: seeded %d backlog jobs (surfaces isolated)' % added, flush=True)
     close=run.old.close
     if not state['head'] and not (close/'approved-head').exists():
         sys.path.insert(0,str(close.parent/'early'))

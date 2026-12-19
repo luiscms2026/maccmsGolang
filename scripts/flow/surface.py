@@ -126,6 +126,33 @@ def seed(items):
     return jobs
 
 
+def seed_into(state, items):
+    """Seed the surface backlog into state['jobs'] under the F-prefix keys, and
+    mark every survey card done so the legacy service-slice survey never runs in
+    surface mode. Returns the number of jobs added."""
+    jobs = state.setdefault('jobs', {})
+    added = 0
+    for i, item in enumerate(items):
+        mapped = task_for(item)
+        if mapped is None:
+            continue
+        surface_name, path, goal = mapped
+        key = "F%05d" % i
+        jobs[key] = dict(
+            group=group_for(item), path=path, goal=goal, wave=13, needs=[],
+            status="queued", attempt=0, note="", reviews=0, surface=surface_name,
+        )
+        added += 1
+    state['surveys'] = dict.fromkeys(survey_cards(), 'surface')
+    return added
+
+
+def survey_cards():
+    """The 20 acceptance cards, mirrored from survey.py so surface mode can mark
+    them all surveyed without importing the survey module (which loads cards)."""
+    return ['F00'] + ['D%02d' % i for i in range(1, 19)] + ['Q99']
+
+
 def surface_worktree(surface):
     """Return the dedicated worktree subdirectory for a surface."""
     for s, subdir, _ in SURFACES:
