@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+<meta name="keywords" content="{{.KeywordsOr}}">
+<meta name="description" content="{{.DescriptionOr}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="plot-index-body">
+<main class="site-main">
+  <div class="member-wrap">
+    <div class="container">
+      <div class="row">
+        <div class="pannel clearfix">
+          <div class="pannel_head clearfix"><h2 class="title">{{.HeadingOr}}</h2></div>
+          <form class="plot-search" method="get" action="/plot/search">
+            <input type="text" name="wd" value="{{.SearchValue}}" placeholder="搜索剧情影片">
+            <button type="submit">搜索</button>
+          </form>
+          <ul class="vodlist mac-poster--v">
+            {{range .Items}}
+            <li class="vodlist_item"><a class="vodlist_thumb" href="{{.CardHref}}" title="{{.Name}}"><img src="{{.Pic}}" alt="{{.Name}}" loading="lazy"></a>
+              <div class="vodlist_titbox"><a href="{{.CardHref}}" title="{{.Name}}">{{.Name}}</a></div></li>
+            {{else}}
+            <li class="no-data">{{$.EmptyOr}}</li>
+            {{end}}
+          </ul>
+          <nav class="mac-catalog-show__pager{{if .HasPager}} mac-paging mac-paging--ajax{{end}}" aria-label="分页">
+            {{if .HasPager}}
+            <ul class="page text_center cleafix">
+              <li class="hidden_mb"><a href="{{.FirstURL}}"{{if not .HasPrev}} class="btns_disad"{{end}}>首页</a></li>
+              <li><a href="{{.PrevURL}}"{{if not .HasPrev}} class="btns_disad"{{end}}>上一页</a></li>
+              {{if .ShowLeadingEllipsis}}
+              <li class="hidden_xs"><a href="{{.FirstURL}}">1</a></li>
+              <li class="hidden_xs"><span class="btns_disad">...</span></li>
+              {{end}}
+              {{range .PageNumbers}}<li class="hidden_xs{{if eq . $.CurrentPage}} active{{end}}"><a href="{{$.PageURL .}}">{{.}}</a></li>{{end}}
+              {{if .ShowTrailingEllipsis}}
+              <li class="hidden_xs"><span class="btns_disad">...</span></li>
+              {{end}}
+              {{if .ShowTrailingLast}}
+              <li class="hidden_xs"><a href="{{.LastURL}}">{{.Total}}</a></li>
+              {{end}}
+              <li><a href="{{.NextURL}}"{{if not .HasNext}} class="btns_disad"{{end}}>下一页</a></li>
+              <li class="hidden_mb"><a href="{{.LastURL}}"{{if not .HasNext}} class="btns_disad"{{end}}>尾页</a></li>
+            </ul>
+            <div class="page_tips hidden_mb"><span>当前 第</span> {{.CurrentPage}} <span>页</span> &nbsp;/&nbsp; <span>共有</span> {{.Total}} <span>页</span></div>
+            {{end}}
+          </nav>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</body>
+</html>
