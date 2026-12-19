@@ -274,7 +274,12 @@ def integrate(batch,head,label):
         sha=j['sha']
         d.git(tree,'merge-base','--is-ancestor',j['base'],head)
         surface=j.get('surface','flow')
-        require(d.git(tree,'rev-parse',surface+'/'+j['worker'])==sha and d.git(tree,'rev-parse',surface+'/'+j['reviewer'])==sha,'changed task branch')
+        def br(branch):
+            try:return d.git(tree,'rev-parse',branch)
+            except Exception:return None
+        # The dev branch is <surface>/<worker>; the review branch may be either
+        # <surface>/<reviewer> (current) or flow/<reviewer> (pre-surface-mode).
+        require(br(surface+'/'+j['worker'])==sha and (br(surface+'/'+j['reviewer'])==sha or br('flow/'+j['reviewer'])==sha),'changed task branch')
         require(not d.git(tree,'diff','--name-only',j['base'],head,'--',j['path']),'stale path')
         d.git(tree,'merge','-q','--no-ff','-m',label+' '+k,sha)
         d.git(tree,'merge-base','--is-ancestor',sha,'HEAD')
