@@ -45,6 +45,13 @@ def read_backlog(path):
     return out
 
 
+def slug(s):
+    """Sanitize a name/path to a directory-safe, unique slug so each task in a
+    surface gets its own write scope (no overlap, surfaces parallelize)."""
+    s = re.sub(r'[^a-zA-Z0-9_-]+', '-', s).strip('-')
+    return s or 'item'
+
+
 def task_for(item):
     """Map a backlog item to (surface, path, goal). The path is the write scope;
     the goal carries the v11 reference. Returns None when the item cannot be
@@ -58,22 +65,22 @@ def task_for(item):
     if kind == "TEMPLATE":
         theme, tpath = item["theme"], item["path"]
         return ("page",
-                f"ssr/internal/render/templates/{theme}",
+                f"ssr/internal/render/templates/{theme}/{slug(tpath)}",
                 f"实现 {theme} 主题模板 {tpath}（v11 对应 twig），对齐标签/属性/转义。末行 IMPLEMENTED。")
     if kind == "COMMAND":
         name, domain = item["name"], item["domain"]
         return ("command",
-                f"server/service/jobs",
-                f"实现命令 {name}（域 {domain}，v11 对应命令）：真实处理器 + schedule 注册，fail-closed 不伪报成功。末行 IMPLEMENTED。")
+                f"server/service/jobs/{slug(name)}",
+                f"实现命令 {name}（域 {domain}，v11 对应命令）：真实处理器，fail-closed 不伪报成功；注册进 schedule 由整合人串行接线。末行 IMPLEMENTED。")
     if kind == "TABLE":
         name = item["name"]
         return ("table",
-                f"server/service/schema",
-                f"建表 {name}（v11 对应迁移）：版本化 DDL，结构对齐 v11，注册进 businessMigrations。末行 IMPLEMENTED。")
+                f"server/service/schema/{slug(name)}",
+                f"建表 {name}（v11 对应迁移）：版本化 DDL，结构对齐 v11；注册进 businessMigrations 由整合人串行接线。末行 IMPLEMENTED。")
     if kind == "COMPONENT":
         cpath = item["path"]
         return ("component",
-                f"ssr/internal/render/templates",
+                f"server/service/builder/{slug(cpath)}",
                 f"实现搭建器组件 {cpath}（v11 对应组件）：模板 + props schema，正反例实测。末行 IMPLEMENTED。")
     return None
 
