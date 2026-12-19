@@ -327,8 +327,8 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 		global.GVA_CONFIG.System.DisableAutoMigrate = true
 		t.Cleanup(func() { global.GVA_CONFIG.System.DisableAutoMigrate = oldDisable })
 		initialize.RegisterTables()
-		if n := countRows(t, db, "schema_migrations"); n != 5 {
-			t.Fatalf("schema_migrations after restart path = %d, want still 5", n)
+		if n := countRows(t, db, "schema_migrations"); n != 8 {
+			t.Fatalf("schema_migrations after restart path = %d, want still 8", n)
 		}
 		if n := countRows(t, db, "schedule_lock"); int(n) != len(schedule.DefaultRegistry().Keys()) {
 			t.Fatalf("schedule_lock after restart path = %d, want still %d", n, len(schedule.DefaultRegistry().Keys()))

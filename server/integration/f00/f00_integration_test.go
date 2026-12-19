@@ -172,7 +172,8 @@ func classifyTable(name string) (example, business, unknown bool) {
 	}
 	switch name {
 	case "casbin_rule", "gva_announcements_info", "jwt_blacklists",
-		"open_app", "admin_audit", "schedule_lock", "schedule_run", "buffer_flush_log", "schema_migrations":
+		"open_app", "admin_audit", "schedule_lock", "schedule_run", "buffer_flush_log", "schema_migrations",
+		"sign_log", "sign_milestone", "sign_milestone_log":
 		return false, true, false
 	}
 	return false, false, true
