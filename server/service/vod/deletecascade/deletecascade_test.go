@@ -36,6 +36,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		&entity.VodPlaySource{}, &entity.VodPlayURL{},
 		&entity.VodDownSource{}, &entity.VodDownURL{},
 		&entity.VodPlot{},
+		&contentTag{}, &contentClass{},
 	); err != nil {
 		t.Fatalf("automigrate vod tables: %v", err)
 	}
@@ -78,6 +79,40 @@ func seedSplitTables(t *testing.T, db *gorm.DB, vodID uint32) {
 	if err := db.Create(&entity.VodI18n{VodID: vodID, Lang: "en", Name: "Test"}).Error; err != nil {
 		t.Fatalf("seed i18n for vod %d: %v", vodID, err)
 	}
+}
+
+// seedCatalogLinks populates the D03 catalog association rows for one vod
+// (mid=1, rid=vodID): two content_tag rows and two content_class rows, so a
+// test can prove they are cleared on a successful delete (and survive a
+// rejected batch untouched).
+func seedCatalogLinks(t *testing.T, db *gorm.DB, vodID uint32) {
+	t.Helper()
+	rid := int32(vodID)
+	for _, tagID := range []int32{10, 20} {
+		if err := db.Create(&contentTag{Mid: midVod, RID: rid, TagID: tagID, Sort: int16(tagID % 10)}).Error; err != nil {
+			t.Fatalf("seed content_tag (rid %d, tag %d): %v", vodID, tagID, err)
+		}
+	}
+	for _, classID := range []int32{5, 6} {
+		if err := db.Create(&contentClass{Mid: midVod, RID: rid, ClassID: classID, Sort: int16(classID)}).Error; err != nil {
+			t.Fatalf("seed content_class (rid %d, class %d): %v", vodID, classID, err)
+		}
+	}
+}
+
+// countCatalogLinks returns the number of content_tag + content_class rows for
+// the given vod (mid=1, rid=vodID).
+func countCatalogLinks(t *testing.T, db *gorm.DB, vodID uint32) int64 {
+	t.Helper()
+	var n int64
+	for _, model := range []interface{}{&contentTag{}, &contentClass{}} {
+		var c int64
+		if err := db.Model(model).Where("mid = ? AND rid = ?", midVod, vodID).Count(&c).Error; err != nil {
+			t.Fatalf("count catalog links for vod %d: %v", vodID, err)
+		}
+		n += c
+	}
+	return n
 }
 
 // countMain returns the number of vod rows with the given id.
@@ -143,6 +178,8 @@ func testWholeBatchRejectedWhenAnyNotRecycled(t *testing.T) {
 	seedVod(t, db, 2, nil)
 	seedSplitTables(t, db, 1)
 	seedSplitTables(t, db, 2)
+	seedCatalogLinks(t, db, 1)
+	seedCatalogLinks(t, db, 2)
 
 	n, err := svc.Delete(ctx, []int64{1, 2})
 	if code := NotInRecycleCode(err); code != "vod_not_in_recycle" {
@@ -162,12 +199,18 @@ func testWholeBatchRejectedWhenAnyNotRecycled(t *testing.T) {
 	if got := countChildren(t, db, 1); got != 7 {
 		t.Fatalf("rejected batch: vod 1 split-table rows = %d, want 7 (cascade must not run)", got)
 	}
+	if got := countCatalogLinks(t, db, 1); got != 4 {
+		t.Fatalf("rejected batch: vod 1 content_tag/content_class rows = %d, want 4 (rollback leaves no residue)", got)
+	}
 	// 2 未回收且未被删除。
 	if countMain(t, db, 2) != 1 {
 		t.Fatalf("rejected batch: vod 2 should still exist")
 	}
 	if got := countChildren(t, db, 2); got != 7 {
 		t.Fatalf("rejected batch: vod 2 split-table rows = %d, want 7 (untouched)", got)
+	}
+	if got := countCatalogLinks(t, db, 2); got != 4 {
+		t.Fatalf("rejected batch: vod 2 content_tag/content_class rows = %d, want 4 (untouched)", got)
 	}
 }
 
@@ -185,6 +228,8 @@ func testRecycledOnlyDeleteClearsSplitTables(t *testing.T) {
 	seedVod(t, db, 2, nil)
 	seedSplitTables(t, db, 1)
 	seedSplitTables(t, db, 2)
+	seedCatalogLinks(t, db, 1)
+	seedCatalogLinks(t, db, 2)
 
 	n, err := svc.Delete(ctx, []int64{1})
 	if err != nil {
@@ -200,6 +245,9 @@ func testRecycledOnlyDeleteClearsSplitTables(t *testing.T) {
 	if got := countChildren(t, db, 1); got != 0 {
 		t.Fatalf("vod 1 split-table rows = %d, want 0 (cascade cleared)", got)
 	}
+	if got := countCatalogLinks(t, db, 1); got != 0 {
+		t.Fatalf("vod 1 content_tag/content_class rows = %d, want 0 (association cleared)", got)
+	}
 
 	// 未回收的 2 及拆表行不受影响。
 	if countMain(t, db, 2) != 1 {
@@ -207,6 +255,9 @@ func testRecycledOnlyDeleteClearsSplitTables(t *testing.T) {
 	}
 	if got := countChildren(t, db, 2); got != 7 {
 		t.Fatalf("vod 2 split-table rows = %d, want 7 (untouched)", got)
+	}
+	if got := countCatalogLinks(t, db, 2); got != 4 {
+		t.Fatalf("vod 2 content_tag/content_class rows = %d, want 4 (untouched)", got)
 	}
 }
 
@@ -240,5 +291,50 @@ func TestDeleteEdgeCases(t *testing.T) {
 	}
 	if got := countChildren(t, db, 1); got != 0 {
 		t.Fatalf("vod 1 split-table rows = %d, want 0", got)
+	}
+}
+
+// TestDeleteRollbackOnCatalogLinkFailure is the fault-injection counter for the
+// Q1101PRE association cleanup: a failure part-way through the cascade (here a
+// BEFORE DELETE trigger aborts the content_tag delete) must roll back the whole
+// transaction, leaving no residue — the vod main row, every split-table row and
+// every content_tag/content_class row stay intact.
+func TestDeleteRollbackOnCatalogLinkFailure(t *testing.T) {
+	db := newTestDB(t)
+	svc := New(db)
+	ctx := context.Background()
+
+	recycled := time.Now().Add(-time.Hour)
+	seedVod(t, db, 1, &recycled)
+	seedSplitTables(t, db, 1)
+	seedCatalogLinks(t, db, 1)
+
+	// Reversible fault injection: a trigger aborts any content_tag DELETE, so
+	// the cascade (which reaches content_tag only after the seven split tables)
+	// fails mid-transaction and must roll back everything.
+	if err := db.Exec(`CREATE TRIGGER fail_content_tag_delete
+		BEFORE DELETE ON content_tag
+		BEGIN SELECT RAISE(ABORT, 'injected content_tag delete failure'); END`).Error; err != nil {
+		t.Fatalf("create fault trigger: %v", err)
+	}
+
+	n, err := svc.Delete(ctx, []int64{1})
+	if err == nil {
+		t.Fatalf("Delete([1]) err = nil, want injected failure")
+	}
+	if n != 0 {
+		t.Fatalf("Delete([1]) = %d, want 0 (rolled back)", n)
+	}
+
+	// Nothing may be left half-deleted: the main row, all seven split tables
+	// and both association tables must be intact after the rollback.
+	if countMain(t, db, 1) != 1 {
+		t.Fatalf("rollback: vod 1 should still exist")
+	}
+	if got := countChildren(t, db, 1); got != 7 {
+		t.Fatalf("rollback: vod 1 split-table rows = %d, want 7 (no residue)", got)
+	}
+	if got := countCatalogLinks(t, db, 1); got != 4 {
+		t.Fatalf("rollback: vod 1 content_tag/content_class rows = %d, want 4 (no residue)", got)
 	}
 }
