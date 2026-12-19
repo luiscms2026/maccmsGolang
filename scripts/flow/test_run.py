@@ -1,6 +1,7 @@
 import json
 from concurrent.futures import Future
 from pathlib import Path
+import shutil
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -62,8 +63,6 @@ class Queue(unittest.TestCase):
         self.assertEqual(run.resume_holds(self.state), 0)  # one fresh attempt per task
 
     def test_recycle_worktrees_removes_only_merged_clean(self):
-        from types import SimpleNamespace
-        import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             flow = root / 'worktrees-flow'; flow.mkdir()
@@ -92,6 +91,35 @@ class Queue(unittest.TestCase):
                 n = run.recycle_worktrees(state, limit=40)
             self.assertEqual(n, 2)  # dev-A + review-B removed
             self.assertEqual(removed_paths, [str(flow / 'r1-1-dev-A'), str(flow / 'r1-2-review-B')])
+
+    @unittest.skipIf(shutil.which('git') is None, 'git not available')
+    def test_worktree_pool_acquire_release(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / 'repo'; repo.mkdir()
+            subprocess.run(['git','init','-q',str(repo)], check=True)
+            subprocess.run(['git','-C',str(repo),'config','user.email','t@t'], check=True)
+            subprocess.run(['git','-C',str(repo),'config','user.name','t'], check=True)
+            (repo/'f').write_text('1')
+            subprocess.run(['git','-C',str(repo),'add','-A'], check=True)
+            subprocess.run(['git','-C',str(repo),'commit','-qm','c1'], check=True)
+            c1 = subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'], text=True).strip()
+            (repo/'f').write_text('2')
+            subprocess.run(['git','-C',str(repo),'commit','-qam','c2'], check=True)
+            c2 = subprocess.check_output(['git','-C',str(repo),'rev-parse','HEAD'], text=True).strip()
+
+            def git(w, *args):
+                return subprocess.check_output(['git','-C',str(w),*args], text=True).strip()
+            d = SimpleNamespace(git=git, repo=repo, log=lambda *a: None)
+            with patch.object(run, 'd', d), patch.object(run, 'root', Path(tmp)):
+                pool = run.WorktreePool(2)
+                w0, i0 = pool.acquire('T1', c1)
+                self.assertEqual((i0, git(w0,'branch','--show-current'), git(w0,'rev-parse','HEAD')), (0, 'flow/T1', c1))
+                w1, i1 = pool.acquire('T2', c2)
+                self.assertEqual(i1, 1)
+                pool.release(w0)
+                w2, i2 = pool.acquire('T3', c2)  # reuse freed index 0
+                self.assertEqual((i2, git(w2,'branch','--show-current'), git(w2,'rev-parse','HEAD')), (0, 'flow/T3', c2))
 
     def test_survey_rejects_ambiguous_output(self):
         card=dict(card='D01',coverage='test',blocked=[],tasks=[])
