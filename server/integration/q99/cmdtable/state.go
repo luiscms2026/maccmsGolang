@@ -14,8 +14,10 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
+	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 )
 
@@ -161,15 +163,17 @@ func DDLTableNames() []string {
 	return names
 }
 
-// businessMigrationPackages concatenates the four migration slices exactly as
+// businessMigrationPackages concatenates the six migration slices exactly as
 // initialize/schema_migration.go's businessMigrations does (openapp →
-// adminbootstrap → schedule → bufferflush).
+// adminbootstrap → schedule → bufferflush → sign → update).
 func businessMigrationPackages() []versionledger.Migration {
-	ms := make([]versionledger.Migration, 0, 6)
+	ms := make([]versionledger.Migration, 0, 10)
 	ms = append(ms, openapp.Migrations()...)
 	ms = append(ms, adminbootstrap.Migrations()...)
 	ms = append(ms, schedule.Migrations()...)
 	ms = append(ms, bufferflush.Migrations()...)
+	ms = append(ms, signschema.Migrations()...)
+	ms = append(ms, update.Migrations()...)
 	return ms
 }
 
