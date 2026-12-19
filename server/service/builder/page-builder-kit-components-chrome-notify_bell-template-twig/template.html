@@ -1,0 +1,18 @@
+<link rel="stylesheet" href="{{.PathTpl}}page-builder-components/notify_bell/style.css">
+<div class="mac-notify-bell hd-notify" data-component="notify_bell" data-mac-notify-bell>
+  <button type="button" class="mac-notify-bell__btn hd-notify__btn" aria-label="消息" data-lang-aria-label="notify_bell_aria" aria-haspopup="menu" aria-expanded="false">
+    <span class="ts-icon ts-icon--inline ts-icon--icon-bell hd-notify__ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+</svg></span>
+    <span class="mac-notify-bell__badge" hidden></span>
+  </button>
+  <div class="mac-notify-bell__dropdown" hidden>
+    <div class="mac-notify-bell__head">
+      <span data-lang="notify_title">消息中心</span>
+      <a class="mac-notify-bell__all" href="{{.NotifyURL}}" data-lang="notify_view_all">查看全部</a>
+    </div>
+    <div class="mac-notify-bell__list"></div>
+    <div class="mac-notify-bell__empty" hidden data-lang="notify_empty">暂无消息</div>
+  </div>
+</div>
