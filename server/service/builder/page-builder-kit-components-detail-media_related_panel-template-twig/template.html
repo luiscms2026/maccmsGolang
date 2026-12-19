@@ -1,0 +1,12 @@
+<section class="{{.SectionClass}}" id="media-related" data-component="media_related_panel"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>
+  <h2 class="media-panel__title"{{if .DataLang}} data-lang="{{.DataLang}}"{{end}}>{{.Title}}</h2>
+{{if .HasItems -}}
+  <div class="{{.ContainerClass}}" role="list">
+{{- range .Items -}}
+    <div class="pb-media-related__item" role="listitem">{{.Card}}</div>
+{{- end -}}
+  </div>
+{{- else -}}
+  <div class="pb-media-related__empty">{{.Empty}}</div>
+{{- end -}}
+</section>
