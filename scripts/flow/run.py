@@ -229,7 +229,7 @@ def develop_pool(k, j, label):
 
 def review(k,j,label):
     sha=j['sha']
-    tree=d.tree('flow',label,sha)
+    tree=d.tree(j.get('surface','flow'),label,sha)
     prompt=f'''只读独立审核 {k} {j['base']}..{sha}，目标 {j['path']}：{j['goal']}。实现记录 {out}/{j['worker']}.log。核验源码、实际引用、授权边界、容器内复跑用例和至少一次可撤销故障注入（仅容器副本），给出命令、数量、恢复结果及 P0/P1/P2；拒绝空跑、跳过、重复实现、上报假接线。仅范围内完整通过无 P0/P1 末行 REVIEW_PASS，否则 HOLD。'''
     ok=d.agent(out,tree,label,prompt,True)
     require(d.clean(tree) and d.git(tree,'rev-parse','HEAD')==sha,'changed review')
@@ -273,7 +273,8 @@ def integrate(batch,head,label):
     for k,j in batch.items():
         sha=j['sha']
         d.git(tree,'merge-base','--is-ancestor',j['base'],head)
-        require(d.git(tree,'rev-parse','flow/'+j['worker'])==sha and d.git(tree,'rev-parse','flow/'+j['reviewer'])==sha,'changed task branch')
+        surface=j.get('surface','flow')
+        require(d.git(tree,'rev-parse',surface+'/'+j['worker'])==sha and d.git(tree,'rev-parse',surface+'/'+j['reviewer'])==sha,'changed task branch')
         require(not d.git(tree,'diff','--name-only',j['base'],head,'--',j['path']),'stale path')
         d.git(tree,'merge','-q','--no-ff','-m',label+' '+k,sha)
         d.git(tree,'merge-base','--is-ancestor',sha,'HEAD')
