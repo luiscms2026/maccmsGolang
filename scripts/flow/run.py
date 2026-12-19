@@ -165,10 +165,13 @@ class WorktreePool:
         return w, idx
 
     def release(self, w):
-        try:
-            d.git(w, 'checkout', '-q', '--detach', 'HEAD')
-        except Exception:
-            pass
+        # The task's work is already committed on flow/<label>; discard any
+        # uncommitted/untracked leftovers so the next task starts clean.
+        for cmd in (('reset', '--hard', '-q', 'HEAD'), ('clean', '-fdq'), ('checkout', '-q', '--detach', 'HEAD')):
+            try:
+                d.git(w, *cmd)
+            except Exception:
+                pass
         idx = int(w.name[1:])
         with self.lock:
             self.free.append(idx)
@@ -183,8 +186,10 @@ def agent_persist(folder, w, key, text, session_id, review=False):
     file = folder / (key + '.log')
     prompt = d.common + f'\n容器前缀 {folder.name}-{key.lower()}。每次构建/测试同一shell先执行 exec 9>{out}/build-{sum(map(ord,key))%6}.lock; flock 9; 再执行命令。\n' + text
     (folder / (key + '.txt')).write_text(prompt)
+    session_dir = Path(root) / '.pi-sessions'
+    session_dir.mkdir(parents=True, exist_ok=True)
     with file.open('w') as f:
-        cmd = ['timeout','-k','30','3000','pi','--offline','--session-id',session_id,'--no-extensions','--no-skills','--model','packyapi/'+model,'--tools','read,bash' if review else 'read,bash,edit,write','-p',prompt]
+        cmd = ['timeout','-k','30','3000','pi','--offline','--session-dir',str(session_dir),'--session-id',session_id,'--no-extensions','--no-skills','--model','packyapi/'+model,'--tools','read,bash' if review else 'read,bash,edit,write','-p',prompt]
         q = sp.Popen(cmd, cwd=w, env=dict(os.environ, GOMAXPROCS='2'), stdin=sp.DEVNULL, stdout=f, stderr=sp.STDOUT)
         d.log(key, 'started', q.pid, model)
         rc = q.wait()
@@ -198,10 +203,15 @@ def agent_persist(folder, w, key, text, session_id, review=False):
     return last == ('REVIEW_PASS' if review else 'IMPLEMENTED')
 
 
+_pool_lock = threading.Lock()
+
+
 def develop_pool(k, j, label):
     global _pool
     if _pool is None:
-        _pool = WorktreePool(POOL_SIZE)
+        with _pool_lock:
+            if _pool is None:
+                _pool = WorktreePool(POOL_SIZE)
     base = j['base']; path = j['path']
     w, idx = _pool.acquire(label, base)
     try:

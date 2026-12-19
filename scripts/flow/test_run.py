@@ -120,6 +120,12 @@ class Queue(unittest.TestCase):
                 pool.release(w0)
                 w2, i2 = pool.acquire('T3', c2)  # reuse freed index 0
                 self.assertEqual((i2, git(w2,'branch','--show-current'), git(w2,'rev-parse','HEAD')), (0, 'flow/T3', c2))
+                # dirty leftover is discarded on release so the next task starts clean
+                (w1/'junk.txt').write_text('leftover')
+                pool.release(w1)
+                w3, i3 = pool.acquire('T4', c1)
+                self.assertEqual(i3, 1)
+                self.assertFalse((w3/'junk.txt').exists(), 'release must discard uncommitted leftovers')
 
     def test_survey_rejects_ambiguous_output(self):
         card=dict(card='D01',coverage='test',blocked=[],tasks=[])
