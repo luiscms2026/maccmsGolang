@@ -74,8 +74,12 @@ type ShowPage struct {
 	// PageTitle is the page heading shown in <title>/<h1> and the top bar.
 	// Empty falls back to defaultPageTitle ("全部影片").
 	PageTitle string `json:"page_title,omitempty"`
-	// Description is the SEO meta description.
+	// Description is the SEO meta description (v11 widget/seo_meta.twig, falling
+	// back to site.description for the vod module list).
 	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 widget/seo_meta.twig, falling back
+	// to site.keywords for the vod module list).
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL (v11 page.canonical).
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.

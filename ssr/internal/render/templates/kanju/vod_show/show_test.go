@@ -2,6 +2,7 @@ package vod_show
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"strconv"
 	"strings"
@@ -73,6 +74,48 @@ func TestRenderNoJSSEO(t *testing.T) {
 	}
 	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="/en/vod/show">`) {
 		t.Errorf("en alternate missing:\n%s", got)
+	}
+}
+
+// TestRenderMeta asserts the v11 kanju base-shell metadata (referrer,
+// theme-color) and the SEO keywords/description render server-side and are
+// escaped contextually (v11 layout/base.twig + widget/seo_meta.twig).
+func TestRenderMeta(t *testing.T) {
+	got := render(t, ShowPage{
+		SiteName:    "看剧站",
+		PageTitle:   "全部影片",
+		Description: `合成 <影片> 描述 & "详情"`,
+		Keywords:    "电影, 动作 & 冒险",
+		Canonical:   "https://example.test/vod/show",
+	})
+
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="电影, 动作 &amp; 冒险">`) {
+		t.Errorf("escaped keywords meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="description" content="合成 &lt;影片&gt; 描述 &amp; &#34;详情&#34;">`) {
+		t.Errorf("escaped description meta missing:\n%s", got)
+	}
+	if strings.Contains(got, "<影片> 描述") {
+		t.Errorf("raw description markup was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/vod/show">`) {
+		t.Errorf("canonical link missing:\n%s", got)
+	}
+	if !strings.Contains(got, "<title>全部影片 - 看剧站</title>") {
+		t.Errorf("document title missing:\n%s", got)
+	}
+
+	// Empty description/keywords must not emit empty meta tags (v11 seo_meta.twig
+	// omits the tag when the value is empty).
+	bare := render(t, ShowPage{SiteName: "看剧站"})
+	if strings.Contains(bare, `name="description"`) || strings.Contains(bare, `name="keywords"`) {
+		t.Errorf("empty description/keywords must not emit meta tags:\n%s", bare)
 	}
 }
 
@@ -396,6 +439,27 @@ func TestRenderLockBadges(t *testing.T) {
 	}
 }
 
+// failingWriter fails every Write so Render's error propagation (the slice's
+// error state path) can be exercised directly.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+// TestRenderErrorPropagation asserts the slice's error state: Render surfaces an
+// I/O failure from the writer instead of silently swallowing it (the shared SSR
+// handler maps that error to the 502 controlled error page). v11
+// show.twig/list.twig has no template-level error state, so this is the whole of
+// the slice's error handling — consistent with the kanju vod_index precedent.
+func TestRenderErrorPropagation(t *testing.T) {
+	err := Render(failingWriter{}, ShowPage{SiteName: "看剧站", Items: []CardItem{{ID: 1, Name: "x"}}})
+	if err == nil {
+		t.Fatal("Render must propagate a writer failure")
+	}
+	if !strings.Contains(err.Error(), "write failed") {
+		t.Errorf("unexpected error: %v", err)
+	}
+}
+
 // TestShowPageJSONContract locks the wire shape the internal page API must
 // produce: exact field names and the resolved fallbacks, and that a legal
 // response round-trips through the model unchanged.
@@ -404,6 +468,7 @@ func TestShowPageJSONContract(t *testing.T) {
 	  "site_name":"看剧站",
 	  "page_title":"全部影片",
 	  "description":"示例描述",
+	  "keywords":"电影,动作",
 	  "canonical":"https://example.test/vod/show",
 	  "robots":"index,follow",
 	  "lang":"zh-Hans",
@@ -422,6 +487,9 @@ func TestShowPageJSONContract(t *testing.T) {
 	}
 	if p.SiteName != "看剧站" || p.PageTitle != "全部影片" || p.Lang != "zh-Hans" {
 		t.Errorf("top-level fields not decoded: %+v", p)
+	}
+	if p.Description != "示例描述" || p.Keywords != "电影,动作" {
+		t.Errorf("seo meta not decoded: %+v", p)
 	}
 	if len(p.Children) != 1 || p.Children[0].ID != 1 || p.Children[0].En != "movie" {
 		t.Errorf("children not decoded: %+v", p.Children)
