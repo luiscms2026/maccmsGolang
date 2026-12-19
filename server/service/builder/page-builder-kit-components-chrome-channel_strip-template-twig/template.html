@@ -1,0 +1,130 @@
+<nav class="bili-channel{{ if .Compact }} bili-channel--compact{{ end }}" aria-label="频道" data-lang-aria-label="string_type_channel" data-channel-nav>
+  <div class="bili-channel__desk">
+{{- if .ShowIcons }}
+    <div class="bili-channel__icons">
+      <a class="bili-channel__ico{{ if .HotOn }} on{{ end }}" href="{{ .Routes.VodLast }}">
+        <span class="bili-channel__ico-bg bili-channel__ico-bg--hot" aria-hidden="true">
+          <img class="ts-icon ts-icon--img ts-icon--channel-hot bili-channel__ico-svg" src="{{ .HotURL }}" alt="" aria-hidden="true" decoding="async" />
+        </span>
+        <span data-lang="string_home_today_new">最近更新</span>
+      </a>
+      <a class="bili-channel__ico{{ if .RankOn }} on{{ end }}" href="{{ .Routes.RankIndex }}">
+        <span class="bili-channel__ico-bg bili-channel__ico-bg--rank" aria-hidden="true">
+          <img class="ts-icon ts-icon--img ts-icon--channel-rank bili-channel__ico-svg" src="{{ .RankURL }}" alt="" aria-hidden="true" decoding="async" />
+        </span>
+        <span data-lang="string_rank">排行榜</span>
+      </a>
+      <a class="bili-channel__ico{{ if .MangaOn }} on{{ end }}" href="{{ .Routes.MangaIndex }}">
+        <span class="bili-channel__ico-bg bili-channel__ico-bg--manga" aria-hidden="true">
+          <img class="ts-icon ts-icon--img ts-icon--channel-manga bili-channel__ico-svg" src="{{ .MangaURL }}" alt="" aria-hidden="true" decoding="async" />
+        </span>
+        <span{{ if .ModuleLabels.Manga.Lang }} data-lang="{{ .ModuleLabels.Manga.Lang }}"{{ end }}>{{ .ModuleLabels.Manga.Name }}</span>
+      </a>
+      <a class="bili-channel__ico{{ if .ArtOn }} on{{ end }}" href="{{ .Routes.ArtIndex }}">
+        <span class="bili-channel__ico-bg bili-channel__ico-bg--art" aria-hidden="true">
+          <img class="ts-icon ts-icon--img ts-icon--channel-art bili-channel__ico-svg" src="{{ .ArtURL }}" alt="" aria-hidden="true" decoding="async" />
+        </span>
+        <span{{ if .ModuleLabels.Art.Lang }} data-lang="{{ .ModuleLabels.Art.Lang }}"{{ end }}>{{ .ModuleLabels.Art.Name }}</span>
+      </a>
+      <a class="bili-channel__ico{{ if .TopicOn }} on{{ end }}" href="{{ .Routes.TopicIndex }}">
+        <span class="bili-channel__ico-bg bili-channel__ico-bg--topic" aria-hidden="true">
+          <img class="ts-icon ts-icon--img ts-icon--channel-topic bili-channel__ico-svg" src="{{ .TopicURL }}" alt="" aria-hidden="true" decoding="async" />
+        </span>
+        <span data-lang="string_topic">专题</span>
+      </a>
+    </div>
+{{- end }}
+    <div class="bili-channel__chips">
+{{- range .Chips }}
+      <a class="bili-channel__chip{{ if .On }} on{{ end }}" href="{{ .URL }}">{{ .Name }}</a>
+{{- end }}
+    </div>
+{{- if and .ShowMore (or .ShowLive .ShowGbook .ShowMap) }}
+    <div class="bili-channel__more">
+{{- if .ShowLive }}
+      <a href="{{ .Routes.LiveShow }}"{{ if .LiveOn }} class="on"{{ end }}>
+        <span class="ts-icon ts-icon--inline ts-icon--channel-live bili-channel__more-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5A6.5 6.5 0 0 0 6 12a6.5 6.5 0 0 0 2.5 3.5"/><path d="M15.5 8.5A6.5 6.5 0 0 1 18 12a6.5 6.5 0 0 1-2.5 3.5"/><path d="M5 5A10 10 0 0 0 3 12a10 10 0 0 0 2 7"/><path d="M19 5A10 10 0 0 1 21 12a10 10 0 0 1-2 7"/></svg></span>
+        <span data-lang="string_live">直播</span>
+      </a>
+{{- end }}
+{{- if .ShowGbook }}
+      <a href="{{ .Routes.GbookIndex }}"{{ if .GbookOn }} class="on"{{ end }}>
+        <span class="ts-icon ts-icon--inline ts-icon--channel-gbook bili-channel__more-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-1.9 5.8A8.5 8.5 0 0 1 12 21a8.4 8.4 0 0 1-5.8-1.9L3 21l1.9-4.2A8.4 8.4 0 0 1 3 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 8.5 8.5z"/><path d="M8 11h8M8 15h5"/></svg></span>
+        <span data-lang="string_gbook">留言</span>
+      </a>
+{{- end }}
+{{- if .ShowMap }}
+      <a href="{{ .Routes.MapIndex }}">
+        <span class="ts-icon ts-icon--inline ts-icon--channel-map bili-channel__more-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg></span>
+        <span data-lang="string_map">地图</span>
+      </a>
+{{- end }}
+    </div>
+{{- end }}
+  </div>
+
+  <div class="bili-channel__mob" data-channel-mob>
+    <div class="bili-channel__tabbar">
+      <div class="bili-channel__tab-scroll" data-channel-tab-scroll role="tablist" aria-label="频道分类" data-lang-aria-label="nav_channel_categories_aria">
+        <a class="bili-channel__tab{{ if .HomeOn }} on{{ end }}" href="{{ .HomeHref }}" role="tab"{{ if .HomeOn }} aria-current="page"{{ end }}>
+          <span data-lang="string_home">首页</span>
+        </a>
+        <a class="bili-channel__tab{{ if .RankOn }} on{{ end }}" href="{{ .Routes.RankIndex }}" role="tab"{{ if .RankOn }} aria-current="page"{{ end }}>
+          <span data-lang="string_rank">排行榜</span>
+        </a>
+{{- if .ShowIcons }}
+        <a class="bili-channel__tab{{ if .HotOn }} on{{ end }}" href="{{ .Routes.VodLast }}" role="tab"{{ if .HotOn }} aria-current="page"{{ end }}>
+          <span data-lang="string_home_today_new">最近更新</span>
+        </a>
+        <a class="bili-channel__tab{{ if .MangaOn }} on{{ end }}" href="{{ .Routes.MangaIndex }}" role="tab"{{ if .MangaOn }} aria-current="page"{{ end }}>
+          <span{{ if .ModuleLabels.Manga.Lang }} data-lang="{{ .ModuleLabels.Manga.Lang }}"{{ end }}>{{ .ModuleLabels.Manga.Name }}</span>
+        </a>
+        <a class="bili-channel__tab{{ if .ArtOn }} on{{ end }}" href="{{ .Routes.ArtIndex }}" role="tab"{{ if .ArtOn }} aria-current="page"{{ end }}>
+          <span{{ if .ModuleLabels.Art.Lang }} data-lang="{{ .ModuleLabels.Art.Lang }}"{{ end }}>{{ .ModuleLabels.Art.Name }}</span>
+        </a>
+        <a class="bili-channel__tab{{ if .TopicOn }} on{{ end }}" href="{{ .Routes.TopicIndex }}" role="tab"{{ if .TopicOn }} aria-current="page"{{ end }}>
+          <span data-lang="string_topic">专题</span>
+        </a>
+{{- end }}
+{{- range .Chips }}
+        <a class="bili-channel__tab{{ if .On }} on{{ end }}" href="{{ .URL }}" role="tab"{{ if .On }} aria-current="page"{{ end }}>{{ .Name }}</a>
+{{- end }}
+      </div>
+      <button type="button" class="bili-channel__tab-toggle" data-channel-panel-toggle aria-expanded="false" aria-controls="{{ .PanelID }}" aria-label="展开全部分类" data-lang-aria-label="nav_channel_expand_aria">
+        <span class="ts-icon ts-icon--inline ts-icon--chevron-down bili-channel__tab-toggle-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+      </button>
+    </div>
+    <div class="bili-channel__overlay" data-channel-overlay hidden>
+      <button type="button" class="bili-channel__overlay-backdrop" data-channel-panel-backdrop aria-label="关闭分类菜单" data-lang-aria-label="nav_channel_close_aria" tabindex="-1"></button>
+      <div class="bili-channel__tab-panel" id="{{ .PanelID }}" data-channel-panel role="dialog" aria-modal="true" aria-label="全部分类" data-lang-aria-label="all_types">
+        <div class="bili-channel__panel-grid">
+{{- range .Chips }}
+          <a class="bili-channel__panel-chip{{ if .On }} on{{ end }}" href="{{ .URL }}">{{ .Name }}</a>
+{{- end }}
+        </div>
+{{- if and .ShowMore (or .ShowLive .ShowGbook .ShowMap) }}
+        <div class="bili-channel__panel-more">
+{{- if .ShowLive }}
+          <a href="{{ .Routes.LiveShow }}"{{ if .LiveOn }} class="on"{{ end }}>
+            <span class="ts-icon ts-icon--inline ts-icon--channel-live bili-channel__panel-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M8.5 8.5A6.5 6.5 0 0 0 6 12a6.5 6.5 0 0 0 2.5 3.5"/><path d="M15.5 8.5A6.5 6.5 0 0 1 18 12a6.5 6.5 0 0 1-2.5 3.5"/><path d="M5 5A10 10 0 0 0 3 12a10 10 0 0 0 2 7"/><path d="M19 5A10 10 0 0 1 21 12a10 10 0 0 1-2 7"/></svg></span>
+            <span data-lang="string_live">直播</span>
+          </a>
+{{- end }}
+{{- if .ShowGbook }}
+          <a href="{{ .Routes.GbookIndex }}"{{ if .GbookOn }} class="on"{{ end }}>
+            <span class="ts-icon ts-icon--inline ts-icon--channel-gbook bili-channel__panel-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-1.9 5.8A8.5 8.5 0 0 1 12 21a8.4 8.4 0 0 1-5.8-1.9L3 21l1.9-4.2A8.4 8.4 0 0 1 3 11.5 8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 8.5 8.5z"/><path d="M8 11h8M8 15h5"/></svg></span>
+            <span data-lang="string_gbook">留言</span>
+          </a>
+{{- end }}
+{{- if .ShowMap }}
+          <a href="{{ .Routes.MapIndex }}">
+            <span class="ts-icon ts-icon--inline ts-icon--channel-map bili-channel__panel-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6z"/><path d="M9 4v14M15 6v14"/></svg></span>
+            <span data-lang="string_map">地图</span>
+          </a>
+{{- end }}
+        </div>
+{{- end }}
+      </div>
+    </div>
+  </div>
+</nav>
