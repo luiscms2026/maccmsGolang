@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+<meta name="keywords" content="{{.KeywordsOr}}">
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body id="liveShowPage" class="live-show-body">
+<div id="live_show_page" class="live-show">
+  <main class="live-show__main">
+    <div class="member-wrap">
+      <div class="container">
+
+        <header class="live-show__head">
+          <h1 data-lang="live/show_title" class="live-show__title">{{.TitleOr}}</h1>
+          {{if .LiveCategories}}
+          <div class="live-show__tabs" role="tablist" aria-label="直播分类">
+            {{range .LiveCategories}}<a class="live-show__tab{{if $.IsActiveCate .}} is-active{{end}}" role="tab" aria-selected="{{if $.IsActiveCate .}}true{{else}}false{{end}}" data-cate-id="{{.ID}}" href="{{$.CategoryHref .}}">{{.Name}}</a>{{end}}
+          </div>
+          {{end}}
+        </header>
+
+        <div class="live-show__panel" data-state="grid">
+          {{if .HasError}}
+          <div class="live-show__status live-show__error" role="alert">
+            <div class="no-data">
+              <div class="nodata-img"></div>
+              <p class="nodata-txt">{{.Error}}</p>
+            </div>
+          </div>
+          {{else if .Items}}
+          <ul class="live-show__grid mac-poster--v" role="list">
+            {{range .Items}}{{template "card" .}}{{end}}
+          </ul>
+          {{else}}
+          <div class="live-show__status live-show__empty" role="status">
+            <div class="no-data">
+              <div class="nodata-img"></div>
+              <p data-lang="live/empty" class="nodata-txt">{{.EmptyTextOr}}</p>
+            </div>
+          </div>
+          {{end}}
+        </div>
+
+        {{if and .HasPager (not .HasError)}}
+        <div class="mac-paging" data-page-url="{{.PageURLTemplate}}" data-page-total="{{.TotalPagesValue}}">
+          <ul class="page text_center clearfix">
+            <li class="hidden_mb"><a href="{{.PageURL 1}}"{{if eq .PageValue 1}} class="btns_disad"{{end}}>首页</a></li>
+            <li><a href="{{.PageURL .PrevPage}}"{{if eq .PageValue 1}} class="btns_disad"{{end}}>上一页</a></li>
+            <li><a href="{{.PageURL .NextPage}}"{{if eq .PageValue .TotalPagesValue}} class="btns_disad"{{end}}>下一页</a></li>
+            <li class="hidden_mb"><a href="{{.PageURL .TotalPagesValue}}"{{if eq .PageValue .TotalPagesValue}} class="btns_disad"{{end}}>尾页</a></li>
+          </ul>
+          <div class="page_tips hidden_mb"><span>第</span> {{.PageValue}} <span>页 / 共</span> {{.TotalPagesValue}} <span>页</span></div>
+        </div>
+        {{end}}
+
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
+
+{{define "card"}}
+<li class="live-show__item">
+  <a class="live-show__card" href="{{.CardHref}}" title="{{.DisplayName}}">
+    <span class="live-show__card-logo">
+      {{if .Poster}}<img src="{{.Poster}}" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{else}}<span class="live-show__card-placeholder">{{.PlaceholderChar}}</span>{{end}}
+    </span>
+    <p class="live-show__card-name">{{.DisplayName}}</p>
+  </a>
+</li>
+{{end}}
