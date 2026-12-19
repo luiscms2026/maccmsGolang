@@ -237,6 +237,53 @@ func TestRenderDetailEmptyState(t *testing.T) {
 	}
 }
 
+// TestRenderDetailErrorState asserts the 错误态 (missing-video error state):
+// when the video name is absent the document title and watch header fall back
+// to "视频详情", and the blurb/info headings to "详情" (v11 detail.twig
+// `_v.name|default('视频详情')` + vod_aside_info.twig `watch_detail`), still
+// server-rendered without JavaScript and with the empty-content placeholders.
+func TestRenderDetailErrorState(t *testing.T) {
+	got := render(t, DetailPage{SiteName: "看剧站"})
+
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("error first screen must not depend on JavaScript:\n%s", got)
+	}
+	if !strings.Contains(got, "<title>视频详情 - 看剧站</title>") {
+		t.Errorf("error document title fallback missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<h1 class="k-watch__title">视频详情</h1>`) {
+		t.Errorf("error watch header fallback missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<h2 class="k-blurb__title">详情</h2>`) {
+		t.Errorf("error blurb title fallback missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<h2 class="k-info__name">详情</h2>`) {
+		t.Errorf("error info name fallback missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<p class="k-empty">暂无内容</p>`) {
+		t.Errorf("empty episode placeholder missing:\n%s", got)
+	}
+	if !strings.Contains(got, "暂无简介") {
+		t.Errorf("empty synopsis placeholder missing:\n%s", got)
+	}
+}
+
+// TestRenderDetailErrorStateNoSiteName locks the bare 错误态 title when the
+// site name is also absent ("视频详情" alone, no dangling separator).
+func TestRenderDetailErrorStateNoSiteName(t *testing.T) {
+	got := render(t, DetailPage{})
+
+	if !strings.Contains(got, "<title>视频详情</title>") {
+		t.Errorf("bare error document title fallback missing:\n%s", got)
+	}
+	if strings.Contains(got, "<title> - ") || strings.Contains(got, "<title>- ") {
+		t.Errorf("dangling separator in error title:\n%s", got)
+	}
+	if !strings.Contains(got, `<h1 class="k-watch__title">视频详情</h1>`) {
+		t.Errorf("bare error watch header fallback missing:\n%s", got)
+	}
+}
+
 // TestRenderDetailLinkEscaping asserts URLs are context-escaped and unsafe
 // schemes are neutralized by html/template (never emitted as executable
 // javascript:).

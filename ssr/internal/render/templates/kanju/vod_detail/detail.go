@@ -126,15 +126,17 @@ type Discover struct {
 
 // DocTitle returns the document title: the explicit Title, or "{name} -
 // {site_name}" when SiteName is present, else just the video name — the v11
-// `{% block title %}{{ _title }} - {{ site.name }}{% endblock %}` shape.
+// `{% block title %}{{ _title }} - {{ site.name }}{% endblock %}` shape. A
+// missing name falls back to the v11 "视频详情" placeholder (错误态/空态).
 func (p DetailPage) DocTitle() string {
 	if p.Title != "" {
 		return p.Title
 	}
+	name := p.Vod.DisplayName()
 	if p.SiteName != "" {
-		return p.Vod.Name + " - " + p.SiteName
+		return name + " - " + p.SiteName
 	}
-	return p.Vod.Name
+	return name
 }
 
 // FirstNID returns the first episode's number, defaulting to 1 for the
@@ -173,6 +175,26 @@ func (p DetailPage) MetaLine() string {
 		parts = append(parts, p.Vod.Remarks)
 	}
 	return strings.Join(parts, " · ")
+}
+
+// DisplayName returns the video name, or the v11 "视频详情" placeholder when
+// the name is empty (detail.twig `_v.name|default('视频详情')`). This is the
+// 错误态/空态 fallback for the document title and the watch header.
+func (v Vod) DisplayName() string {
+	if v.Name != "" {
+		return v.Name
+	}
+	return "视频详情"
+}
+
+// DetailLabel returns the video name, or the v11 "详情" label when empty
+// (vod_aside_info.twig `_v.name|default(T.t('watch_detail', lang))`). This is
+// the 错误态/空态 fallback for the blurb title and info panel heading.
+func (v Vod) DetailLabel() string {
+	if v.Name != "" {
+		return v.Name
+	}
+	return "详情"
 }
 
 // Subtitle joins the non-empty year/area parts (v11 _sub).
