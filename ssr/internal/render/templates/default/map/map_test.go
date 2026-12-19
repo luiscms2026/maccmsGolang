@@ -62,6 +62,98 @@ func TestRenderMapNoJSFirstScreen(t *testing.T) {
 	}
 }
 
+// TestRenderMapSeoMetadata asserts the SEO metadata block: description,
+// keywords and robots render only when set, are contextually escaped, and are
+// omitted entirely when empty (the v11 map page carries no description).
+func TestRenderMapSeoMetadata(t *testing.T) {
+	got := render(t, Page{
+		SiteName:    "默认站",
+		Title:       "网站地图 - 默认站",
+		Description: `全部影片的<b>地图</b> & "导航"`,
+		Keywords:    "电影, 剧集",
+		Canonical:   "https://example.test/map",
+		Robots:      "index,follow",
+	})
+
+	if !strings.Contains(got, `<meta name="description" content="全部影片的&lt;b&gt;地图&lt;/b&gt; &amp; &#34;导航&#34;">`) {
+		t.Errorf("escaped description meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="电影, 剧集">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
+		t.Errorf("robots meta missing:\n%s", got)
+	}
+	if strings.Contains(got, "全部影片的<b>地图</b>") {
+		t.Errorf("raw markup in description was not escaped:\n%s", got)
+	}
+
+	// Empty metadata must omit the tags (v11 map page has no description).
+	bare := render(t, Page{SiteName: "默认站", Title: "网站地图 - 默认站"})
+	if strings.Contains(bare, `<meta name="description"`) ||
+		strings.Contains(bare, `<meta name="keywords"`) ||
+		strings.Contains(bare, `<meta name="robots"`) {
+		t.Errorf("empty SEO metadata must not render tags:\n%s", bare)
+	}
+}
+
+// TestRenderMapErrorState asserts the error state: a non-empty Error renders a
+// no-JS, escaped alert block in place of the listing and pager, while the
+// document shell (title/canonical) still renders. The multi-page sub-case
+// locks the P1 fix: an error must suppress the pager even when pagination
+// says there are several pages.
+func TestRenderMapErrorState(t *testing.T) {
+	got := render(t, Page{
+		SiteName:   "默认站",
+		Title:      "网站地图 - 默认站",
+		Canonical:  "https://example.test/map",
+		Error:      `内容加载失败，请稍后重试 <script>alert(1)</script>`,
+		Pagination: Pagination{Page: 1, PerPage: PerPage, Total: 300, TotalPages: 3},
+	})
+
+	if !strings.Contains(got, `class="map-error-state" role="alert"`) {
+		t.Errorf("error-state container missing:\n%s", got)
+	}
+	if !strings.Contains(got, "内容加载失败，请稍后重试") {
+		t.Errorf("error message missing:\n%s", got)
+	}
+	if strings.Contains(got, "<script>alert(1)</script>") {
+		t.Errorf("error message markup was not escaped:\n%s", got)
+	}
+	if strings.Contains(got, "vodlist_item") || strings.Contains(got, "mac_total") {
+		t.Errorf("error state must replace the listing and heading:\n%s", got)
+	}
+	// P1 regression guard: even with TotalPages>1 the pager must be absent.
+	if strings.Contains(got, `class="mac-catalog-show__pager"`) ||
+		strings.Contains(got, `class="page"`) ||
+		strings.Contains(got, `/map?page=`) {
+		t.Errorf("error state must suppress the pager even for a multi-page listing:\n%s", got)
+	}
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("error state first screen must not depend on JavaScript:\n%s", got)
+	}
+	if !strings.Contains(got, `<title>网站地图 - 默认站</title>`) {
+		t.Errorf("document shell title missing in error state:\n%s", got)
+	}
+	if !strings.Contains(got, `rel="canonical" href="https://example.test/map"`) {
+		t.Errorf("document shell canonical missing in error state:\n%s", got)
+	}
+
+	// Empty Error must render the normal listing (no alert block).
+	ok := render(t, Page{
+		SiteName:   "默认站",
+		Title:      "网站地图 - 默认站",
+		Items:      []Item{{ID: 1, Name: "第一集", URL: "/vod/1.html"}},
+		Pagination: Pagination{Page: 1, PerPage: PerPage, Total: 1, TotalPages: 1},
+	})
+	if strings.Contains(ok, "map-error-state") {
+		t.Errorf("empty Error must not render an error state:\n%s", ok)
+	}
+	if !strings.Contains(ok, "第一集") {
+		t.Errorf("normal listing missing when Error is empty:\n%s", ok)
+	}
+}
+
 // TestRenderMapHeading asserts the "最近更新 / 最近 N 个更新" heading renders
 // the total count server-side (v11 map/index.twig pannel_head).
 func TestRenderMapHeading(t *testing.T) {
@@ -325,7 +417,10 @@ func TestPageJSONRoundTripContract(t *testing.T) {
 	p := Page{
 		SiteName:    "默认站",
 		Title:       "网站地图 - 默认站",
+		Description: "全部影片地图",
+		Keywords:    "电影, 剧集",
 		Canonical:   "https://example.test/map",
+		Robots:      "index,follow",
 		Lang:        "zh-Hans",
 		Alternates:  []Alternate{{Lang: "en", Href: "https://example.test/en/map"}},
 		Module:      Module,
@@ -334,6 +429,7 @@ func TestPageJSONRoundTripContract(t *testing.T) {
 			{ID: 1, Name: "第一集", UpdatedAt: "3天前", URL: "/play/1-1.html", Remarks: "完结", Sub: "第 1 集", Thumb: "/pic/1.jpg"},
 		},
 		Pagination: Pagination{Page: 1, PerPage: 120, Total: 250, TotalPages: 3},
+		Error:      "内容加载失败",
 	}
 
 	b, err := json.Marshal(p)

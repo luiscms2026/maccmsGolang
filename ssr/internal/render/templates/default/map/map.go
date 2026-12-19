@@ -18,6 +18,14 @@
 // and are intentionally absent here so the first screen stays readable and
 // navigable without JavaScript.
 //
+// SEO metadata follows the sibling default-theme slices (type_index,
+// vod_index): Description/Keywords/Robots are rendered only when set, so an
+// empty description (the v11 map page carries none) omits the tag verbatim
+// instead of emitting an empty <meta>. A non-empty Error renders a no-JS,
+// escaped error state in place of the listing and the pager; v11 map/index has
+// no error branch (build failures surface as HTTP status), so this is a
+// Go-side extension for the integrator to degrade to a readable page.
+//
 // The model reuses the server-side map service model (S0504
 // server/service/ssr/map mappage.Model): Module, ChannelBase and Pagination
 // mirror its field names and values (PerPage=120, Module="map",
@@ -102,8 +110,17 @@ type Page struct {
 	SiteName string `json:"site_name,omitempty"`
 	// Title is the resolved document <title> (v11 title_map「网站地图」- site.name).
 	Title string `json:"title,omitempty"`
+	// Description is the SEO meta description (v11 maccms.seo des). The v11 map
+	// page carries none, so this is empty in practice and the <meta> is omitted;
+	// the field exists so the integrator can pass a site-wide SEO description
+	// without the slice inventing one.
+	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 maccms.seo key); omitted when empty.
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL (v11 page.canonical, PagedCanonical).
 	Canonical string `json:"canonical,omitempty"`
+	// Robots is the robots meta directive; omitted when empty.
+	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
 	// Alternates are the hreflang alternate links (v11 page.alternates).
@@ -119,6 +136,14 @@ type Page struct {
 	Items []Item `json:"items,omitempty"`
 	// Pagination is the map page pagination (v11 pagination).
 	Pagination Pagination `json:"pagination,omitempty"`
+
+	// Error is an optional pre-resolved error message. When non-empty the
+	// template renders a no-JS, escaped error state instead of the listing and
+	// the pager. v11 map/index has no error branch (build failures surface as
+	// HTTP status via Map.php), so this is a Go-side extension: the integrator
+	// sets it when mappage.Service.Build fails and the page should still return
+	// a readable document rather than a blank body. Empty renders the listing.
+	Error string `json:"error,omitempty"`
 }
 
 // CurrentPage returns the 1-based current page, defaulting to 1.
