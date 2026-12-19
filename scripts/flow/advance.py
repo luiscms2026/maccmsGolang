@@ -128,6 +128,7 @@ def main():
         threading.Thread(target=run.d.monitor,name='flow-monitor',daemon=True).start()
     run.volume=run.web_prepare()
     run.d.common+=f' Vue断网只读挂载 -v {run.volume}:/deps:ro，容器内复制为 node_modules，实测SFC、ESLint、交互 *.test.js。对 replay 变更必须在新HEAD重新容器测试、故障注入及复核实际调用和兼容性，不能沿用旧结论。'
+    run.d.common+=' Go 构建/测试容器统一挂载共享编译缓存 -v cmsgo-gocache:/gocache -e GOCACHE=/gocache（读写），并只读挂载本地模块缓存，GOPROXY=off。'
     if (close/'verify.sh').is_file():run.d.old=close
     for k,j in jobs.items():
         if j['status']=='staged':

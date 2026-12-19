@@ -250,6 +250,50 @@ def resume_holds(state, limit=10):
     return changed
 
 
+_last_recycle = 0.0
+
+
+def recycle_worktrees(state, limit=40):
+    # Remove dev/review worktrees whose branch commit is already merged into the
+    # current head. Never touches the live integration tree, snapshot evidence, or
+    # dirty/unmerged work. Bounded per call so a large backlog drains gradually.
+    global _last_recycle
+    head = state.get('head')
+    if not head:
+        return 0
+    tree = Path(state['tree']).resolve() if state.get('tree') else None
+    flow = Path(root) / 'worktrees-flow'
+    if not flow.is_dir():
+        return 0
+    removed = 0
+    for wt in sorted(flow.iterdir()):
+        if removed >= limit:
+            break
+        name = wt.name
+        if '-dev-' not in name and '-review-' not in name:
+            continue  # keep snapshot/integration/survey trees
+        if tree and wt.resolve() == tree:
+            continue
+        try:
+            wt_head = d.git(wt, 'rev-parse', 'HEAD')
+            # raises (exit 1) when wt_head is not an ancestor of head: unmerged.
+            d.git(d.repo, 'merge-base', '--is-ancestor', wt_head, head)
+        except Exception:
+            continue
+        try:
+            dirty = d.git(wt, 'status', '--porcelain', '-uall')
+        except Exception:
+            continue  # unreadable worktree: leave it, never force-remove
+        if dirty:
+            continue  # dirty worktree: never force-remove uncommitted work
+        try:
+            d.git(d.repo, 'worktree', 'remove', str(wt))
+            removed += 1
+        except Exception:
+            continue
+    return removed
+
+
 def schedule():
     running={}; seq=0
     with ThreadPoolExecutor(72) as workers:
@@ -263,6 +307,11 @@ def schedule():
             done=wait(running,timeout=3,return_when=FIRST_COMPLETED).done
             for f in done:finish(*running.pop(f),f)
             if done:checkpoint()
+            if time.time()-_last_recycle > 600:
+                _last_recycle = time.time()
+                n = recycle_worktrees(state)
+                if n:
+                    d.log('recycled worktrees', n)
             if (out/'pause').exists() or d.memory()<6500 or shutil.disk_usage(root).free<12*2**30:
                 time.sleep(10);continue
             if resume_holds(state):

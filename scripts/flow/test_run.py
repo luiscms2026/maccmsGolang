@@ -61,6 +61,38 @@ class Queue(unittest.TestCase):
         jobs['A1'].update(status='hold')
         self.assertEqual(run.resume_holds(self.state), 0)  # one fresh attempt per task
 
+    def test_recycle_worktrees_removes_only_merged_clean(self):
+        from types import SimpleNamespace
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            flow = root / 'worktrees-flow'; flow.mkdir()
+            (flow / 'r1-1-dev-A').mkdir()
+            (flow / 'r1-2-review-B').mkdir()
+            (flow / 'r1-3-snapshot-C').mkdir()  # snapshot: kept
+            (flow / 'r1-4-dev-D').mkdir()       # dirty: kept
+            (flow / 'r1-5-dev-E').mkdir()       # unmerged: kept
+            state = {'head': 'HEAD', 'tree': str(flow / 'r1-3-snapshot-C')}
+            heads = {'r1-1-dev-A': 'cA', 'r1-2-review-B': 'cB', 'r1-4-dev-D': 'cD', 'r1-5-dev-E': 'cE'}
+            removed_paths = []
+            def fake_git(w, *args):
+                if args and args[0] == 'rev-parse':
+                    return heads[Path(w).name]
+                if args and args[0] == 'merge-base':
+                    if args[2] == 'cE':
+                        raise RuntimeError('not ancestor')
+                    return ''
+                if args and args[0] == 'status':
+                    return ' M ' if 'D' in Path(w).name else ''
+                if args and args[0] == 'worktree':
+                    removed_paths.append(args[2])
+                return ''
+            d = SimpleNamespace(git=fake_git, repo=root / 'repo', log=lambda *a: None)
+            with patch.object(run, 'd', d), patch.object(run, 'root', root):
+                n = run.recycle_worktrees(state, limit=40)
+            self.assertEqual(n, 2)  # dev-A + review-B removed
+            self.assertEqual(removed_paths, [str(flow / 'r1-1-dev-A'), str(flow / 'r1-2-review-B')])
+
     def test_survey_rejects_ambiguous_output(self):
         card=dict(card='D01',coverage='test',blocked=[],tasks=[])
         text='review\n```json\n'+json.dumps(card)+'\n```\n'
