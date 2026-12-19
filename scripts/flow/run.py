@@ -266,6 +266,49 @@ def inspect_card(card,head,cycle,label):
     return [(int(m[2]),data['tasks'][int(m[2])]) for m in choices if m and m[1]=='READY' and re.search(r':\d+',m[3])]
 
 
+def build_vet(tree):
+    # Build + vet all five modules in an offline container with the shared Go
+    # build cache. This is the fast per-snapshot gate; the full go test suite
+    # runs once at batch end via full_verify. Returns (ok, output_lines).
+    inner = ('cd /src && for m in server ssr scripts/checkgojson docker/precheck docker/e2e; '
+             'do echo MODULE $m; (cd $m && go build ./... && go vet ./...) || exit 1; done')
+    cmd = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--cpus=8',
+           '-e', 'GOMAXPROCS=8', '-e', 'GOPROXY=off', '-e', 'GOTOOLCHAIN=local',
+           '-e', 'GOFLAGS=-mod=readonly', '-e', 'GOCACHE=/gocache',
+           '-v', 'cmsgo-gocache:/gocache',
+           '-v', os.path.expanduser('~/go/pkg/mod') + ':/go/pkg/mod:ro',
+           '-v', str(tree) + ':/src:ro', 'golang:1.26.12', 'sh', '-ec', inner]
+    r = sp.run(cmd, capture_output=True, text=True, timeout=1800)
+    return r.returncode == 0, r.stdout.splitlines()
+
+
+def light_verify(folder, tree, head, label):
+    # Fast per-snapshot gate: build+vet + a final independent review. The full
+    # go test suite is deferred to full_verify (batch end), per the "全量一批一次"
+    # policy, so a batch of snapshots does not each re-run the whole server suite.
+    h = d.git(tree, 'rev-parse', 'HEAD')
+    require(d.clean(tree), 'dirty integration tree')
+    ok, lines = build_vet(tree)
+    if not ok:
+        raise RuntimeError('light verify failed (build/vet):\n' + '\n'.join(lines[-30:]))
+    (folder/'verify.log').write_text('HEAD ' + h + '\n' + '\n'.join(lines) + '\nAll module checks passed. (light: build+vet only; full go test deferred)\n')
+    v = d.tree('flow-checks', label + '-final-review', h)
+    prompt = (f'对 {h} 相对 {head} 做最终只读独立复核（轻量快照）。证据在 {folder}。本快照只跑了 build+vet，未跑全量 go test；全量由批次结束后的 full_verify 统一验证。逐项给出 P0/P1/P2 与未覆盖项，核实 tasks.json 每个提交、独立复核记录与 web.log；禁止用独立组件冒充整站通过。无未解决 P0/P1 末行 REVIEW_PASS，否则 HOLD。')
+    ok = d.agent(folder, v, 'final-review', prompt, True)
+    if not ok or not d.clean(v) or not d.clean(tree) or d.git(tree, 'rev-parse', 'HEAD') != h:
+        raise RuntimeError('final review not passed')
+    (folder/'approved-head').write_text(h + '\n')
+    return h
+
+
+def full_verify(folder, tree, head):
+    # Full gate: the real verify.sh (all modules' go test on MySQL/Valkey) plus
+    # the final independent review. Runs once per batch, not per snapshot.
+    d.verify('flow-checks-full', folder, tree, head,
+             scope='全量批次验证：核实本批全部快照已合并、tasks.json 完整、五模块全量 go test（MySQL/Valkey）与 web.log、最终独立复核；禁止用局部通过代替整体通过。')
+    return old.signed(d, folder, tree)
+
+
 def integrate(batch,head,label):
     folder=out/label;folder.mkdir()
     tree=d.tree('flow',label,head)
@@ -287,10 +330,10 @@ def integrate(batch,head,label):
     with (folder/'web.log').open('x') as f:
         sp.run(['bash',logs/'teams/verify-web.sh','verify',volume],cwd=tree,stdout=f,stderr=sp.STDOUT,timeout=900,check=True)
     require('WEB_PASS' in (folder/'web.log').read_text(),'web not verified')
-    d.verify('flow-checks/'+label,folder,tree,head,scope=f'只读复核本快照 tasks.json 中每个实际提交、对应 {out} 下独立复核记录、容器集成与 web.log，按清单验收，真实跨包影响、未接线和未覆盖须说明；禁止用独立组件冒充业务整站通过。')
-    approved=old.signed(d,folder,tree)
-    require(d.git(tree,'rev-parse','flow-checks/'+label+'/final-review')==approved,'final review HEAD drift')
-    return approved,str(tree)
+    # Per-snapshot gate is light (build+vet + final review); the full go test
+    # suite runs once at batch end (see full_verify), per the 全量一批一次 policy.
+    approved = light_verify(folder, tree, head, label)
+    return approved, str(tree)
 
 
 def finish(kind,keys,label,future):
@@ -317,6 +360,7 @@ def finish(kind,keys,label,future):
         state['head'],state['tree']=result
         state['snapshots'].append(dict(label=label,keys=keys,sha=result[0]))
         for k in keys:jobs[k].update(status='integrated',note='')
+        state['full_verify_pending']=True
         d.log('verified snapshot',label,result[0],len(keys))
     else:
         k=keys[0];j=jobs[k];outcome,value=result
@@ -467,6 +511,19 @@ def schedule():
                     for card in survey.cards:state['holds'].pop(card,None)
                     checkpoint();continue
             if not running:
+                # 全量一批一次：队列排空（无 queued/accepted/developing/reviewing）时，
+                # 若自上次全量验证后已整合了快照，跑一次全量 verify.sh 收口。
+                if state.get('full_verify_pending') and not any(j['status'] in ('queued','accepted','developing','reviewing','checking') for j in jobs.values()):
+                    folder=out/('full-'+str(state['run'])+'-verify')
+                    folder.mkdir(exist_ok=True)
+                    tree=Path(state['tree'])
+                    try:
+                        full_verify(folder,tree,state['head'])
+                        state['full_verify_pending']=False
+                        d.log('full verify passed',state['head'])
+                    except Exception as e:
+                        d.log('HOLD full verify',str(e)[:200])
+                    checkpoint()
                 if resume_holds(state):
                     checkpoint();continue
                 d.log('IDLE no eligible tasks; not a milestone approval',pool.progress(state)['totals'])
