@@ -14,7 +14,7 @@ import (
 // while letting the integrator wire the real Valkey store.
 type tokenStoreAdapter struct{ s tokens.Store }
 
-func newTokenStoreAdapter(s tokens.Store) TokenStore {
+func NewTokenStoreAdapter(s tokens.Store) TokenStore {
 	return tokenStoreAdapter{s: s}
 }
 

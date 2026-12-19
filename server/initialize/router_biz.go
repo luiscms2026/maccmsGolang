@@ -130,6 +130,7 @@ func initBizRouter(privateGroup, publicGroup *gin.RouterGroup, engine *gin.Engin
 		// CasbinHandler）保留给 GVA 自动代码生成注入的 CRUD 路由（utils/ast）。
 		bizGroup := bizPrivateGroup(engine, privateGroup)
 		mountBizRouter(bizGroup, global.GVA_DB)
+		mountSignRouter(publicGroup, global.GVA_DB)
 		if engine != nil {
 			global.GVA_ROUTERS = engine.Routes()
 		}

@@ -13,7 +13,7 @@ import (
 // un-registers, and the granular hooks are no-ops.
 func TestTokenStoreAdapterMapsConsolidatedContract(t *testing.T) {
 	inner := tokens.NewMemoryStore()
-	a := newTokenStoreAdapter(inner)
+	a := NewTokenStoreAdapter(inner)
 
 	ctx := context.Background()
 	if err := a.Set(ctx, "tok1", 42); err != nil {
