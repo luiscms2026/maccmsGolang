@@ -1,0 +1,129 @@
+{{- if eq .Slot "all" -}}
+{{- if .All.Render -}}
+<div class="pannel ads_all clearfix" data-component="theme_ads" data-slot="all">
+  <div class="ads ads_w">{{.All.HTML}}</div>
+</div>
+{{- end -}}
+{{- else if eq .Slot "vod_w" -}}
+{{- if .VodW.Render -}}
+<div class="pannel ads_box clearfix" data-component="theme_ads" data-slot="vod_w">
+  <div class="ads ads_w">{{.VodW.HTML}}</div>
+</div>
+{{- end -}}
+{{- else if eq .Slot "art_w" -}}
+{{- if .ArtW.Render -}}
+<div class="ads_art clearfix" style="margin: 0.2rem 0;" data-component="theme_ads" data-slot="art_w">
+  <div class="ads ads_w">{{.ArtW.HTML}}</div>
+</div>
+{{- end -}}
+{{- else if eq .Slot "vod_r" -}}
+{{- if .VodR.Render -}}
+<div class="pannel clearfix" data-component="theme_ads" data-slot="vod_r">
+  <div class="ads right_ads">{{.VodR.HTML}}</div>
+</div>
+{{- end -}}
+{{- else if eq .Slot "art_r" -}}
+{{- if .ArtR.Render -}}
+<div class="ads_rbox hidden_xs hidden_mi" data-component="theme_ads" data-slot="art_r">
+  <div class="pannel ads_rmk clearfix">
+    <div class="ads_rmkc"><div class="ads right_ads">{{.ArtR.HTML}}</div></div>
+  </div>
+</div>
+{{- end -}}
+{{- else if eq .Slot "double" -}}
+{{- if .Double.Render -}}
+{{- if .Double.LeftRender -}}
+<div id="LeftDiv" class="hl_ads_double" data-component="theme_ads" data-slot="double" style="width: {{.Double.W}};height: {{.Double.H}};">
+<a class="close_ads_lbtn" href="javascript:void(0)" aria-label="关闭" data-lang-aria-label="string_close"><span aria-hidden="true">&times;</span></a>
+{{.Double.LeftHTML}}
+</div>
+{{- end -}}
+{{- if .Double.RightRender -}}
+<div id="RightDiv" class="hl_ads_double" style="width: {{.Double.W}};height: {{.Double.H}};">
+<a class="close_ads_rbtn" href="javascript:void(0)" aria-label="关闭" data-lang-aria-label="string_close"><span aria-hidden="true">&times;</span></a>
+{{.Double.RightHTML}}
+</div>
+{{- end -}}
+{{- end -}}
+{{- else if eq .Slot "play" -}}
+{{- if .Play.Render -}}
+<div class="pb-theme-ads-play" data-component="theme_ads" data-slot="play">
+  <a target="_blank" rel="nofollow" href="{{.Play.Link}}" title="{{.Play.Title}}">
+    <span class="pb-theme-ads-play__pic">{{.Play.PicHTML}}{{if .Play.Tbtn}}<span class="pb-theme-ads-play__tip" data-lang="string_ads_gg">广告</span>{{end}}</span>
+    <span class="pb-theme-ads-play__text">
+      <strong>{{.Play.Title}}</strong>
+      <em data-lang="string_ads_sbkk">随便看看</em>
+    </span>
+  </a>
+</div>
+{{- end -}}
+{{- else if eq .Slot "banner1" -}}
+{{- range .Banner1 -}}
+<div class="pannel ads_all clearfix pb-theme-ads-banner1" data-component="theme_ads" data-slot="banner1" style="width:100%;max-width:var(--wrap, 1400px);margin:0 auto;">
+  <div class="ads ads_w">
+    <a class="pb-theme-ads-banner1__link" href="{{.URL}}" target="_blank" rel="nofollow" title="{{.Title}}"{{if not .HasNote}} data-title="string_ads_gg"{{end}}>
+      <span class="pb-theme-ads-banner1__img">{{.PicHTML}}</span>
+    </a>
+  </div>
+</div>
+{{- end -}}
+{{- else if eq .Slot "icon1" -}}
+{{- if .Icon1.Render -}}
+{{- if .Icon1.Marquee -}}
+<div class="ads_icon1-marquee{{if .Icon1.Inline}} ads_icon1-marquee--inline{{end}}" data-component="theme_ads" data-slot="icon1" role="region" aria-label="推广" data-aria-label="ui_9a8e917dfa">
+  <div class="ads_icon1-marquee-viewport">
+    <div class="ads_icon1-marquee-track">
+{{- range .Icon1.Groups -}}
+{{- $g := . -}}
+      <div class="ads_icon1-marquee-group"{{if $g.AriaHidden}} aria-hidden="true"{{end}}>
+{{- range $g.Items -}}
+        <div class="ads_icon1-marquee-item">
+          <a href="{{.URL}}" target="_blank" rel="nofollow noopener"{{if $g.AriaHidden}} tabindex="-1"{{end}}>
+            <span class="ads_icon1__pic">{{if $g.AriaHidden}}{{.NoAltPic}}{{else}}{{.PicHTML}}{{end}}</span>
+            <span>{{.Text}}</span>
+          </a>
+        </div>
+{{- end -}}
+      </div>
+{{- end -}}
+    </div>
+  </div>
+</div>
+{{- else -}}
+<div class="ads_icon1_grid{{if .Icon1.Inline}} ads_icon1_grid--inline{{else if .Icon1.Grid4}} ads_icon1_grid--grid4{{else}} ads_icon1_grid--channel{{end}}" data-component="theme_ads" data-slot="icon1">
+{{- range .Icon1.GridItems -}}
+  <div class="ads_icon1_grid__item">
+    <a href="{{.URL}}" target="_blank" rel="nofollow">
+      <span class="ads_icon1__pic">{{.PicHTML}}</span>
+    </a>
+    <span>{{.Text}}</span>
+  </div>
+{{- end -}}
+</div>
+{{- end -}}
+{{- end -}}
+{{- else if eq .Slot "search_v" -}}
+{{- if .SearchV.Render -}}
+<a class="pb-search-v-ad" data-component="theme_ads" data-slot="search_v" href="{{if .SearchV.HasLink}}{{.SearchV.Link}}{{else}}#{{end}}"{{if .SearchV.HasLink}} target="_blank" rel="nofollow noopener"{{end}} title="{{if .SearchV.HasTitle}}{{.SearchV.Title}}{{else}}广告{{end}}"{{if not .SearchV.HasTitle}} data-title="string_ads_gg"{{end}}>
+{{- if .SearchV.HasPic -}}
+  {{.SearchV.PicHTML}}
+{{- else -}}
+  <span class="pb-search-v-ad__title">{{if .SearchV.Tbtn}}<em data-lang="string_ads_gg">广告</em>{{end}}{{.SearchV.Title}}</span>
+{{- if .SearchV.Sub -}}
+  <span class="pb-search-v-ad__sub">{{.SearchV.Sub}}</span>
+{{- end -}}
+{{- end -}}
+</a>
+{{- end -}}
+{{- else if eq .Slot "bottom" -}}
+{{- if .Bottom.Render -}}
+<div id="bottom_ads" class="hl_bottom_ads" data-component="theme_ads" data-slot="bottom" style="min-height:1px;">
+<a class="close_ads_btn" href="javascript:void(0)" aria-label="关闭" data-lang-aria-label="string_close"><span aria-hidden="true">&times;</span></a>
+{{.Bottom.HTML}}
+</div>
+{{- end -}}
+{{- else if eq .Slot "sitejs" -}}
+{{- range .SiteJS -}}
+{{.}}
+{{- end -}}
+{{- end -}}
