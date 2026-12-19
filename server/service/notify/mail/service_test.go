@@ -295,6 +295,20 @@ func TestUnsubscribeExpiredToken(t *testing.T) {
 	}
 }
 
+func TestUnsubscribeEmptySecretFailClosed(t *testing.T) {
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	cfg := smtpConfig()
+	cfg.UnsubscribeSecret = "" // default: not configured
+	svc, _, _, _ := newTestService(t, cfg, func() time.Time { return now }, "123456")
+
+	// Even a well-formed token signed with the empty secret must be rejected —
+	// an empty HMAC key would let an attacker self-sign any userID.
+	token := IssueUnsubscribeToken(7, "comment.reply", "", now)
+	if err := svc.Unsubscribe(context.Background(), token); !errors.Is(err, ErrMailUnsubscribeTokenInvalid) {
+		t.Fatalf("empty-secret token err = %v, want mail_unsubscribe_token_invalid", err)
+	}
+}
+
 // --- TestConnection ---
 
 func TestTestConnectionNotConfigured(t *testing.T) {

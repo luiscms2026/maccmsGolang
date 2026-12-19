@@ -212,11 +212,10 @@ func (s *MailStore) ListLogs(ctx context.Context, q mail.LogQuery) ([]mail.LogRo
 	return out, total, nil
 }
 
-// FindUserMailPref implements mail.Store. found=false means there is no stored
-// preference (the member row is missing, or the JSON column is NULL) — the
-// v11 "default receive" signal. A present JSON object decodes to the map and
-// returns found=true; a missing key inside that object is simply absent from
-// the map (the consumer treats an absent key as default receive).
+// FindUserMailPref implements mail.Store. found=false means the member row is
+// missing (sql.ErrNoRows). A present row whose JSON column is NULL/empty returns
+// found=true with an empty map, so Unsubscribe can write {type:false} instead of
+// silently no-op — v11 keys the decision off the user row's existence.
 func (s *MailStore) FindUserMailPref(ctx context.Context, userID int64) (map[string]bool, bool, error) {
 	var raw sql.NullString
 	err := s.db.WithContext(ctx).
@@ -232,7 +231,10 @@ func (s *MailStore) FindUserMailPref(ctx context.Context, userID int64) (map[str
 		return nil, false, err
 	}
 	if !raw.Valid || raw.String == "" || raw.String == "null" {
-		return map[string]bool{}, false, nil
+		// Member row exists but the JSON column is NULL/empty: found=true with an
+		// empty map, so Unsubscribe writes {type:false} rather than silently
+		// no-op (v11 keys off the user row's existence).
+		return map[string]bool{}, true, nil
 	}
 	var pref map[string]bool
 	if err := json.Unmarshal([]byte(raw.String), &pref); err != nil {

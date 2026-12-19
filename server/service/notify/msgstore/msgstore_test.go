@@ -400,10 +400,10 @@ func testG07MailNotifyPref(t *testing.T) {
 	}
 	// user 3 intentionally missing.
 
-	// NULL column -> found=false -> default receive.
+	// NULL column -> found=true (member exists, empty map) -> default receive.
 	pref, found, err := store.FindUserMailPref(ctx, 1)
-	if err != nil || found {
-		t.Fatalf("NULL pref: found=%v err=%v, want found=false", found, err)
+	if err != nil || !found || len(pref) != 0 {
+		t.Fatalf("NULL pref: found=%v len=%d err=%v, want found=true empty map", found, len(pref), err)
 	}
 	if !isOptedIn(pref, found, "comment.reply") {
 		t.Fatal("NULL pref must default to receive")

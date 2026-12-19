@@ -55,7 +55,8 @@ type Store interface {
 	ListLogs(ctx context.Context, q LogQuery) ([]LogRow, int64, error)
 
 	// FindUserMailPref loads user.mail_notify_pref (JSON map[type]bool) for a
-	// member, or found=false. A missing column/NULL decodes to an empty map.
+	// member. found=false means the member row is missing; a NULL/empty column
+	// returns found=true with an empty map (the member exists, default receive).
 	FindUserMailPref(ctx context.Context, userID int64) (map[string]bool, bool, error)
 
 	// UpdateUserMailPref writes user.mail_notify_pref (JSON map[type]bool).

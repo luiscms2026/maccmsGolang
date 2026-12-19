@@ -309,6 +309,13 @@ func (s *Service) Unsubscribe(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
+	// Empty unsubscribe_secret means no valid token can exist: fail-closed, never
+	// verify against an empty HMAC key (which would let an attacker self-sign
+	// arbitrary userID tokens). v11 MailUnsubscribeTokenService::secret auto-
+	// generates on first issue; Go fail-closes until a secret is configured.
+	if cfg.UnsubscribeSecret == "" {
+		return ErrMailUnsubscribeTokenInvalid
+	}
 	userID, typ, err := VerifyUnsubscribeToken(token, cfg.UnsubscribeSecret, s.now())
 	if err != nil {
 		return ErrMailUnsubscribeTokenInvalid
