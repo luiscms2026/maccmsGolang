@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+<meta name="keywords" content="{{.KeywordsOr}}">
+<meta name="description" content="{{.DescriptionOr}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-website-index">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="website-index">
+
+  <div class="show-mobile">
+    <div id="ui-nav" class="m-nav">
+      <a href="/" class="btn-left" aria-label="返回"><i class="iconfont ico-right" aria-hidden="true">&#xe625;</i></a>
+      <span class="mb-title">网址导航模块首页</span>
+    </div>
+  </div>
+
+  <nav class="breadcrumb" aria-label="面包屑">
+    <ul class="bread-crumbs">
+      <li class="home"><a href="/">首页</a></li>
+      <li>网址导航</li>
+    </ul>
+  </nav>
+
+  {{if .Items}}
+  <div class="ui-box ui-qire fn-clear show-pc" id="qire-lasted">
+    <div class="ui-title fn-clear">
+      <div class="table-head lasted-time"><span>最近更新</span></div>
+      <div class="table-head"><span>类型</span></div>
+      <div class="table-head lasted-tags"><span>标签</span></div>
+      <div class="table-head lasted-type"><span>更新时间</span></div>
+    </div>
+    <div class="ui-cnt">
+      <ul class="lasted-list fn-clear website-list">
+        {{range .Items}}
+        <li>
+          <div class="table-body lasted-tit fn-left">
+            <h5 class="show-tipinfo"><a href="{{.URL}}" title="{{.Name}}">{{.Name}}</a><em></em></h5>
+          </div>
+          <div class="table-body lasted-type fn-left"><span>{{.Lang}}</span></div>
+          <div class="table-body lasted-tags fn-left"><span>{{.Area}}</span></div>
+          <div class="table-body lasted-time fn-right">{{.UpdatedAt}}</div>
+        </li>
+        {{end}}
+      </ul>
+    </div>
+  </div>
+
+  <div class="show-mobile" id="qire-lasted">
+    <ul class="website-list">
+      {{range .Items}}
+      <li>
+        <div class="table-wrap">
+          <div class="table-con">
+            <p class="left">网站名称</p>
+            <a class="right" href="{{.URL}}" title="{{.Name}}">{{.Name}}</a>
+          </div>
+          <div class="table-con type">
+            <p class="left">语言</p>
+            <a class="right" href="{{.URL}}" title="{{.Name}}">{{.Lang}}</a>
+          </div>
+          <div class="table-con sign">
+            <p class="left">地区</p>
+            <a class="right" href="{{.URL}}" title="{{.Name}}">{{.Area}}</a>
+          </div>
+          <div class="table-con">
+            <p class="left">更新时间</p>
+            <p class="right">{{.UpdatedAt}}</p>
+          </div>
+        </div>
+      </li>
+      {{end}}
+    </ul>
+  </div>
+  {{else}}
+  <div class="no_list">
+    <div class="no-data">
+      <div class="nodata-img"></div>
+      <p class="nodata-txt">{{.EmptyTextOr}}</p>
+    </div>
+  </div>
+  {{end}}
+
+  {{if .HasPager}}
+  <div class="mac-paging" aria-label="分页">
+    <ul class="page text_center clearfix">
+      <li class="hidden_mb"><a href="{{.PageURL 1}}"{{if .IsFirst}} class="btns_disad"{{end}}>首页</a></li>
+      <li><a href="{{.PageURL .PrevPage}}"{{if .IsFirst}} class="btns_disad"{{end}}>上一页</a></li>
+      <li><a href="{{.PageURL .NextPage}}"{{if .IsLast}} class="btns_disad"{{end}}>下一页</a></li>
+      <li class="hidden_mb"><a href="{{.PageURL .TotalPages}}"{{if .IsLast}} class="btns_disad"{{end}}>尾页</a></li>
+    </ul>
+    <div class="page_tips hidden_mb">第 {{.CurrentPage}} 页 / 共 {{.TotalPages}} 页</div>
+  </div>
+  {{end}}
+
+</div>
+</main>
+</body>
+</html>
