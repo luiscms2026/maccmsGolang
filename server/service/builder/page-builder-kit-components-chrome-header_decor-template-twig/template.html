@@ -1,0 +1,14 @@
+{{- $d := . -}}
+{{- if and $d.Banner1On (not $d.HasImage) -}}
+<div class="pb-header-decor pb-header-decor--full pb-header-decor--banner1-host" data-component="header_decor">
+{{ $d.Banner1HTML }}
+</div>
+{{- else if and $d.HeightZero (not $d.HasImage) -}}
+{{- else -}}
+<div class="pb-header-decor{{if $d.Full}} pb-header-decor--full{{end}}{{if $d.HasImage}} pb-header-decor--image{{end}}" style="{{if not $d.Full}}width: {{$d.WidthSafe}}; {{end}}height: {{$d.HeightPx}}px; min-height: {{$d.HeightPx}}px;{{if $d.HasImage}} background-image: url('{{$d.ImageSrc}}');{{end}}" role="presentation" aria-hidden="true"></div>
+{{- if $d.Banner1On -}}
+<div class="pb-header-decor pb-header-decor--full pb-header-decor--banner1-host" data-component="header_decor">
+{{ $d.Banner1HTML }}
+</div>
+{{- end -}}
+{{- end -}}
