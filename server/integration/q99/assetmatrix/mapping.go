@@ -80,6 +80,14 @@ func isLangVariant(route string) bool {
 // name for the page types the SSR can render, and a canonical v11 page-type
 // name otherwise. Actions mapping to non-HTML endpoints return kindEndpoint.
 func pageTypeOf(action string) (pageType string, kind pageKind) {
+	return PageTypeOf(action)
+}
+
+// PageTypeOf returns the canonical page-type directory name for an action
+// (e.g. "Vod/show" -> "vod_detail"), and whether it is a render page. It is
+// the exported form of the action->page-type mapping shared with the backlog
+// dumper and the feature-surface dispatcher.
+func PageTypeOf(action string) (pageType string, kind pageKind) {
 	switch action {
 	// --- homepage and site-publish gate / language switch ---
 	case "Index/index":

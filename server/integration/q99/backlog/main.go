@@ -26,7 +26,8 @@ func main() {
 	var pages, templates, components int
 	for _, p := range inv.Pages {
 		if r, ok := rep.Pages[pageKey(p)]; ok && uncovered(r.Disposition) {
-			fmt.Printf("PAGE\t%s\t%s\t%s\t%s\n", p.Theme, p.Method, p.Route, p.Action)
+			pt, _ := assetmatrix.PageTypeOf(p.Action)
+			fmt.Printf("PAGE\t%s\t%s\t%s\t%s\t%s\n", p.Theme, p.Method, p.Route, p.Action, pt)
 			pages++
 		}
 	}
@@ -72,5 +73,5 @@ func main() {
 func pageKey(p assetmatrix.Page) string {
 	return p.Theme + "\x00" + p.Method + "\x00" + p.Route + "\x00" + p.Action
 }
-func templateKey(t assetmatrix.Template) string { return t.Theme + "\x00" + t.Path }
+func templateKey(t assetmatrix.Template) string   { return t.Theme + "\x00" + t.Path }
 func componentKey(c assetmatrix.Component) string { return c.Path }
