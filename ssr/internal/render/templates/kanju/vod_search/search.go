@@ -12,12 +12,13 @@
 // i18n/icon/cover_ratio): the search form, the hot-word chips and the first
 // page of results are fully server-rendered, including the two no-JS link
 // fallbacks — the rate-limit "改用 AI 智能搜" link (ai_search_enabled) and the
-// result `url_play(id,1,1)`/`#` href fallback. The theme's infinite-scroll
-// (data-k-infinite), form cooldown (data-k-search-cooldown) and rate-limit
-// retry (data-k-search-retry) hooks are progressive enhancement and are
-// intentionally absent here so the first screen stays readable and navigable
-// without JavaScript. The search_v theme ad slot and the cover aspect-ratio
-// style are likewise omitted because the SSR page model carries no ad or
+// result `url_play(id,1,1)`/`#` href fallback. The theme's progressive-
+// enhancement hooks — infinite scroll (data-k-inf-target/data-k-infinite),
+// form cooldown (data-k-search-cooldown) and the rate-limit retry button
+// (data-k-search-retry) — are emitted as inert data-k attributes that
+// Alpine.js/htmx consume later, so the first screen stays readable and
+// navigable without JavaScript. The search_v theme ad slot and the cover
+// aspect-ratio style are omitted because the SSR page model carries no ad or
 // type-cover data (see the 待联调 note below).
 //
 // 待联调（pending wiring，未改动公共文件，需整合人串行接线）：
@@ -84,10 +85,16 @@ type SearchPage struct {
 	// Description is the SEO meta description (v11 seo_meta fallback to
 	// site.description).
 	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta fallback to
+	// site.keywords). Empty omits the meta tag.
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL.
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
+	// Alternates are the hreflang alternates for every enabled language (v11
+	// page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
 
@@ -135,6 +142,9 @@ type Result struct {
 	URL string `json:"url,omitempty"`
 	// Pic is the resolved poster image URL.
 	Pic string `json:"pic,omitempty"`
+	// PicThumb is the thumbnail poster URL (v11 it.pic_thumb), used when Pic
+	// is empty (v11 `pic|default(pic_thumb)`).
+	PicThumb string `json:"pic_thumb,omitempty"`
 	// Name is the title (v11 it.name).
 	Name string `json:"name"`
 	// Remarks is the subtitle meta line (v11 it.remarks).
@@ -177,6 +187,34 @@ func (p SearchPage) ResultCount() int {
 	return len(p.Results)
 }
 
+// RetryAfterValue resolves the cooldown seconds used by both the form
+// data-k-search-cooldown hook and the rate-limit data-retry-after attribute
+// (v11 `retry_after|default(3)`).
+func (p SearchPage) RetryAfterValue() int {
+	if p.RetryAfter > 0 {
+		return p.RetryAfter
+	}
+	return 3
+}
+
+// PageValue resolves the infinite-scroll page hook (v11
+// `_pg.page|default(1)`).
+func (p SearchPage) PageValue() int {
+	if p.Page > 0 {
+		return p.Page
+	}
+	return 1
+}
+
+// TotalPagesValue resolves the infinite-scroll total hook (v11
+// `_pg.total_pages|default(1)`).
+func (p SearchPage) TotalPagesValue() int {
+	if p.TotalPages > 0 {
+		return p.TotalPages
+	}
+	return 1
+}
+
 // TrendingWords returns at most the first maxHotWords hot words (v11
 // `hot_titles|default(hot_words|default([]))|slice(0, 10)`).
 func (p SearchPage) TrendingWords() []string {
@@ -186,13 +224,22 @@ func (p SearchPage) TrendingWords() []string {
 	return p.HotWords[:maxHotWords]
 }
 
-// PosterURL resolves the poster image URL, falling back to the built-in
-// placeholder when Pic is empty (v11 asset fallback).
+// PosterURL resolves the poster image URL in v11 order
+// (`pic|default(pic_thumb)` then the asset placeholder fallback).
 func (r Result) PosterURL() string {
 	if r.Pic != "" {
 		return r.Pic
 	}
+	if r.PicThumb != "" {
+		return r.PicThumb
+	}
 	return placeholderPoster
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // Href resolves the result link (v11

@@ -2,6 +2,7 @@ package vod_search
 
 import (
 	"encoding/json"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -56,7 +57,7 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 func TestRenderSearchForm(t *testing.T) {
 	got := render(t, SearchPage{SiteName: "看剧站", Keyword: `x<&"`})
 
-	if !strings.Contains(got, `<form class="k-shub__form k-srch__form" method="get" action="/search" role="search" autocomplete="off">`) {
+	if !strings.Contains(got, `<form class="k-shub__form k-srch__form" method="get" action="/search" role="search" autocomplete="off" data-k-search-form data-k-search-cooldown="3">`) {
 		t.Errorf("search form missing or wrong:\n%s", got)
 	}
 	if !strings.Contains(got, `name="wd" value="x&lt;&amp;&#34;"`) {
@@ -122,8 +123,9 @@ func TestRenderHotWordsCapped(t *testing.T) {
 	}
 	got := render(t, SearchPage{SiteName: "看剧站", HotWords: words})
 
-	if strings.Contains(got, "词十一") {
-		t.Errorf("11th hot word must be dropped (slice(0,10)):\n%s", got)
+	// '一'+10 is U+4E0A「上」, so the 11th word is "词上" (not "词十一").
+	if strings.Contains(got, words[10]) {
+		t.Errorf("11th hot word %q must be dropped (slice(0,10)):\n%s", words[10], got)
 	}
 	// The first ten must still be present.
 	for _, w := range words[:10] {
@@ -244,8 +246,12 @@ func TestRenderRateLimitedAIFallback(t *testing.T) {
 	}
 
 	off := render(t, SearchPage{SiteName: "看剧站", Keyword: "a&b", RateLimited: true})
-	if strings.Contains(off, "改用 AI 智能搜") || strings.Contains(off, "k-srch__rate-acts") {
-		t.Errorf("AI fallback link and acts wrapper must be absent when AISearchEnabled is false:\n%s", off)
+	if strings.Contains(off, "改用 AI 智能搜") {
+		t.Errorf("AI fallback link must be absent when AISearchEnabled is false:\n%s", off)
+	}
+	// The retry button and acts wrapper must remain (v11 srch_rate_acts).
+	if !strings.Contains(off, `data-k-search-retry`) || !strings.Contains(off, `class="k-srch__rate-acts"`) {
+		t.Errorf("retry button / acts wrapper must remain when AISearchEnabled is false:\n%s", off)
 	}
 }
 
@@ -428,10 +434,14 @@ func TestTrendingWords(t *testing.T) {
 	}
 }
 
-// TestPosterURL locks the poster fallback to the built-in placeholder.
+// TestPosterURL locks the poster fallback chain: pic wins, then pic_thumb
+// (v11 `pic|default(pic_thumb)`), then the built-in placeholder.
 func TestPosterURL(t *testing.T) {
-	if got := (Result{Pic: "/img/1.jpg"}).PosterURL(); got != "/img/1.jpg" {
-		t.Errorf("explicit pic: got %q", got)
+	if got := (Result{Pic: "/img/1.jpg", PicThumb: "/t/1.jpg"}).PosterURL(); got != "/img/1.jpg" {
+		t.Errorf("explicit pic must win over pic_thumb: got %q", got)
+	}
+	if got := (Result{PicThumb: "/t/1.jpg"}).PosterURL(); got != "/t/1.jpg" {
+		t.Errorf("pic_thumb fallback: got %q", got)
 	}
 	if got := (Result{}).PosterURL(); got != placeholderPoster {
 		t.Errorf("empty pic fallback: got %q, want %q", got, placeholderPoster)
@@ -445,12 +455,14 @@ func TestSearchPageJSONContract(t *testing.T) {
 		SiteName:        "看剧站",
 		Title:           "搜索",
 		Description:     "示例描述",
+		Keywords:        "示例关键词",
 		Canonical:       "https://example.test/search",
 		Robots:          "index,follow",
+		Alternates:      []Alternate{{Lang: "zh-Hans", Href: "https://example.test/search"}},
 		Lang:            "zh-Hans",
 		Keyword:         "科幻",
 		HotWords:        []string{"热门", "科幻"},
-		Results:         []Result{{ID: 1, URL: "/play/1-1.html", Pic: "/img/1.jpg", Name: "第一集", Remarks: "10 集", UpdatedAt: "2026-12-16"}},
+		Results:         []Result{{ID: 1, URL: "/play/1-1.html", Pic: "/img/1.jpg", PicThumb: "/thumb/1.jpg", Name: "第一集", Remarks: "10 集", UpdatedAt: "2026-12-16"}},
 		Total:           42,
 		Page:            1,
 		TotalPages:      3,
@@ -463,7 +475,7 @@ func TestSearchPageJSONContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := `{"site_name":"看剧站","title":"搜索","description":"示例描述","canonical":"https://example.test/search","robots":"index,follow","lang":"zh-Hans","keyword":"科幻","hot_words":["热门","科幻"],"results":[{"id":1,"url":"/play/1-1.html","pic":"/img/1.jpg","name":"第一集","remarks":"10 集","updated_at":"2026-12-16"}],"total":42,"page":1,"total_pages":3,"rate_limited":true,"retry_after":3,"ai_search_enabled":true}`
+	want := `{"site_name":"看剧站","title":"搜索","description":"示例描述","keywords":"示例关键词","canonical":"https://example.test/search","robots":"index,follow","alternates":[{"lang":"zh-Hans","href":"https://example.test/search"}],"lang":"zh-Hans","keyword":"科幻","hot_words":["热门","科幻"],"results":[{"id":1,"url":"/play/1-1.html","pic":"/img/1.jpg","pic_thumb":"/thumb/1.jpg","name":"第一集","remarks":"10 集","updated_at":"2026-12-16"}],"total":42,"page":1,"total_pages":3,"rate_limited":true,"retry_after":3,"ai_search_enabled":true}`
 	if string(b) != want {
 		t.Errorf("marshal contract mismatch:\n got: %s\nwant: %s", b, want)
 	}
@@ -486,7 +498,7 @@ func TestSearchPageJSONDefaultOmitted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	for _, key := range []string{"keyword", "hot_words", "results", "rate_limited", "ai_search_enabled"} {
+	for _, key := range []string{"keywords", "alternates", "keyword", "hot_words", "results", "rate_limited", "ai_search_enabled"} {
 		if strings.Contains(string(b), key) {
 			t.Errorf("zero-value field %q must be omitted, got: %s", key, b)
 		}
@@ -509,5 +521,96 @@ func TestTemplateName(t *testing.T) {
 	}
 	if searchTmpl.Lookup("hotwords") == nil {
 		t.Errorf("Lookup(%q) is nil", "hotwords")
+	}
+}
+
+// TestRenderMeta asserts the base-shell head metadata (referrer, theme-color,
+// keywords) and hreflang alternates are rendered with contextual escaping, and
+// that empty keywords/alternates omit the corresponding meta/link elements.
+func TestRenderMeta(t *testing.T) {
+	got := render(t, SearchPage{
+		SiteName: "看剧站",
+		Keywords: "科幻,<动作>",
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/search?wd=a&b=2"},
+			{Lang: "zh-Hant", Href: "https://example.test/zh-Hant/search"},
+		},
+	})
+
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="科幻,&lt;动作&gt;">`) {
+		t.Errorf("keywords meta missing or not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/search?wd=a&amp;b=2">`) {
+		t.Errorf("zh-Hans alternate missing or ampersand not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hant" href="https://example.test/zh-Hant/search">`) {
+		t.Errorf("zh-Hant alternate missing:\n%s", got)
+	}
+
+	empty := render(t, SearchPage{SiteName: "看剧站"})
+	if strings.Contains(empty, `name="keywords"`) || strings.Contains(empty, `rel="alternate"`) {
+		t.Errorf("empty keywords/alternates must omit meta/link:\n%s", empty)
+	}
+}
+
+// TestRenderProgressiveEnhancementHooks asserts the inert data-k attributes
+// that Alpine.js/htmx consume are rendered server-side (form cooldown,
+// infinite-scroll result list, rate-limit retry), with the keyword escaped in
+// data-k-wd and without introducing any <script> dependency.
+func TestRenderProgressiveEnhancementHooks(t *testing.T) {
+	got := render(t, SearchPage{
+		SiteName:   "看剧站",
+		Keyword:    `a<b&"`,
+		Total:      42,
+		Page:       2,
+		TotalPages: 3,
+		Results:    []Result{{ID: 1, Name: "结果"}},
+	})
+
+	if !strings.Contains(got, `data-k-search-form data-k-search-cooldown="3"`) {
+		t.Errorf("form cooldown hook missing or default not applied:\n%s", got)
+	}
+	if !strings.Contains(got, `data-k-inf-target data-k-infinite data-k-endpoint="/api/search" data-k-kind="row"`) {
+		t.Errorf("infinite-scroll hook missing:\n%s", got)
+	}
+	if !strings.Contains(got, `data-k-page="2" data-k-total="3"`) {
+		t.Errorf("infinite-scroll page/total hooks wrong:\n%s", got)
+	}
+	if !strings.Contains(got, `data-k-wd="a&lt;b&amp;&#34;"`) {
+		t.Errorf("data-k-wd keyword not escaped:\n%s", got)
+	}
+
+	rl := render(t, SearchPage{SiteName: "看剧站", Keyword: "太快", RateLimited: true, RetryAfter: 9})
+	if !strings.Contains(rl, `data-k-search-rate data-retry-after="9"`) {
+		t.Errorf("rate hook missing or retry-after not reflected:\n%s", rl)
+	}
+	if !strings.Contains(rl, `<button type="button" class="k-btn k-btn--primary k-btn--sm" data-k-search-retry>重试</button>`) {
+		t.Errorf("retry button missing:\n%s", rl)
+	}
+
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("progressive-enhancement hooks must not add <script>:\n%s", got)
+	}
+}
+
+// failingWriter errors on every Write, mirroring the SSR handler's controlled
+// 502 path: a render error must propagate to the caller, not be swallowed.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// TestRenderErrorPropagation locks the error state: when the writer fails,
+// Render must surface the error (the SSR handler maps it to a 502 controlled
+// error page; the template slice itself does not render an error page, matching
+// v11 which has no template-level error state).
+func TestRenderErrorPropagation(t *testing.T) {
+	if err := Render(failingWriter{}, SearchPage{SiteName: "看剧站"}); err == nil {
+		t.Fatal("Render must propagate a writer error, got nil")
 	}
 }
