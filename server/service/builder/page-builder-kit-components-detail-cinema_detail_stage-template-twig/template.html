@@ -1,0 +1,85 @@
+<div class="pb-cinema-stage cinema-stage" data-component="cinema_detail_stage">
+  <header class="media-hero">
+    <div class="media-hero__bg" style="background-image:url('{{.CoverURL}}')" aria-hidden="true"></div>
+    <div class="media-hero__shade" aria-hidden="true"></div>
+    <div class="media-hero__wrap">
+      <nav class="media-hero__crumb" aria-label="breadcrumb">
+        <a href="{{.HomeURL}}" data-lang="string_home">首页</a>
+        <span aria-hidden="true">›</span>
+        {{- if .HasType}}
+        <a href="{{.TypeURL}}">{{.TypeName}}</a>
+        <span aria-hidden="true">›</span>
+        {{- end}}
+        <span class="media-hero__crumb-cur">{{.Title}}</span>
+      </nav>
+
+      <div class="media-hero__inner">
+        <div class="media-hero__poster-box">
+          <a class="media-hero__poster{{if .HasPlay}} is-playable{{end}}"{{if .HasPlay}} href="{{.PlayURL}}" data-lang-aria-label="string_play_ljbf" aria-label="立即播放"{{else}} href="javascript:;" tabindex="-1"{{end}}>
+            <img data-cover src="{{.CoverURL}}" alt="{{.Title}}" decoding="async" fetchpriority="high">
+            {{- if .HasPlay}}
+            <span class="media-hero__poster-play" aria-hidden="true"></span>
+            {{- end}}
+          </a>
+        </div>
+
+        <div class="media-hero__body">
+          <div class="media-hero__title-row">
+            <h1 class="media-hero__title">{{.Title}}</h1>
+            <div class="media-hero__tags">
+              {{- if .HasType}}
+              <a class="media-hero__tag media-hero__tag--type" href="{{.TypeURL}}">{{.TypeName}}</a>
+              {{- end}}
+              {{- range .KeywordTags}}
+              <span class="media-hero__tag media-hero__tag--keyword">{{.}}</span>
+              {{- end}}
+            </div>
+          </div>
+
+          {{- if .Meta}}
+          <p class="media-hero__meta">
+            {{- range .Meta}}
+            {{- if .Remarks}}
+            <span>{{if .Remarks.LangKey}}<span data-lang="{{.Remarks.LangKey}}" data-lang-arg="{{.Remarks.Arg}}">{{.Remarks.Text}}</span>{{else}}{{.Remarks.Text}}{{end}}</span>
+            {{- else if .Text}}
+            <span>{{.Text}}</span>
+            {{- end}}
+            {{- end}}
+          </p>
+          {{- end}}
+
+          {{- if .Intro}}
+          <p class="media-hero__desc">{{.Intro}}{{if .IntroEllipsis}}…{{end}}</p>
+          {{- end}}
+
+          <div class="media-hero__actions">
+            {{- if .HasPlay}}
+            <a class="media-hero__play" href="{{.PlayURL}}" data-lang="string_play">立即播放</a>
+            {{- end}}
+          </div>
+        </div>
+
+        {{- if .ShowScore}}
+        <div class="media-hero__rating" data-lang-title="string_vod_rating_label" title="评分">
+          <strong>{{.Score}}</strong>
+          <span class="media-hero__rating-stars" aria-hidden="true">★★★★★</span>
+          <span class="media-hero__rating-label" data-lang="string_vod_rating_label">评分</span>
+        </div>
+        {{- end}}
+      </div>
+    </div>
+  </header>
+
+  <div class="cinema-stage__bar">
+    <div class="cinema-stage__bar-inner">
+      <nav class="media-tabs media-tabs--cinema" data-lang-aria-label="cinema_detail_section_aria" aria-label="详情分区">
+        <a class="is-on" href="#media-eps" data-lang="string_vod_bfdz">选集</a>
+        {{- if .ShowIntroTab}}
+        <a href="#media-intro" data-lang="string_play_jj">简介</a>
+        {{- end}}
+        <a href="#media-cmt" data-lang="manga_comment">评论</a>
+        <a href="#media-related" data-lang="string_vod_recommend">推荐</a>
+      </nav>
+    </div>
+  </div>
+</div>
