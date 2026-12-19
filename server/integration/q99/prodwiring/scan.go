@@ -171,7 +171,9 @@ var replacedPhrases = []string{
 // MemoryStore" assertion into a deferral (e.g. "never replaces MemoryStore").
 var replaceNegations = []string{
 	"does not", "do not", "did not", "doesn't", "don't", "didn't",
-	"never", "won't", "cannot", "can't", "not yet", "not ",
+	"is not", "isn't", "are not", "aren't", "was not", "wasn't",
+	"were not", "weren't", "has not", "hasn't", "have not", "haven't",
+	"had not", "hadn't", "will not", "will be", "never", "won't", "cannot", "can't", "not yet", "not ",
 	"尚未", "未替换", "不替换", "没有替换",
 }
 
@@ -308,6 +310,13 @@ func scanFile(root, path string) ([]Finding, error) {
 		case *ast.CompositeLit:
 			if name := inMemoryTypeName(x.Type); name != "" {
 				report(fset.Position(x.Pos()).Line, name+"{}")
+			}
+		case *ast.Ident:
+			// A bare function-value reference (var s = NewMemoryStore; _ = s)
+			// still names the in-memory constructor, so it must be surfaced even
+			// without a call site.
+			if inMemoryConstructors[x.Name] {
+				report(fset.Position(x.Pos()).Line, x.Name)
 			}
 		case *ast.SelectorExpr:
 			// A function-value alias (var newStore = seckill.NewMemoryStore) or
@@ -660,13 +669,10 @@ func inMemoryNewCall(call *ast.CallExpr) string {
 // (*demo.MemoryStore)(x), ([]demo.MemoryStore)(x) — else "". The conversion's
 // Fun is a parenthesised or pointer type, not a plain function/method name.
 func inMemoryTypeConversion(call *ast.CallExpr) string {
-	switch call.Fun.(type) {
-	case *ast.ParenExpr, *ast.StarExpr, *ast.ArrayType, *ast.MapType, *ast.ChanType:
-		// a conversion whose Fun is (*T) / []T / map[K]V / chan T — the only
-		// ambiguous Ident form (MemoryStore(x)) is handled by inMemoryTypeExpr.
-	default:
-		return ""
-	}
+	// A conversion to an in-memory substitute: (*MemoryStore)(nil),
+	// MemoryStore(x), demo.MemoryStore(x), []demo.MemoryStore(x), etc. The Fun is
+	// a type expression (ident, selector, or parenthesised/pointer/slice/map/
+	// chan type); inMemoryTypeExpr unwraps it to the base type name.
 	return inMemoryTypeExpr(call.Fun)
 }
 

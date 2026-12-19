@@ -1023,3 +1023,83 @@ func findingAt(rep Report, file string, line int) (Finding, bool) {
 	}
 	return Finding{}, false
 }
+
+// TestScanDetectsBareConstructorIdentifier proves a bare function-value
+// reference (s := NewMemoryStore; _ = s) is surfaced — it names the in-memory
+// constructor even without a call site.
+func TestScanDetectsBareConstructorIdentifier(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"api/v1/demo/handler.go": `package demo
+
+func handler() {
+	s := NewMemoryStore
+	_ = s
+}
+`,
+	})
+	rep, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	fs := findByFile(rep, "api/v1/demo/handler.go")
+	if len(fs) != 1 || fs[0].Marker != "NewMemoryStore" || fs[0].Disposition != DispositionUncovered {
+		t.Fatalf("findings = %+v, want one NewMemoryStore/uncovered", fs)
+	}
+}
+
+// TestScanDetectsDirectTypeConversion proves the direct conversion form
+// return MemoryStore(x) is surfaced, not silently dropped.
+func TestScanDetectsDirectTypeConversion(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"api/v1/demo/handler.go": `package demo
+
+func handler() any {
+	var x any
+	return MemoryStore(x)
+}
+`,
+	})
+	rep, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	fs := findByFile(rep, "api/v1/demo/handler.go")
+	if len(fs) != 1 || fs[0].Marker != "MemoryStore" || fs[0].Disposition != DispositionUncovered {
+		t.Fatalf("findings = %+v, want one MemoryStore/uncovered", fs)
+	}
+}
+
+// TestScanClassifiesContractedAndFutureNegation proves contracted ("isn't",
+// "hasn't") and future ("will be") negation forms are surfaced Uncovered, never
+// silently dropped or misclassified as replaced.
+func TestScanClassifiesContractedAndFutureNegation(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"initialize/wiring.go": `package initialize
+
+// mountA: the real store hasn't replaced MemoryStore yet.
+func mountA() {}
+
+// mountB: MemoryStore isn't replaced by a GORM store.
+func mountB() {}
+
+// mountC: MemoryStore will be replaced by a GORM store later.
+func mountC() {}
+`,
+	})
+	rep, err := Scan(root)
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	fs := findByFile(rep, "initialize/wiring.go")
+	uncovered := 0
+	for _, f := range fs {
+		if f.Disposition == DispositionUncovered {
+			uncovered++
+		} else {
+			t.Fatalf("finding at line %d has disposition %v, want uncovered", f.Line, f.Disposition)
+		}
+	}
+	if uncovered != 3 {
+		t.Fatalf("uncovered = %d, want 3 (all three negated/future forms)", uncovered)
+	}
+}
