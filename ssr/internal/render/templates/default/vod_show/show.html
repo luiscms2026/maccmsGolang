@@ -16,7 +16,13 @@
     {{if gt .Total 0}}<p class="mac-catalog-show__total">共有 {{.Total}} 个影片</p>{{end}}
   </div>
   <div class="pannel mac-catalog-show__panel clearfix">
-    {{if .Data.Items}}
+    {{if .Error}}
+    <div class="mac-catalog-show__error" role="alert">
+      <div class="no-data">
+        <p class="nodata-txt">{{.Error}}</p>
+      </div>
+    </div>
+    {{else if .Data.Items}}
     <ul class="vodlist mac-catalog-show__grid vod-show-grid">
     {{range .Data.Items}}<li class="vodlist_item vod-show-item">
       <a class="vodlist_title vod-show_title" href="{{.URL}}" title="{{.Title}}">{{.Title}}</a>

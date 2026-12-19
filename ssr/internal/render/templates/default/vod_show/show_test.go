@@ -139,6 +139,57 @@ func TestShowEmptyState(t *testing.T) {
 	}
 }
 
+// TestShowErrorState asserts the server-rendered load-failure message appears
+// when the page model carries an error, still without JavaScript and without
+// any item row.
+func TestShowErrorState(t *testing.T) {
+	got := render(t, ShowPage{
+		Title:    "影片 - 默认站",
+		TypeName: "影片",
+		Error:    "加载失败，请稍后重试",
+		Data: page.Data{
+			Items: []page.Item{{Title: "第一集", URL: "/vod/1.html"}},
+		},
+	})
+
+	if !strings.Contains(got, "加载失败，请稍后重试") {
+		t.Errorf("error message missing:\n%s", got)
+	}
+	if !strings.Contains(got, `class="mac-catalog-show__error"`) {
+		t.Errorf("error state wrapper missing:\n%s", got)
+	}
+	if !strings.Contains(got, `role="alert"`) {
+		t.Errorf("error state role=alert missing:\n%s", got)
+	}
+	// Error state must suppress both the item grid and the empty placeholder.
+	if strings.Contains(got, "vodlist_item") {
+		t.Errorf("error state must not render item rows:\n%s", got)
+	}
+	if strings.Contains(got, "暂无内容~~") {
+		t.Errorf("error state must not render the empty placeholder:\n%s", got)
+	}
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("error first screen must not depend on JavaScript:\n%s", got)
+	}
+}
+
+// TestShowErrorStateEscaped asserts the load-failure message is escaped, so an
+// error string that carries markup cannot inject HTML (XSS counter-example).
+func TestShowErrorStateEscaped(t *testing.T) {
+	got := render(t, ShowPage{
+		Title:    "影片 - 默认站",
+		TypeName: "影片",
+		Error:    `加载失败 <b>请重试</b> & "刷新"`,
+	})
+
+	if strings.Contains(got, "<b>请重试</b>") {
+		t.Errorf("error message markup was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, "加载失败 &lt;b&gt;请重试&lt;/b&gt; &amp; &#34;刷新&#34;") {
+		t.Errorf("escaped error message missing:\n%s", got)
+	}
+}
+
 // TestShowPager asserts prev/next render server-side with rel hints and
 // ampersand escaping, plus the page tips, and that the pager is empty when
 // neither prev/next nor multiple pages are present.
@@ -260,5 +311,34 @@ func TestShowPageJSONContract(t *testing.T) {
 	}
 	if !reflect.DeepEqual(back, p) {
 		t.Errorf("round-trip mismatch:\n got: %+v\nwant: %+v", back, p)
+	}
+}
+
+// TestShowPageJSONContractWithError locks the wire shape of the error state:
+// the error message is a top-level "error" field, omitted when empty, and it
+// round-trips losslessly.
+func TestShowPageJSONContractWithError(t *testing.T) {
+	p := ShowPage{
+		Title:    "影片 - 默认站",
+		TypeName: "影片",
+		Error:    "加载失败，请稍后重试",
+		Data:     page.Data{},
+	}
+
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	want := `{"title":"影片 - 默认站","error":"加载失败，请稍后重试","type_name":"影片","data":{}}`
+	if string(b) != want {
+		t.Errorf("marshal contract mismatch:\n got: %s\nwant: %s", b, want)
+	}
+
+	var back ShowPage
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatalf("unmarshal legal response: %v", err)
+	}
+	if back.Error != "加载失败，请稍后重试" {
+		t.Errorf("error field round-trip mismatch: %q", back.Error)
 	}
 }
