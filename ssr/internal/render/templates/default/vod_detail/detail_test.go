@@ -118,6 +118,9 @@ func TestVodDetailTitleFallback(t *testing.T) {
 		{"name-site", DetailPage{SiteName: "S", Vod: Vod{Name: "N"}}, "N - S"},
 		{"name-only", DetailPage{Vod: Vod{Name: "N"}}, "N"},
 		{"site-only", DetailPage{SiteName: "S"}, "S"},
+		{"detail-name-site", DetailPage{SiteName: "S", DetailName: "D", Vod: Vod{Name: "N"}}, "N_D - S"},
+		{"detail-name-only", DetailPage{DetailName: "D", Vod: Vod{Name: "N"}}, "N_D"},
+		{"explicit-overrides-detail-name", DetailPage{Title: "T", SiteName: "S", DetailName: "D", Vod: Vod{Name: "N"}}, "T"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -449,6 +452,102 @@ func TestDetailPageJSONContract(t *testing.T) {
 	}
 	if !reflect.DeepEqual(back, p) {
 		t.Errorf("round-trip mismatch:\n got: %+v\nwant: %+v", back, p)
+	}
+}
+
+// TestVodDetailTitleEscapes asserts the document <title> escapes HTML special
+// characters on both the pre-resolved Title and the TitleOr fallback path.
+func TestVodDetailTitleEscapes(t *testing.T) {
+	const evil = `合成 <影片> "标题" & 详情`
+	got := render(t, DetailPage{Title: evil, Vod: Vod{ID: 1, Name: "示例影片"}})
+
+	const want = `<title>合成 &lt;影片&gt; &#34;标题&#34; &amp; 详情</title>`
+	if !strings.Contains(got, want) {
+		t.Errorf("escaped document title missing:\n%s", got)
+	}
+	if strings.Contains(got, "<影片>") {
+		t.Errorf("raw title markup was not escaped:\n%s", got)
+	}
+
+	// Fallback path (no pre-resolved Title) must escape the vod name + suffix too.
+	fallback := render(t, DetailPage{SiteName: `站点 <x>`, DetailName: "D", Vod: Vod{ID: 1, Name: `影片 <x>`}})
+	if !strings.Contains(fallback, `<title>影片 &lt;x&gt;_D - 站点 &lt;x&gt;</title>`) {
+		t.Errorf("escaped fallback title missing:\n%s", fallback)
+	}
+}
+
+// TestVodDetailPlotsTruncated asserts v11 `plots|slice(0,4)` truncation and the
+// empty-name 第N集 fallback.
+func TestVodDetailPlotsTruncated(t *testing.T) {
+	plots := []Plot{
+		{Name: "第1集", Detail: "a"},
+		{Name: "", Detail: "b"}, // empty name -> 第2集
+		{Name: "第3集", Detail: "c"},
+		{Name: "第4集", Detail: "d"},
+		{Name: "第5集", Detail: "e"}, // beyond slice(0,4): dropped
+		{Name: "第6集", Detail: "f"}, // beyond slice(0,4): dropped
+	}
+	got := render(t, DetailPage{Vod: Vod{ID: 1, Name: "示例影片", Plots: plots}})
+
+	if !strings.Contains(got, `<span class="page_link">第2集</span> - b`) {
+		t.Errorf("empty plot name 第N集 fallback missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<span class="page_link">第1集</span> - a`) {
+		t.Errorf("first plot missing:\n%s", got)
+	}
+	if strings.Contains(got, "第5集") || strings.Contains(got, "第6集") {
+		t.Errorf("plots beyond v11 slice(0,4) must not render:\n%s", got)
+	}
+}
+
+// TestVodDetailRestrictedPerDimension asserts v11 per-dimension restriction
+// semantics: access_restricted = playBlocked || downBlocked, and each dimension
+// blanks its own address independently. The play button is driven by PlayURL and
+// the down button by DownURL, so a download-restricted-but-play-allowed vod keeps
+// 立即播放 while hiding 下载观看, and a restricted dimension never leaks its
+// address.
+func TestVodDetailRestrictedPerDimension(t *testing.T) {
+	// 下载受限、播放仍允许：access_restricted 为真（任一维度受限），但立即播放
+	// 按钮仍显示，下载按钮隐藏，受限提示照常渲染。
+	got := render(t, DetailPage{Vod: Vod{
+		ID:               1,
+		Name:             "下载受限影片",
+		AccessRestricted: true,
+		PlayURL:          "/play/1/1/1.html",
+		DownURL:          "", // download dimension restricted: address blanked
+	}})
+	if !strings.Contains(got, "本片当前受限") {
+		t.Errorf("restriction notice missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<a class="btn btn_primary" href="/play/1/1/1.html">立即播放</a>`) {
+		t.Errorf("play button must remain visible when only download is restricted:\n%s", got)
+	}
+	if strings.Contains(got, "下载观看") {
+		t.Errorf("download button must be hidden when download dimension is restricted:\n%s", got)
+	}
+
+	// 播放受限、下载仍允许：对称验证下载按钮保留、播放按钮隐藏。
+	rev := render(t, DetailPage{Vod: Vod{
+		ID:               2,
+		Name:             "播放受限影片",
+		AccessRestricted: true,
+		PlayURL:          "", // play dimension restricted
+		DownURL:          "/down/2/1/1.html",
+	}})
+	if !strings.Contains(rev, `<a class="btn btn_primary" href="/down/2/1/1.html">下载观看</a>`) {
+		t.Errorf("download button must remain visible when only play is restricted:\n%s", rev)
+	}
+	if strings.Contains(rev, "立即播放") {
+		t.Errorf("play button must be hidden when play dimension is restricted:\n%s", rev)
+	}
+
+	// 两维都受限：两按钮均隐藏，受限维度不泄露地址。
+	both := render(t, DetailPage{Vod: Vod{ID: 3, Name: "全受限影片", AccessRestricted: true}})
+	if strings.Contains(both, "立即播放") || strings.Contains(both, "下载观看") {
+		t.Errorf("both buttons must be hidden when both dimensions restricted:\n%s", both)
+	}
+	if strings.Contains(both, "/play/") || strings.Contains(both, "/down/") {
+		t.Errorf("restricted dimension must not leak play/down addresses:\n%s", both)
 	}
 }
 

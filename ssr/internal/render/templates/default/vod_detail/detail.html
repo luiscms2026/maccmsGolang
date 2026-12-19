@@ -120,14 +120,14 @@
 </div>
 {{end}}
 
-{{if .Vod.Plots}}
+{{if .Vod.DetailPlots}}
 <div class="pannel clearfix">
 <div class="pannel_head clearfix">
 <a class="text_muted pull_right" href="/plot/{{.Vod.ID}}"> <span>查看详情</span> <i class="iconfont more_i">&#xe623;</i></a>
 <h3 class="title">分集剧情</h3>
 </div>
 <div class="plot_list_box">
-{{range .Vod.Plots}}
+{{range .Vod.DetailPlots}}
 <div class="plot_list">
 <div class="plot_title"><span class="page_link">{{.Name}}</span> - {{.Detail}}</div>
 </div>
