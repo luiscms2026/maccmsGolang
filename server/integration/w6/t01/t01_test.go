@@ -164,8 +164,9 @@ func testCasbinRoundTripPreservesMapping(t *testing.T) {
 		t.Fatalf("PointsFor(round-trip) = %v, want %v", got, cat.Names())
 	}
 
-	// Eight admin/config actions plus open_app read (3), update (4) and delete (1).
-	const wantRows = 8 + 3 + 4 + 1
+	// Eight admin/config actions plus open_app read (3), update (4), delete (1)
+	// and the options read/update (2).
+	const wantRows = 8 + 3 + 4 + 1 + 2
 	if len(infos) != wantRows {
 		t.Fatalf("ToCasbinInfos() returned %d rows, want %d", len(infos), wantRows)
 	}

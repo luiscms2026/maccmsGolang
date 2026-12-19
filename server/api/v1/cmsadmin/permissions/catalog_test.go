@@ -131,9 +131,9 @@ func testV06256SuccessStructure(t *testing.T) {
 		t.Fatalf("code = %d, want 0 (%+v)", env.Code, env)
 	}
 
-	// total = 10 default-catalog points + 2 scope points.
-	if env.Data.Total != 12 {
-		t.Fatalf("total = %d, want 12 (%+v)", env.Data.Total, env.Data)
+	// total = 12 default-catalog points (10 + 2 options) + 2 scope points.
+	if env.Data.Total != 14 {
+		t.Fatalf("total = %d, want 14 (%+v)", env.Data.Total, env.Data)
 	}
 	sum := 0
 	for _, g := range env.Data.Groups {
@@ -143,9 +143,9 @@ func testV06256SuccessStructure(t *testing.T) {
 		t.Fatalf("sum of group points = %d, want total %d", sum, env.Data.Total)
 	}
 
-	// Group keys must be sorted and cover admin/config/open_app/system/
+	// Group keys must be sorted and cover admin/config/open_app/options/system/
 	// theme_display.
-	wantKeys := []string{"admin", "config", "open_app", "system", "theme_display"}
+	wantKeys := []string{"admin", "config", "open_app", "options", "system", "theme_display"}
 	gotKeys := make([]string, 0, len(env.Data.Groups))
 	for _, g := range env.Data.Groups {
 		gotKeys = append(gotKeys, g.Key)
@@ -192,8 +192,8 @@ func testV06256SystemGroup(t *testing.T) {
 				t.Fatalf("unexpected empty system group: %+v", g)
 			}
 		}
-		if view.Total != 10 {
-			t.Fatalf("total with no scopes = %d, want 10", view.Total)
+		if view.Total != 12 {
+			t.Fatalf("total with no scopes = %d, want 12", view.Total)
 		}
 	})
 }
