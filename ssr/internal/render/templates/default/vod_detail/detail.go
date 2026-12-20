@@ -24,6 +24,7 @@ package voddetail
 
 import (
 	"embed"
+	"fmt"
 	"html/template"
 	"io"
 	"strings"
@@ -47,6 +48,10 @@ type DetailPage struct {
 	// Title is the resolved document <title> (seo_ai.title, else vod.name +
 	// detail_name suffix + " - " + site.name).
 	Title string `json:"title,omitempty"`
+	// DetailName is the v11 seos.detail_name suffix applied between the vod
+	// name and the site name when the document title is not pre-resolved by
+	// the internal page API (v11 `vod.name ~ '_' ~ detail_name`).
+	DetailName string `json:"detail_name,omitempty"`
 	// Description is the SEO meta description.
 	Description string `json:"description,omitempty"`
 	// Keywords is the SEO meta keywords.
@@ -72,11 +77,15 @@ func (p DetailPage) TitleOr() string {
 	if p.Title != "" {
 		return p.Title
 	}
-	if p.Vod.Name != "" {
+	name := p.Vod.Name
+	if p.DetailName != "" {
+		name += "_" + p.DetailName
+	}
+	if name != "" {
 		if p.SiteName != "" {
-			return p.Vod.Name + " - " + p.SiteName
+			return name + " - " + p.SiteName
 		}
-		return p.Vod.Name
+		return name
 	}
 	return p.SiteName
 }
@@ -140,6 +149,25 @@ func (v Vod) DirectorText() string { return strings.Join(v.Persons.Director, "�
 
 // WriterText joins the 编剧 name list with 、.
 func (v Vod) WriterText() string { return strings.Join(v.Persons.Writer, "、") }
+
+// DetailPlots returns the first 4 plots (v11 `plots|slice(0, 4)`), filling an
+// empty plot name with 第N集 (v11 `plot.name|default('第'~loop.index~'集')`).
+// The page template renders this slice instead of the raw Plots field so the
+// detail first screen matches v11's truncation and fallback exactly.
+func (v Vod) DetailPlots() []Plot {
+	n := len(v.Plots)
+	if n > 4 {
+		n = 4
+	}
+	out := make([]Plot, n)
+	for i := 0; i < n; i++ {
+		out[i] = v.Plots[i]
+		if out[i].Name == "" {
+			out[i].Name = fmt.Sprintf("第%d集", i+1)
+		}
+	}
+	return out
+}
 
 // Persons groups the vod people by role.
 type Persons struct {
