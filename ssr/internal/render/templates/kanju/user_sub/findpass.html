@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body>
+<div class="k-auth-gate k-auth-gate--panel" data-k-auth-gate="findpass">
+  <div class="k-auth-panel" role="dialog" aria-labelledby="k-findpass-t">
+    <header class="k-auth-panel__head">
+      <div>
+        <h1 class="k-auth-panel__title" id="k-findpass-t">{{.Heading}}</h1>
+        <p class="k-auth-panel__desc">填写账号与密保信息以重置密码。</p>
+      </div>
+      <a class="k-auth-panel__x" href="/" aria-label="关闭"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></a>
+    </header>
+    <form class="k-login" method="post" action="/user/findpass" data-k-findpass-form>
+      <label class="k-field">
+        <span>登录账号</span>
+        <input class="k-login__input" type="text" name="user_name" autocomplete="username"
+               placeholder="登录账号" aria-label="登录账号" required>
+      </label>
+      <label class="k-field">
+        <span>密保问题</span>
+        <input class="k-login__input" type="text" name="user_question"
+               placeholder="密保问题" aria-label="密保问题">
+      </label>
+      <label class="k-field">
+        <span>密保答案</span>
+        <input class="k-login__input" type="text" name="user_answer"
+               placeholder="密保答案" aria-label="密保答案">
+      </label>
+      <label class="k-field">
+        <span>新密码，至少 8 位</span>
+        <input class="k-login__input" type="password" name="user_pwd" minlength="8" autocomplete="new-password"
+               placeholder="新密码，至少 8 位" aria-label="新密码，至少 8 位" required>
+      </label>
+      <label class="k-field">
+        <span>确认新密码</span>
+        <input class="k-login__input" type="password" name="user_pwd2" minlength="8" autocomplete="new-password"
+               placeholder="确认新密码" aria-label="确认新密码" required>
+      </label>
+      <p class="k-login__err" data-k-findpass-err{{if eq .Error ""}} hidden{{end}}>{{.Error}}</p>
+      <button type="submit" class="k-btn k-btn--primary k-login__submit">立即找回</button>
+      <button type="button" class="k-btn k-btn--ghost k-auth-panel__alt" data-k-login>返回登录</button>
+    </form>
+  </div>
+</div>
+</body>
+</html>
