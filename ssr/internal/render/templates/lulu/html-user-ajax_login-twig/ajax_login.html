@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body data-boost data-k-auth-gate="{{.AuthModeOr}}">
+<div class="k-auth-gate" data-k-auth-gate="{{.AuthModeOr}}">
+{{if .IsUser}}
+  <div class="k-auth-panel" role="status">
+    <h1 class="k-auth-panel__title">{{.LoginTitleOr}}</h1>
+    <p class="k-auth-panel__desc">{{.RailAccActiveOr}}</p>
+    <a class="k-btn k-btn--primary" href="/">{{.NavHomeOr}}</a>
+  </div>
+{{else}}
+  <div class="k-auth-gate__fallback">
+    <p class="k-auth-gate__hint">{{.AuthGateHintOr}}</p>
+    <button type="button" class="k-btn k-btn--primary" data-k-login data-k-auth-open="{{.AuthModeOr}}">{{.AuthOpenLoginOr}}</button>
+  </div>
+{{end}}
+</div>
+</body>
+</html>
