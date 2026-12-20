@@ -197,6 +197,67 @@ func TestRenderGbookNoReply(t *testing.T) {
 	}
 }
 
+// TestRenderGbookErrorState asserts the error state (错误态) takes precedence
+// over the submit form, the message list and the pager: when Page.Error is set
+// the page renders a controlled role=alert block and never renders the form,
+// item rows, the empty placeholder or a pager, still without JavaScript.
+func TestRenderGbookErrorState(t *testing.T) {
+	got := render(t, Page{
+		SiteName:   "默认站",
+		Error:      "留言列表加载失败，请稍后重试",
+		Items:      []Item{{ID: 1, UserID: 0, UserName: "游客", Content: "正文", Status: 1, CreatedAt: "2026-01-01 00:00:01"}},
+		Pagination: Pagination{Page: 1, PerPage: 20, Total: 45, TotalPages: 3},
+	})
+
+	if !strings.Contains(got, `<div class="gbook-error" role="alert">留言列表加载失败，请稍后重试</div>`) {
+		t.Errorf("error-state block missing:\n%s", got)
+	}
+	if strings.Contains(got, `class="gbook_form gbook_font"`) {
+		t.Errorf("error page must not render the submit form:\n%s", got)
+	}
+	if strings.Contains(got, "cmt_each") {
+		t.Errorf("error page must not render item rows:\n%s", got)
+	}
+	if strings.Contains(got, "还没有人留言哎！") {
+		t.Errorf("error page must not render the empty placeholder:\n%s", got)
+	}
+	if strings.Contains(got, `class="mac-paging"`) {
+		t.Errorf("error page must not render a pager:\n%s", got)
+	}
+	if strings.Contains(got, `name="gbook_content"`) {
+		t.Errorf("error page must not render the textarea:\n%s", got)
+	}
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("error first screen must not depend on JavaScript:\n%s", got)
+	}
+	// The document shell (title, heading) must stay readable in the error state.
+	if !strings.Contains(got, "<title>我要留言 - 默认站</title>") {
+		t.Errorf("error page must keep the document title:\n%s", got)
+	}
+	if !strings.Contains(got, `<h2 class="title"><span data-lang="message">留言</span></h2>`) {
+		t.Errorf("error page must keep the board heading:\n%s", got)
+	}
+}
+
+// TestRenderEscapesErrorState is the error-state counter-example: a hostile
+// error message must be escaped, never injected as markup.
+func TestRenderEscapesErrorState(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "默认站",
+		Error:    `加载失败 <b>危险</b> & "重试" <script>alert(1)</script>`,
+	})
+
+	if strings.Contains(got, "<b>危险</b>") {
+		t.Errorf("error-state markup was not escaped:\n%s", got)
+	}
+	if strings.Contains(got, "<script>alert(1)</script>") {
+		t.Errorf("error-state script was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `加载失败 &lt;b&gt;危险&lt;/b&gt; &amp; &#34;重试&#34; &lt;script&gt;alert(1)&lt;/script&gt;`) {
+		t.Errorf("escaped error message missing:\n%s", got)
+	}
+}
+
 // TestRenderGbookEmptyState asserts the server-rendered empty placeholder
 // appears when there are no items, no item rows render, no pager renders, and
 // rendering does not fail (empty list must not error).
@@ -488,6 +549,7 @@ func TestPageJSONRoundTripContract(t *testing.T) {
 			{ID: 1, RID: 1001, UserID: 0, UserName: "游客", Content: "正文", Status: 1, Reply: "回复", RepliedAt: "2026-01-02 10:00:00", CreatedAt: "2026-01-01 00:00:01"},
 		},
 		Pagination: Pagination{Page: 1, PerPage: 20, Total: 45, TotalPages: 3},
+		Error:      "加载失败",
 	}
 
 	b, err := json.Marshal(p)

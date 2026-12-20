@@ -19,8 +19,10 @@
 // the message list (each row: avatar, name, content, optional admin reply,
 // time and the #id anchor the v11 reply-notification deep-links to) plus the
 // server-side pager — is fully server-rendered and readable without
-// JavaScript. The v11 gbook.js submit interaction, the word counter and the
-// captcha refresh are progressive enhancement and are intentionally absent
+// JavaScript. When Page.Error is set the page renders a controlled error state
+// (role=alert) instead of the form/list/pager, so a failed gbook list query
+// still yields a readable first screen. The v11 gbook.js submit interaction,
+// the word counter and the captcha refresh are progressive enhancement and are intentionally absent
 // here so the first screen stays readable and navigable without JavaScript.
 //
 // Escaping contract (v11 GbookText): the server-side gbook read model
@@ -168,7 +170,21 @@ type Page struct {
 	Items []Item `json:"items,omitempty"`
 	// Pagination is the page metadata (v11 pagination).
 	Pagination Pagination `json:"pagination,omitempty"`
+
+	// Error is the page-level error message (错误态). When non-empty the page
+	// renders a controlled error state instead of the submit form, the message
+	// list and the pager (v11 surfaces a failed gbook list query as an HTTP
+	// error; this slice renders the failure in-band so the first screen stays
+	// readable without JavaScript). The list query's 403/404 rejections
+	// (gbook_disabled, etc.) are still answered by the resolver with the
+	// corresponding HTTP status, not this field.
+	Error string `json:"error,omitempty"`
 }
+
+// HasError reports whether the page must render the error state instead of the
+// form, the message list and the pager (v11 surfaces a failed gbook list query
+// as an HTTP error; this slice renders it in-band, role=alert).
+func (p Page) HasError() bool { return p.Error != "" }
 
 // IsMember reports whether the row author is a logged-in member (v11
 // gbook_item `_uid > 0`). Members' display names are plain text (auto-escaped);
