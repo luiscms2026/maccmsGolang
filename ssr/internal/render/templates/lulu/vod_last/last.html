@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Favicon}}<link rel="icon" href="{{.Favicon}}">{{end}}
+</head>
+<body>
+<div class="k-page k-last" data-k-page="last">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <strong class="k-page__bar-title">{{.Title}}</strong>
+    <div class="k-page__bar-actions">
+      <a class="k-page__bar-btn" href="/search" aria-label="搜索" title="搜索">
+        <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <h1 class="k-page__title">{{.Title}}</h1>
+
+  {{if .HasError}}
+  <div class="k-rail-empty k-last__error" role="alert">{{.ErrorOr}}</div>
+  {{else}}
+  <div class="k-last__body">
+    <section class="k-last__carousel" aria-label="最新视频_顶部幻灯片">
+      <div class="k-last__carousel-track">
+        {{range $i, $s := .CarouselSlides}}
+        <div class="k-last__carousel-slide"{{if ne $i 0}} aria-hidden="true"{{end}}>
+          <article class="k-last-adcard k-last-adcard--banner">
+            <a class="k-last-adcard__action" href="{{if $s.Href}}{{$s.Href}}{{else}}#{{end}}"{{if $s.External}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{$s.Label}}">
+              <span class="k-last-adcard__media">
+                <img class="k-last-adcard__img" src="{{$s.Image}}" alt="{{$s.Label}}" loading="{{if eq $i 0}}eager{{else}}lazy{{end}}" decoding="async">
+                <span class="k-last-adcard__badge">广告</span>
+              </span>
+            </a>
+          </article>
+        </div>
+        {{end}}
+      </div>
+      <div class="k-last__carousel-dots" aria-hidden="true">
+        {{range $i, $s := .CarouselSlides}}<span class="k-last__carousel-dot{{if eq $i 0}} is-active{{end}}"></span>{{end}}
+      </div>
+    </section>
+
+    {{if .HasItems}}
+    <div class="k-grid k-last__grid" role="list" aria-label="视频网格列表">
+      {{range .GridCells}}
+      {{if .IsAd}}
+      <div class="k-last__insert-ad" role="listitem">
+        {{template "adcard" .Ad}}
+      </div>
+      {{else}}
+      {{$it := .Item}}{{$name := $.CardName $it}}{{$href := $.CardHref $it}}{{$src := $.CardPicSrc $it}}{{$cat := $.CardCategory $it}}{{$tags := $.CardTags $it}}
+      <a class="k-lcard" role="listitem" href="{{$href}}" aria-label="{{$name}}">
+        <span class="k-lcard__poster">
+          <img class="k-lcard__img" src="{{$src}}" alt="{{$name}}" loading="lazy" decoding="async">
+          {{if $cat}}<span class="k-lcard__category">{{$cat}}</span>{{end}}
+        </span>
+        <span class="k-lcard__body">
+          {{if $name}}<span class="k-lcard__title">{{$name}}</span>{{end}}
+          {{if $tags}}<span class="k-lcard__meta"><span class="k-lcard__tags">{{range $tags}}<span class="k-lcard__tag">{{.}}</span>{{end}}</span></span>{{end}}
+        </span>
+      </a>
+      {{end}}
+      {{end}}
+    </div>
+
+    {{if .HasPager}}
+    <nav class="k-pager" aria-label="分页导航" data-k-pager data-page="{{.CurrentPage}}" data-total="{{.TotalPages}}">
+      {{if .HasPrev}}<a class="k-pager__btn k-pager__btn--prev" href="{{.PageURL .PrevPage}}" aria-label="上一页">上一页</a>{{else}}<span class="k-pager__btn k-pager__btn--prev" aria-disabled="true">上一页</span>{{end}}
+      <div class="k-pager__nums" role="list" aria-label="页码">
+        {{range .PagerWindow}}{{if eq . $.CurrentPage}}<span class="k-pager__num is-on" role="listitem" aria-current="page">{{.}}</span>{{else}}<a class="k-pager__num" role="listitem" href="{{$.PageURL .}}">{{.}}</a>{{end}}{{end}}
+      </div>
+      <p class="k-pager__summary" aria-live="polite"><span class="k-pager__summary-cur">{{.CurrentPage}}</span><span aria-hidden="true">/</span><span class="k-pager__summary-total">{{.TotalPages}}</span></p>
+      {{if .HasNext}}<a class="k-pager__btn k-pager__btn--next" href="{{.PageURL .NextPage}}" aria-label="下一页">下一页</a>{{else}}<span class="k-pager__btn k-pager__btn--next" aria-disabled="true">下一页</span>{{end}}
+    </nav>
+    {{end}}
+    {{else}}
+    <div class="k-rail-empty">{{.EmptyTextOr}}</div>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+</body>
+</html>
+
+{{define "adcard"}}<a class="k-last-adcard__action" href="{{if .Href}}{{.Href}}{{else}}#{{end}}"{{if .Href}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{.Label}}">
+  <span class="k-last-adcard__media">
+    <img class="k-last-adcard__img" src="{{.Image}}" alt="{{.Label}}" loading="lazy" decoding="async">
+    <span class="k-last-adcard__badge">广告</span>
+  </span>
+  <strong class="k-last-adcard__title">{{.Label}}</strong>
+</a>{{end}}
