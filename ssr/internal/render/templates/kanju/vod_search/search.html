@@ -8,10 +8,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
 <title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 </head>
 <body>
 <div class="k-page k-srch">
@@ -20,7 +24,7 @@
 <span class="k-page__bar-title">搜索</span>
 </header>
 
-<form class="k-shub__form k-srch__form" method="get" action="/search" role="search" autocomplete="off">
+<form class="k-shub__form k-srch__form" method="get" action="/search" role="search" autocomplete="off" data-k-search-form data-k-search-cooldown="{{.RetryAfterValue}}">
 <span class="k-shub__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></span>
 <input class="k-shub__input" type="search" name="wd" value="{{.Keyword}}" placeholder="搜索影片、演员、片单" aria-label="搜索"{{if not .Keyword}} autofocus{{end}}>
 {{if .AISearchEnabled}}<a class="k-srch__askai" href="/ai-chat{{if .Keyword}}?wd={{.Keyword | urlencode}}{{end}}">问 AI</a>{{end}}
@@ -29,17 +33,20 @@
 {{if .AISearchEnabled}}<p class="k-srch__hint">关键词行式结果 · 智能搜请用首页或「问 AI」</p>{{end}}
 
 {{if .RateLimited}}
-<div class="k-srch__rate" role="alert">
+<div class="k-srch__rate" role="alert" data-k-search-rate data-retry-after="{{.RetryAfterValue}}">
 <h2 class="k-srch__rate-title">搜索太快了</h2>
 <p class="k-srch__rate-desc">请求过于频繁，请稍后再试。下方热搜仍可点，或改用 AI / 片库浏览。</p>
-{{if .AISearchEnabled}}<p class="k-srch__rate-acts"><a class="k-btn k-btn--ghost k-btn--sm" href="/ai-chat{{if .Keyword}}?wd={{.Keyword | urlencode}}{{end}}">改用 AI 智能搜</a></p>{{end}}
+<p class="k-srch__rate-acts">
+<button type="button" class="k-btn k-btn--primary k-btn--sm" data-k-search-retry>重试</button>
+{{if .AISearchEnabled}}<a class="k-btn k-btn--ghost k-btn--sm" href="/ai-chat{{if .Keyword}}?wd={{.Keyword | urlencode}}{{end}}">改用 AI 智能搜</a>{{end}}
+</p>
 </div>
 <section class="k-ais__card k-srch__hotcard">{{template "hotwords" .}}</section>
 {{else if .Keyword}}
 <h1 class="k-ais__sum">搜索结果 <b>{{.ResultCount}}</b> · 「{{.Keyword}}」</h1>
 
 <section class="k-ais__card">
-<div class="k-ais__rows">
+<div class="k-ais__rows" data-k-inf-target data-k-infinite data-k-endpoint="/api/search" data-k-kind="row" data-k-page="{{.PageValue}}" data-k-total="{{.TotalPagesValue}}" data-k-wd="{{.Keyword}}">
 {{range .Results}}
 <article class="k-ais__row">
 <a class="k-ais__poster" href="{{.Href}}"><img src="{{.PosterURL}}" alt="{{.Name}}" loading="lazy" decoding="async"></a>
