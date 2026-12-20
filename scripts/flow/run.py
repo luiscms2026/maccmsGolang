@@ -423,13 +423,17 @@ def resume_holds(state, limit=10):
 
 
 _last_recycle = 0.0
+_scan_cursor = 0
 
 
-def recycle_worktrees(state, limit=40, interval=600):
+def recycle_worktrees(state, limit=40, interval=120, scan=200):
     # Remove dev/review worktrees whose branch commit is already merged into the
     # current head. Never touches the live integration tree, snapshot evidence, or
-    # dirty/unmerged work. Bounded per call and self-throttled by `interval`.
-    global _last_recycle
+    # dirty/unmerged work. Bounded per call (removals + scanned candidates) and
+    # self-throttled by `interval`, and it resumes from a cursor between calls so
+    # a restart never pays a full-sweep git-cost (thousands of subprocess spawns)
+    # up front — that was the ~3 min cold-start where CPU stayed at 0.
+    global _last_recycle, _scan_cursor
     now = time.time()
     if now - _last_recycle < interval:
         return 0
@@ -439,46 +443,53 @@ def recycle_worktrees(state, limit=40, interval=600):
         return 0
     tree = Path(state['tree']).resolve() if state.get('tree') else None
     dirs = [Path(root) / d for d in ('worktrees-flow', 'worktrees-page', 'worktrees-command', 'worktrees-table', 'worktrees-component')]
-    if not any(wd.is_dir() for wd in dirs):
-        return 0
-    removed = 0
+    candidates = []
     for wd in dirs:
-        if removed >= limit:
-            break
         if not wd.is_dir():
             continue
         for wt in sorted(wd.iterdir()):
-            if removed >= limit:
-                break
             name = wt.name
-            if '-dev-' not in name and '-review-' not in name:
-                continue  # keep snapshot/integration/survey trees
-            if tree and wt.resolve() == tree:
-                continue
-            # skip worktrees whose task is still active (developing/reviewing/checking):
-            # a developing task sits on its base (an ancestor of head), so the
-            # ancestor check alone would wrongly delete a live session's tree.
-            task_key = name.split('-')[-1]
-            job = state['jobs'].get(task_key)
-            if job and job['status'] in ('developing', 'reviewing', 'checking'):
-                continue
-            try:
-                wt_head = d.git(wt, 'rev-parse', 'HEAD')
-                # raises (exit 1) when wt_head is not an ancestor of head: unmerged.
-                d.git(d.repo, 'merge-base', '--is-ancestor', wt_head, head)
-            except Exception:
-                continue
-            try:
-                dirty = d.git(wt, 'status', '--porcelain', '-uall')
-            except Exception:
-                continue  # unreadable worktree: leave it, never force-remove
-            if dirty:
-                continue  # dirty worktree: never force-remove uncommitted work
-            try:
-                d.git(d.repo, 'worktree', 'remove', str(wt))
-                removed += 1
-            except Exception:
-                continue
+            if '-dev-' in name or '-review-' in name:
+                candidates.append(wt)
+    if not candidates:
+        _scan_cursor = 0
+        return 0
+    n = len(candidates)
+    removed = 0
+    scanned = 0
+    for offset in range(min(scan, n)):
+        if removed >= limit:
+            break
+        wt = candidates[(_scan_cursor + offset) % n]
+        scanned += 1
+        name = wt.name
+        if tree and wt.resolve() == tree:
+            continue
+        # skip worktrees whose task is still active (developing/reviewing/checking):
+        # a developing task sits on its base (an ancestor of head), so the
+        # ancestor check alone would wrongly delete a live session's tree.
+        task_key = name.split('-')[-1]
+        job = state['jobs'].get(task_key)
+        if job and job['status'] in ('developing', 'reviewing', 'checking'):
+            continue
+        try:
+            wt_head = d.git(wt, 'rev-parse', 'HEAD')
+            # raises (exit 1) when wt_head is not an ancestor of head: unmerged.
+            d.git(d.repo, 'merge-base', '--is-ancestor', wt_head, head)
+        except Exception:
+            continue
+        try:
+            dirty = d.git(wt, 'status', '--porcelain', '-uall')
+        except Exception:
+            continue  # unreadable worktree: leave it, never force-remove
+        if dirty:
+            continue  # dirty worktree: never force-remove uncommitted work
+        try:
+            d.git(d.repo, 'worktree', 'remove', str(wt))
+            removed += 1
+        except Exception:
+            continue
+    _scan_cursor = (_scan_cursor + scanned) % n
     return removed
 
 
