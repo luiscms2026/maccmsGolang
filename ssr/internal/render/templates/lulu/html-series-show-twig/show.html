@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<header class="site-header site-header--compact" data-mode="section">
+    <div class="vv-page-layout site-header__inner" data-size="wide">
+        <div class="site-header__compact-bar">
+            <a class="site-header__compact-button is-back is-previous" href="/series" hx-boost="false" data-lulu-series-list-replace aria-label="返回上一层" title="返回上一层">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </a>
+            <strong class="site-header__compact-title">剧集详情</strong>
+            <div class="site-header__compact-actions">
+                <a class="site-header__compact-button" href="/search" aria-label="搜索" title="搜索">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"/></svg>
+                </a>
+                <button class="site-header__compact-button" type="button" data-k-share aria-label="分享" title="分享">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div class="vv-page-layout video-player-page" data-size="wide" data-lulu-series-detail>
+    <div class="vv-stack-layout" data-align="stretch">
+        <div class="video-player-page__player-shell">
+            <div class="vv-video-player{{if .HasPlay}} is-armed{{end}}" data-lulu-series-player>
+                <div class="vv-video-player__stage vv-video-player__stage--poster" data-lulu-series-poster{{if .HasPlay}} role="button" tabindex="0" aria-label="播放"{{end}}>
+                    {{if .Poster}}
+                    <div class="vv-video-player__poster" style="background-image:url('{{.Poster}}')"></div>
+                    {{else}}
+                    <div class="vv-video-player__poster vv-video-player__poster--empty"></div>
+                    {{end}}
+                    <span class="vv-video-player__playhint" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.4v15.2L19 12z" fill="currentColor" stroke="none"/></svg>
+                    </span>
+                </div>
+                {{if .HasPlay}}
+                <section class="k-apt vv-video-player__artplayer"
+                         data-k-artplayer
+                         data-k-player-aaaa='{{.PlayerAaaaJSON}}'
+                         data-k-danmaku-api="/api/danmaku/dplayer"
+                         data-k-parse-config='{{.PlayerConfigJSON}}'
+                         data-k-sources='{{.SourcesJSON}}'>
+                    <div class="k-apt__mount"></div>
+                    <noscript><p class="k-apt__fallback">播放器需要启用 JavaScript。</p></noscript>
+                </section>
+                {{end}}
+            </div>
+        </div>
+
+        {{if .VisibleIconAds}}
+        <section class="vv-ad-slot video-player-page__icon-ads series-detail__ads" data-lulu-series-icons aria-label="剧集广告">
+            <div class="vv-horizontal-scroller vv-ad-horizontal" data-series-ad-scroller tabindex="0" role="region" aria-label="横滑广告列表" onpointerdown="this.focus()">
+                <div class="series-icon-loop" role="list">
+                    {{range .VisibleIconAds}}
+                    <div class="vv-horizontal-scroller__item vv-collection-layout__item vv-ad-horizontal__item" role="listitem">
+                        <article class="vv-ad-card vv-ad-card--ratio" data-aspect-ratio="1">
+                            <a class="vv-ad-card__action" href="{{.URL}}" target="_blank" rel="nofollow noopener sponsored" aria-label="{{.LabelOr}}">
+                                <span class="vv-ad-card__media">
+                                    <span class="vv-image vv-image--loaded vv-ad-card__image" data-state="loaded">
+                                        <img class="vv-image__element" src="{{.Image}}" alt="{{.LabelOr}}" width="200" height="200" loading="eager" decoding="async">
+                                    </span>
+                                </span>
+                                {{if .Label}}<strong class="vv-ad-card__title">{{.Label}}</strong>{{end}}
+                            </a>
+                        </article>
+                    </div>
+                    {{end}}
+                </div>
+            </div>
+        </section>
+        {{end}}
+    </div>
+
+    <section class="series-detail">
+            <a class="series-detail__back" href="/series" hx-boost="false" data-lulu-series-list-replace>‹ 返回剧集列表</a>
+
+            {{if .IsMissing}}
+            <header class="series-detail__heading">
+                <h1>剧集不存在或已下架</h1>
+            </header>
+            {{else}}
+            <header class="series-detail__heading">
+                <h1>{{.TitleOr}}</h1>
+                <p>
+                    已更新 {{.SeriesUpdated}} / {{.SeriesTotalEp}} 集
+                    {{if .SeriesIsEnd}}<span> · 已完结</span>{{end}}
+                </p>
+                {{if .SeriesBlurb}}
+                <details class="series-detail__intro">
+                    <summary>剧情介绍</summary>
+                    <p>{{.Blurb}}</p>
+                </details>
+                {{end}}
+            </header>
+
+            <div class="series-detail__controls">
+                {{if .PrevHref}}
+                <a href="{{.PrevHref}}" hx-boost="false" data-lulu-series-ep>上一集</a>
+                {{else}}
+                <button type="button" disabled>上一集</button>
+                {{end}}
+                <strong>第 {{.NIDOr}} 集</strong>
+                {{if .NextHref}}
+                <a href="{{.NextHref}}" hx-boost="false" data-lulu-series-ep>下一集</a>
+                {{else}}
+                <button type="button" disabled>下一集</button>
+                {{end}}
+            </div>
+
+            {{if .Current}}
+            <p class="series-detail__episode-title">{{.Current.Label}}</p>
+            {{end}}
+
+            <h2 class="series-detail__episodes-title">
+                选集 <span>（{{len .Episodes}}）</span>
+            </h2>
+            <div class="series-detail__episodes">
+                {{range .Episodes}}
+                <a href="{{$.EpisodeHref .}}"
+                   class="{{if .IsCurrent $.NIDOr}}is-selected{{end}}"
+                   hx-boost="false"
+                   data-lulu-series-ep
+                   {{if .IsCurrent $.NIDOr}}aria-current="true"{{end}}
+                   title="{{.Label}}">第 {{.NID}} 集</a>
+                {{else}}
+                <span class="series-detail__episodes-empty">暂无选集</span>
+                {{end}}
+            </div>
+            {{end}}
+    </section>
+</div>
+</body>
+</html>
