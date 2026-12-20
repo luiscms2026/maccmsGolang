@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page k-plpage k-plpage--mine" data-k-pl-limit="{{.LimitOr}}">
+<header class="k-hist__top" aria-label="片单">
+  <a class="k-hist__top-back" href="/" aria-label="返回首页">返回</a>
+  <p class="k-hist__top-title">片单</p>
+</header>
+
+{{if .HasError}}
+  <div class="k-rail-error" role="alert">{{.Error}}</div>
+{{else}}
+  <div class="k-plpage__kinds" role="group" aria-label="片单类型">
+    <div class="k-plpage__kind-tabs" role="tablist">
+      <button type="button" role="tab" class="is-active" data-k-pl-kind="movies" aria-selected="true">影视片单</button>
+      <button type="button" role="tab" data-k-pl-kind="midnight" aria-selected="false">午夜片单</button>
+    </div>
+    <button type="button" class="k-plpage__new" data-k-open="create-playlist" data-k-pl-kind="movies" aria-label="新建片单">
+      <span>新建片单</span>
+    </button>
+  </div>
+
+  <div id="k-pl-kind-movies" class="k-plkind-panel" data-k-pl-kind-panel="movies" role="tabpanel" aria-label="影视片单">
+    <a class="k-plsys" href="/user/favs" data-k-pl-favs-card>
+      {{if .FavCover}}
+      <span class="k-plsys__cover"><img src="{{.FavCover}}" alt="" loading="lazy" decoding="async"></span>
+      {{else}}
+      <span class="k-plsys__cover k-plsys__cover--empty" aria-hidden="true"></span>
+      {{end}}
+      <span class="k-plsys__copy">
+        <span class="k-plsys__title">
+          <strong>我的收藏</strong>
+          <span class="k-plsys__badge">默认片单</span>
+        </span>
+        <small class="k-plsys__meta">
+          <span data-k-pl-fav-count>{{.FavoritesCount}}</span> 部影片
+        </small>
+      </span>
+      <span class="k-plsys__arrow" aria-hidden="true"></span>
+    </a>
+
+    <div class="k-plpage__subhead">
+      <div class="k-plpage__subtabs" role="tablist" aria-label="片单分类">
+        <button type="button" role="tab" class="is-active" data-k-pl-tab="created" aria-selected="true">我创建的</button>
+        <button type="button" role="tab" data-k-pl-tab="collected" aria-selected="false">我收藏的</button>
+      </div>
+      {{if .LoggedIn}}<span class="k-plquota" aria-label="片单配额">{{.Quota}}</span>{{end}}
+    </div>
+
+    {{if .LoggedIn}}
+    <form class="k-plsearch k-plsearch--mine" action="/playlists" method="get" role="search">
+      <input class="k-plsearch__input" type="search" name="q" value="" placeholder="搜索片单" aria-label="搜索片单" maxlength="80">
+      <button type="submit" class="k-plsearch__submit">搜索</button>
+    </form>
+
+    <section id="k-pl-created" class="k-plmine-panel" data-k-pl-panel="created">
+      {{if .Created}}
+      <div class="k-plgrid k-plgrid--mine">
+        {{range .Created}}{{template "minecard" .}}{{end}}
+      </div>
+      {{else}}
+      <div class="k-plempty">
+        <p class="k-plempty__title">还没有自定义片单</p>
+        <p class="k-plempty__desc">按题材、心情或想分享的人，建立第一份片单。</p>
+        <button type="button" class="k-plpage__empty-btn" data-k-open="create-playlist" data-k-pl-kind="movies">创建片单</button>
+      </div>
+      {{end}}
+    </section>
+
+    <section id="k-pl-collected" class="k-plmine-panel" data-k-pl-panel="collected" hidden>
+      {{if .Collected}}
+      <div class="k-plgrid k-plgrid--mine">
+        {{range .Collected}}{{template "minecard_saved" .}}{{end}}
+      </div>
+      {{else}}
+      <div class="k-plempty">
+        <p class="k-plempty__title">还没有收藏片单</p>
+        <p class="k-plempty__desc">在探索页收藏的片单会显示在这里。</p>
+        <a class="k-plpage__empty-btn" href="/playlists/explore">去探索</a>
+      </div>
+      {{end}}
+    </section>
+    {{else}}
+    <div class="k-plguest">
+      <p class="k-plguest__title">登录后管理片单</p>
+      <button type="button" class="k-plguest__btn" data-k-open="login">登录或注册</button>
+    </div>
+    {{end}}
+  </div>
+
+  <div id="k-pl-kind-midnight" class="k-plkind-panel" data-k-pl-kind-panel="midnight" role="tabpanel" aria-label="午夜片单" hidden>
+    <div class="k-plpage__subhead">
+      <div class="k-plpage__subtabs" role="tablist" aria-label="片单分类">
+        <button type="button" role="tab" class="is-active" data-k-pl-tab="created-midnight" aria-selected="true">我创建的</button>
+      </div>
+    </div>
+    <div id="k-pl-created-midnight" class="k-plmine-panel" data-k-pl-panel="created-midnight">
+      {{if .CreatedMidnight}}
+      <div class="k-plgrid k-plgrid--mine">
+        {{range .CreatedMidnight}}{{template "minecard" .}}{{end}}
+      </div>
+      {{else}}
+      <div class="k-plempty">
+        <p class="k-plempty__title">还没有午夜片单</p>
+        <p class="k-plempty__desc">午夜片单开放后会显示在这里。</p>
+        <a class="k-plpage__empty-btn" href="/midnight-theater">进入午夜剧场</a>
+      </div>
+      {{end}}
+    </div>
+  </div>
+{{end}}
+</div>
+</body>
+</html>
+
+{{define "minecard"}}
+    <a class="k-plcard" href="{{.Href}}">
+      <span class="k-plcard__cover"><img src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async"></span>
+      <span class="k-plcard__title">{{.Title}}</span>
+      <span class="k-plcard__meta">{{.Meta}}</span>
+    </a>
+{{end}}
+
+{{define "minecard_saved"}}
+    <a class="k-plcard" href="{{.Href}}">
+      <span class="k-plcard__cover"><img src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async"></span>
+      <span class="k-plcard__title">{{.Title}}</span>
+      <span class="k-plcard__meta">{{.SavedMeta}}</span>
+    </a>
+{{end}}
