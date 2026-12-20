@@ -3,13 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
 <title>{{.TitleOr}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{else if .IsError}}<meta name="robots" content="noindex">{{end}}
 {{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
 {{end}}
 <link rel="stylesheet" href="/theme/kanju/asset/css/ai-chat.css">
 </head>
 <body class="k-ais-page">
+{{if .IsError}}
+<div class="k-page k-ais k-ais--chat k-chat k-ais--session">
+  <header class="k-page__bar k-ais__bar">
+    <div class="k-ais__bar-left">
+      <a class="k-ais__ctrl k-page__back k-ais__back" href="/" aria-label="返回首页" title="返回首页"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    </div>
+    <h1 class="k-page__bar-title k-chat__brand">{{.BrandOr}}</h1>
+  </header>
+  <section class="k-ais__page-body k-ais__page-body--center">
+    <div class="k-ses" role="alert">
+      <span class="k-ses__icon" aria-hidden="true">⚠</span>
+      <h2 class="k-ses__title">AI 对话暂不可用</h2>
+      <p class="k-ses__desc">{{.Error}}</p>
+      <a class="k-btn k-btn--ghost k-ses__back" href="/">返回首页</a>
+    </div>
+  </section>
+</div>
+{{else}}
 <div class="k-page k-ais k-ais--chat k-chat k-ais--session" data-k-chat data-k-chat-endpoint="{{.APIURL}}">
   <header class="k-page__bar k-ais__bar">
     <div class="k-ais__bar-left">
@@ -45,5 +68,6 @@
 </div>
 
 <script type="application/json" id="aiChatBoot">{{.BootJSON}}</script>
+{{end}}
 </body>
 </html>

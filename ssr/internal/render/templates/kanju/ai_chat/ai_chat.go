@@ -255,12 +255,21 @@ type ChatPage struct {
 	// Title is the explicit document <title>. When empty it is derived as
 	// "AI 对话 - {site.name}" (v11 `{% block title %}AI 对话 - {{ site.name }}`).
 	Title string `json:"title,omitempty"`
+	// Description is the SEO meta description（站点级，v11 seo_meta 回退到
+	// site_config().description，经 meta_text(150) 截断后由解析器传入）。
+	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords（站点级，v11 seo_meta 回退到
+	// site_config().keywords）。
+	Keywords string `json:"keywords,omitempty"`
 	// Lang is the active URL language (v11 AiChat::show $activeLang).
 	Lang string `json:"lang,omitempty"`
 	// DefaultLang is lang.default; used as the <html lang> fallback.
 	DefaultLang string `json:"default_lang,omitempty"`
 	// Canonical is the canonical URL (v11 page.canonical).
 	Canonical string `json:"canonical,omitempty"`
+	// Robots is an explicit robots meta directive；为空且 Error 非空时模板自动
+	// 输出 noindex（降级态不可收录）。
+	Robots string `json:"robots,omitempty"`
 	// Alternates is the hreflang alternate set (v11 page.alternates).
 	Alternates []Alternate `json:"alternates,omitempty"`
 
@@ -280,6 +289,12 @@ type ChatPage struct {
 	// SuggestChips are the optional server-provided suggestion chips rendered
 	// above the composer (v11 data-k-chat-suggest); empty renders no chip rail.
 	SuggestChips []string `json:"suggest_chips,omitempty"`
+
+	// Error is the server-side error state（如 "AI 对话暂不可用"）。非空时模板
+	// 渲染 role="alert" 的降级态并自动输出 noindex；首屏仍可读、不崩溃。空串
+	// 表示正常渲染聊天壳。kanju 在 v11 无此态（AI 关闭走 OffRedirect 302、正常
+	// 时总是渲染聊天壳），本态供内部页面 API 在无法取得必要 boot 数据时下发。
+	Error string `json:"error,omitempty"`
 }
 
 // TitleOr returns the document title (v11 kanju title block
@@ -309,6 +324,12 @@ func (p ChatPage) LangOr() string { return langOr(p.Lang, p.DefaultLang) }
 
 // MaxCharsOr returns the input maxlength and boot max_chars (0 => 8000).
 func (p ChatPage) MaxCharsOr() int { return maxCharsOr(p.MaxChars) }
+
+// IsError reports whether the page renders the degraded error state instead of
+// the normal chat shell. kanju 在 v11 无此态（AI 关闭走 OffRedirect 302、正常
+// 时总是渲染聊天壳），本态为 SSR 补的降级态，供内部页面 API 在无法取得必要
+// boot 数据时下发 Error（与 lulu 主题 ai_chat 切片一致）。
+func (p ChatPage) IsError() bool { return p.Error != "" }
 
 // BootJSON marshals the #aiChatBoot payload to template.JS.
 func (p ChatPage) BootJSON() template.JS {
