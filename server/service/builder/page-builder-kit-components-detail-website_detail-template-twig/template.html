@@ -1,0 +1,48 @@
+<div class="pb-entity-detail" data-component="website_detail">
+  <nav class="pb-entity-detail__crumb mac-crumb" aria-label="breadcrumb">
+    <a href="{{.HomePath}}" data-lang="string_home">首页</a>
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <a href="{{.WebsiteIndexURL}}" data-lang="string_website_short">网址</a>
+{{- if .HasType }}
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <a href="{{.TypeURL}}">{{.TypeName}}</a>
+{{- end }}
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <span class="pb-entity-detail__crumb-cur">{{.Title}}</span>
+  </nav>
+
+  <header class="pb-entity-detail__head">
+    <div class="pb-entity-detail__pic pb-entity-detail__pic--logo">
+      <img src="{{.LogoURL}}" alt="{{.Title}}" width="120" height="120" decoding="async" fetchpriority="high">
+    </div>
+    <div class="pb-entity-detail__body">
+      <h1 class="pb-entity-detail__title">{{.Title}}</h1>
+      <dl class="pb-entity-detail__meta-dl">
+{{- if .Area }}
+        <dt data-lang="string_show_dq">地区</dt><dd>{{.Area}}</dd>
+{{- end }}
+{{- if .Lang }}
+        <dt data-lang="string_show_yy">语言</dt><dd>{{.Lang}}</dd>
+{{- end }}
+{{- if .Remarks }}
+        <dt data-lang="mall_remarks">备注</dt><dd>{{.Remarks}}</dd>
+{{- end }}
+      </dl>
+{{- if .HasCTA }}
+      <div class="pb-entity-detail__actions">
+        <a class="pb-entity-detail__cta" href="{{.VisitURL}}" target="_blank" rel="nofollow noopener">
+          <img class="ts-icon ts-icon--img ts-icon--channel-map pb-entity-detail__cta-ico" src="{{.IconURL}}" alt="" aria-hidden="true" decoding="async">
+          <span data-lang="string_website_go">访问网站</span>
+        </a>
+      </div>
+{{- end }}
+    </div>
+  </header>
+
+{{- if .ShowIntro }}
+  <section class="pb-entity-detail__panel" id="website-intro">
+    <h2 class="pb-entity-detail__panel-title" data-lang="string_website_intro">网站介绍</h2>
+    <div class="pb-entity-detail__panel-body prose">{{.IntroHTML}}</div>
+  </section>
+{{- end }}
+</div>
