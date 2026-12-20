@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
 {{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 </head>
 <body class="map-index-body">
@@ -14,6 +17,17 @@
 </header>
 </div>
 <main class="site-main">
+{{if .Error}}
+<div class="member-wrap last-bg">
+  <div class="container">
+    <div class="row">
+      <div class="map-error-state" role="alert">
+        <p class="error-txt">{{.Error}}</p>
+      </div>
+    </div>
+  </div>
+</div>
+{{else}}
 <div class="member-wrap last-bg">
   <div class="container">
     <div class="row">
@@ -41,7 +55,9 @@
     </div>
   </div>
 </div>
+{{end}}
 </main>
+{{if not .Error}}
 <nav class="mac-catalog-show__pager" aria-label="分页">
 {{if .HasPager}}
   <ul class="page">
@@ -56,5 +72,6 @@
   <div class="page_tips"><span>当前 第</span> {{.CurrentPage}} <span>页</span> / <span>共有</span> {{.Total}} <span>页</span></div>
 {{end}}
 </nav>
+{{end}}
 </body>
 </html>
