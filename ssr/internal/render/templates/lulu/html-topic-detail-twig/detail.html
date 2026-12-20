@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Topic.Name}}
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{.Topic.Name}}">
+<meta property="og:description" content="{{or .Description .Topic.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Topic.SocialImage}}<meta property="og:image" content="{{.Topic.SocialImage}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Topic.Name}}">
+<meta name="twitter:description" content="{{or .Description .Topic.Name}}">
+{{if .Topic.SocialImage}}<meta name="twitter:image" content="{{.Topic.SocialImage}}">{{end}}
+{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" data-k-safe-back aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover">
+      {{if .Topic.Poster}}<img src="{{.Topic.Poster}}" alt="{{.Topic.Title}}" loading="lazy" decoding="async">
+      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Topic.Title}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.Topic.Title}}</h1>
+      {{if .Topic.Remarks}}<span class="k-lcard__tag">{{.Topic.Remarks}}</span>{{end}}
+      {{if .Topic.Subtext}}<p class="k-detail__sub">{{.Topic.Subtext}}</p>{{end}}
+      {{if .Topic.Content}}<div class="k-detail__content">{{.Topic.Content}}</div>{{end}}
+    </div>
+  </div>
+
+  {{if .Items}}
+  <section class="k-sec">
+    <div class="k-sec__head"><div><h2 class="k-sec__title">专题内容</h2></div></div>
+    <div class="k-grid">
+      {{range .Items}}
+      <a class="k-lcard" href="{{$.ItemHref .}}">
+        <span class="k-lcard__poster">
+          {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async">
+          {{else}}<img class="k-lcard__img" src="{{$.PosterPlaceholder}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+          {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+        </span>
+        {{if .Title}}<span class="k-lcard__title">{{.Title}}</span>{{end}}
+        {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+      </a>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  {{if .RelatedList}}
+  <section class="k-sec">
+    <div class="k-sec__head"><div><h2 class="k-sec__title">相关结果</h2></div></div>
+    <div class="k-grid">
+      {{range .RelatedList}}
+      <a class="k-lcard" href="{{$.CardHref .}}">
+        <span class="k-lcard__poster">
+          {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async">
+          {{else}}<img class="k-lcard__img" src="{{$.PosterPlaceholder}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+          {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+        </span>
+        {{if .Title}}<span class="k-lcard__title">{{.Title}}</span>{{end}}
+        {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+      </a>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+</div>
+</body>
+</html>
