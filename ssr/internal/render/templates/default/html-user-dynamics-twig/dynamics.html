@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-user-social">
+<div class="member-wrap member-wrap-bg">
+<div id="member" class="fn-clear">
+  <div id="left">
+    <nav class="mac-user-left-nav" aria-label="会员中心导航">
+      <ul class="show-pc">
+      {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+      {{end}}
+      <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+      </ul>
+    </nav>
+  </div>
+  <div id="right">
+    <div class="m-nav">
+      <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+      <span class="mb-title" data-social-mobile-title data-lang="social_circle">我的圈子</span>
+    </div>
+    <main class="co-right co-right-bg mac-social" data-page="dynamics">
+      <header class="mac-social__hero">
+        <div class="mac-social__hero-copy">
+          <h1 data-lang="social_circle">我的圈子</h1>
+          <p data-lang="social_hero_copy">分享近况，发现朋友的新动态</p>
+        </div>
+        <div class="mac-social__hero-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+      </header>
+
+      <nav class="mac-social__tabs" aria-label="社交功能" data-aria-label="ui_9b52645048">
+        <button type="button" class="is-active" aria-current="page" data-social-view="dynamics">
+          <i class="iconfont mac-social__tab-icon" aria-hidden="true">&#xe661;</i>
+          <strong data-lang="social_circle">我的圈子</strong>
+          <small data-lang="social_friend_dynamics">好友动态</small>
+        </button>
+        <button type="button" data-social-view="following">
+          <svg class="mac-social__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <strong data-lang="social_relationships">关系</strong>
+          <small data-lang="social_following">我的关注</small>
+        </button>
+        <button type="button" data-social-view="fans">
+          <svg class="mac-social__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M5.5 21a6.5 6.5 0 0 1 13 0"/></svg>
+          <strong data-lang="social_relationships">关系</strong>
+          <small data-lang="social_fans">我的粉丝</small>
+        </button>
+        <button type="button" data-social-view="messages">
+          <i class="iconfont mac-social__tab-icon" aria-hidden="true">&#xe632;</i>
+          <strong data-lang="social_messages">私信</strong>
+          <small data-lang="ui_f812099222">最近会话</small>
+        </button>
+      </nav>
+
+      <section class="mac-social__workspace">
+        <header class="mac-social__section-head">
+          <div>
+            <span data-lang="social_circle" class="mac-social__section-kicker" data-social-section-kicker>我的圈子</span>
+            <h2 data-lang="social_my_dynamics" data-social-section-title>我的动态</h2>
+          </div>
+          <nav class="mac-social__subtabs" data-social-subtabs aria-label="内容筛选" data-aria-label="ui_8584ef8bd1">
+            <button data-lang="social_friend_dynamics" type="button" data-social-subview="dynamics">好友动态</button>
+            <button data-lang="social_my_dynamics" type="button" class="is-active" data-social-subview="my_dynamics">我的动态</button>
+          </nav>
+        </header>
+
+        <div class="mac-social__content" data-social-content>
+          <ul class="mac-social__list" data-social-list data-mac-user-dynamics="1">
+            {{range .Items}}
+            <li class="mac-social__item mac-moments__item" data-id="{{.ID}}" data-user-id="{{.UserID}}" data-type="{{.Type}}">
+              <button type="button" class="mac-social__profile-trigger mac-social__avatar mac-moments__avatar" data-user-card="{{.UserID}}" data-user-name="{{.Author}}">
+                <img src="/theme/default/images/member/touxiang.png" alt="{{.Author}}" data-alt="ui_1681525453" loading="lazy" decoding="async">
+              </button>
+              <article class="mac-social__body mac-moments__body">
+                <header class="mac-moments__header">
+                  <button type="button" class="mac-social__profile-trigger mac-social__name mac-moments__name" data-user-card="{{.UserID}}" data-user-name="{{.Author}}" data-lang="ui_1681525453">{{.Author}}</button>
+                </header>
+                {{if .Body}}
+                <div class="mac-social__text mac-moments__text">{{.Body}}</div>
+                {{else if eq .Action "follow"}}
+                <div class="mac-social__text mac-moments__text"><span data-lang="ui_d35c4637ef">关注了用户</span></div>
+                {{else if .Action}}
+                <div class="mac-social__text mac-moments__text"><span data-lang="{{.ActionLang}}">{{.ActionText}}</span> <span data-lang="{{.ContentLang}}">{{.ContentLabel}}</span></div>
+                {{end}}
+                {{if .HasContentLink}}
+                <a class="mac-moments__content-link" href="{{.ContentHref}}"><span data-lang="ui_74ddc94281">查看内容</span> <span aria-hidden="true">&#8250;</span></a>
+                {{end}}
+                <footer class="mac-moments__footer">
+                  <time>{{.CreatedAt}}</time>
+                  <span{{if .TypeLang}} data-lang="{{.TypeLang}}"{{end}}>{{.TypeLabel}}</span>
+                </footer>
+              </article>
+            </li>
+            {{end}}
+          </ul>
+
+          <div class="mac-social__infinite{{if and .HasItems (not .HasNext)}} is-end{{end}}" data-social-infinite hidden>
+            <span aria-hidden="true"></span>
+            <small data-social-infinite-text>{{if and .HasItems (not .HasNext)}}<span data-lang="ui_1fe9009c96">没有更多了</span>{{end}}</small>
+          </div>
+          <p class="mac-social__loading" data-social-loading data-lang="string_loading" hidden>加载中~</p>
+
+          {{if not .HasItems}}
+          <div class="mac-social__empty" data-social-empty>
+            <span class="mac-social__empty-mark" aria-hidden="true"></span>
+            <strong data-lang="social_empty" data-social-empty-title>暂无内容</strong>
+            <small data-lang="ui_616a1122b4" data-social-empty-copy>这里还没有新动态</small>
+          </div>
+          {{end}}
+
+          <nav class="mac-social__pager"{{if not .HasItems}} hidden{{end}} data-next-cursor="{{.NextCursorValue}}">
+            <button type="button" data-social-page="prev" disabled data-lang="string_prev">上一页</button>
+            <span data-social-page-label><span data-lang="ui_bec33d3149">已加载</span> {{len .Items}} <span data-lang="ui_cc1bacb511">条</span></span>
+            {{if .HasNext}}<a href="{{.NextHref}}" data-social-page="next" data-lang="string_next">下一页</a>{{else}}<button type="button" data-social-page="next" disabled data-lang="string_next">下一页</button>{{end}}
+          </nav>
+        </div>
+
+        <section class="mac-social__conversation" data-social-conversation hidden>
+          <header class="mac-social__conversation-head">
+            <button type="button" data-social-chat-back aria-label="返回私信列表" data-aria-label="ui_1502125dcc">&#8249;</button>
+            <button type="button" class="mac-social__profile-trigger mac-social__peer-avatar" data-social-peer-avatar aria-label="查看个人主页" data-aria-label="ui_eca7714ffe">友</button>
+            <div class="mac-social__peer-copy">
+              <button data-lang="social_conversation" type="button" class="mac-social__profile-trigger" data-social-peer-name>私信会话</button>
+              <small><span data-lang="ui_4856be9627">互相关注</span> &#183; <span data-lang="ui_8870b21806">点击查看个人主页</span></small>
+            </div>
+          </header>
+          <div class="mac-social__messages" data-social-messages></div>
+          <div class="mac-social__composer">
+            <textarea maxlength="500" data-social-message-input data-placeholder="social_message_placeholder" placeholder="输入私信内容"></textarea>
+            <button type="button" class="mac-social__send" data-social-send data-lang="social_send">发送</button>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+</div>
+</div>
+</body>
+</html>
