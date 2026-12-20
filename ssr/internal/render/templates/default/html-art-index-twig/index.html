@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+<meta name="keywords" content="{{.MetaKeywords}}">
+<meta name="description" content="{{.MetaDescription}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-art-channel">
+<main class="site-main">
+{{if .HasError}}
+<div class="art-channel__error" role="alert">
+  <div class="no-data">
+    <div class="nodata-img"></div>
+    <p class="nodata-txt">{{.Error}}</p>
+  </div>
+</div>
+{{else}}
+<div id="art_channel_page" class="art-channel">
+  <div class="art-channel__body">
+    <nav class="nv-dock art-channel__dock" aria-label="小说快捷入口" data-aria-label="ui_07e8a69ee8">
+      <a class="nv-dock__card nv-dock__card--rank" href="#art-channel-rank">
+        <span class="nv-dock__ico nv-dock__ico--rank" aria-hidden="true"></span>
+        <span class="nv-dock__text">
+          <strong data-lang="string_paihangb">排行榜</strong>
+          <em data-lang="ui_009c5f2dec">热门小说排行榜</em>
+        </span>
+        <span class="nv-dock__chev" aria-hidden="true"></span>
+      </a>
+    </nav>
+
+    {{if .TypeItems}}
+    <nav class="art-channel__cats" aria-label="小说分类" data-aria-label="ui_c80f3009c4">
+      {{range .TypeItems}}<a class="art-channel__cat" href="{{.Href}}" data-channel-type-exit="1">{{.Name}}</a>
+      {{end}}
+    </nav>
+    {{else if .HasTypeHref}}
+    <div class="art-channel__exit">
+      <a href="{{.TypeHref}}" data-channel-type-exit="1"><span data-lang="ui_dddd9566b3">进入分类筛选</span>{{if .TypeRoot.Name}} · {{.TypeRoot.Name}}{{end}}</a>
+    </div>
+    {{end}}
+
+    {{if .HotItems}}
+    <section class="nv-sec nv-sec--rank" id="art-channel-rank" aria-labelledby="art-channel-rank-h">
+      <header class="nv-sec__head">
+        <div class="nv-sec__intro">
+          <span class="nv-sec__ico nv-sec__ico--hot" aria-hidden="true"></span>
+          <div class="nv-sec__titles">
+            <h2 data-lang="ui_b0d3018e1b" class="nv-sec__title" id="art-channel-rank-h">热门榜</h2>
+            <p data-lang="ui_65fbccb37e" class="nv-sec__sub">本周最受欢迎</p>
+          </div>
+        </div>
+        {{if .HasTypeHref}}<a data-lang="string_more" class="nv-sec__more" href="{{.TypeHref}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      <ol class="nv-rank">
+        {{range $i, $item := .HotItems}}
+        <li>
+          <a class="nv-rank__item" href="{{$item.Href}}" data-rank="{{$.RankAt $i}}">
+            <span class="nv-rank__n" aria-hidden="true">{{$.RankAt $i}}</span>
+            {{if $item.HasPic}}<span class="nv-rank__cover" style="background-image:url('{{$item.Pic}}')" aria-hidden="true"></span>{{end}}
+            <span class="nv-rank__body">
+              <strong>{{$item.Name}}</strong>
+              <em{{if $item.HasSubtitleLang}} data-lang="string_art"{{end}}>{{$item.Subtitle}}</em>
+            </span>
+          </a>
+        </li>
+        {{end}}
+      </ol>
+    </section>
+    {{end}}
+
+    <section class="nv-sec" aria-labelledby="art-channel-latest-h">
+      <header class="nv-sec__head">
+        <div class="nv-sec__intro">
+          <div class="nv-sec__titles">
+            <h2 data-lang="ui_5e856948c5" class="nv-sec__title" id="art-channel-latest-h">最新小说</h2>
+            <p data-lang="ui_3d6a98c554" class="nv-sec__sub">刚刚上架，抢先开读</p>
+          </div>
+        </div>
+        {{if .HasTypeHref}}<a data-lang="string_more" class="nv-sec__more" href="{{.TypeHref}}" data-channel-type-exit="1">更多</a>{{end}}
+      </header>
+      {{if .LatestItems}}
+      <ul class="nv-grid" role="list">
+        {{range .LatestItems}}{{if .HasPic}}
+        <li role="listitem">
+          <a class="nv-grid__item" href="{{.Href}}" title="{{.Name}}">
+            <span class="nv-grid__cover" style="background-image:url('{{.Pic}}')"></span>
+            <strong>{{.Name}}</strong>
+            <em{{if .HasSubtitleLang}} data-lang="string_art"{{end}}>{{.Subtitle}}</em>
+          </a>
+        </li>
+        {{end}}{{end}}
+      </ul>
+      <ul class="artlist artlist--novel nv-list">
+        {{range .LatestItems}}{{if not .HasPic}}
+        <li class="artlist_item no_artpic">
+          <div class="artlist_txt">
+            <h4 class="artlist_title">
+              <a href="{{.Href}}" title="{{.Name}}">{{.Name}}</a>
+            </h4>
+            {{if .Blurb}}<p class="artzy">{{.Blurb}}</p>{{end}}
+            <p class="artty">
+              {{if .Remarks}}<span class="artlist_status {{.StatusClass}}">{{.Remarks}}</span>{{end}}
+              {{if .Author}}<span class="artlist_author">{{.Author}}</span>{{end}}
+              <span class="artlist_time">{{.UpdatedAt}}</span>
+              <span class="artyd">{{.Hits}}<span data-lang="read">阅读</span></span>
+            </p>
+          </div>
+        </li>
+        {{end}}{{end}}
+      </ul>
+      {{else}}
+      <div class="art-channel__empty"><span data-lang="ui_c977c1ef3a">暂无小说，请稍后再来</span></div>
+      {{end}}
+    </section>
+  </div>
+</div>
+{{end}}
+</main>
+</body>
+</html>
