@@ -1,0 +1,36 @@
+<section class="bili-sec{{ if .Card }} bili-sec--card{{ end }}"{{ if .ShowHead }} aria-labelledby="{{ .HeadID }}"{{ end }}>
+{{- if .ShowHead }}
+<h2 class="bili-sec__head{{ if .HasSort }} bili-sec__head--sort{{ end }}" id="{{ .HeadID }}">
+  <span class="bili-sec__head-main">
+{{- if .ShowIcon }}
+    <span class="bili-sec__ico bili-sec__ico--{{ .IconMod }}" aria-hidden="true">
+      <img class="ts-icon ts-icon--img ts-icon--{{ .IconName }} bili-sec__ico-svg" src="{{ .IconURL }}" alt="" aria-hidden="true" decoding="async" />
+    </span>
+{{- end }}
+    <span class="bili-sec__title"{{ if .TitleDataLang }} data-lang="{{ .TitleDataLang }}"{{ end }}>{{ .Title }}</span>
+  </span>
+{{- if .HasSort }}
+  <nav class="bili-sec__sort" aria-label="{{ .SortAria }}"{{ if .SortAriaLang }} data-lang-aria-label="{{ .SortAriaLang }}"{{ end }}>
+{{- range .SortLinks }}
+    <a class="bili-sec__sort-link{{ if .Active }} is-on{{ end }}{{ if and .Active .Order }} is-{{ .Order }}{{ end }}" href="{{ .Href }}"{{ if .Order }} data-order="{{ .Order }}"{{ end }}>
+{{- if .IconName }}
+      <span class="ts-icon ts-icon--inline ts-icon--{{ .IconName }} bili-sec__sort-ico" aria-hidden="true">{{ .IconHTML }}</span>
+{{- end }}
+      <span class="bili-sec__sort-label"{{ if .Lang }} data-lang="{{ .Lang }}"{{ end }}>{{ .Label }}</span>
+{{- if and .Active .Order }}
+      <span class="bili-sec__sort-dir" aria-hidden="true"></span>
+{{- end }}
+    </a>
+{{- end }}
+  </nav>
+{{- else if .ShowMoreLink }}
+  <a class="more" href="{{ .MoreHref }}"><span data-lang="string_more">更多</span><span aria-hidden="true"> ›</span></a>
+{{- end }}
+</h2>
+{{- end }}
+  <div class="bili-sec__body">
+{{- range .Children }}
+    {{ . }}
+{{- end }}
+  </div>
+</section>
