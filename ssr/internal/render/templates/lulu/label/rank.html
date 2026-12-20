@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+{{if .HasError}}
+<div class="lulu-rank lulu-rank--error">
+  <div class="lulu-browse__empty" role="alert">
+    <p class="lulu-browse__empty-title">页面加载失败</p>
+    <p class="lulu-browse__empty-desc">{{.Error}}</p>
+  </div>
+</div>
+{{else}}
+<div class="lulu-rank" data-lulu-browse="rank">
+
+  <header class="site-header site-header--compact lulu-rank__header" data-mode="section" role="banner">
+    <div class="vv-page-layout site-header__inner" data-size="wide">
+      <div class="site-header__compact-bar">
+        <a class="site-header__compact-button is-back is-home" href="/" aria-label="返回首页" title="返回首页">返回</a>
+        <nav class="site-header__compact-navigation" aria-label="页头频道">
+          <a href="/">首页</a>
+          <a href="/label/rank" aria-current="page" class="is-active">{{.PageTitle}}</a>
+          {{range .Channels}}{{if and .Name .Href}}<a href="{{.Href}}">{{.Name}}</a>{{end}}{{end}}
+        </nav>
+        <div class="site-header__compact-actions">
+          <a class="site-header__compact-button" href="/search" aria-label="搜索" title="搜索">搜索</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="lulu-rank__browse lulu-browse lulu-browse--rank">
+    <section class="lulu-browse__section" aria-label="{{.PageTitle}}">
+      <div class="lulu-browse__content">
+
+        {{if .TopSlides}}
+        <section class="lulu-browse__top-slideshow" data-slot-code="最新视频_顶部幻灯片" data-size-preset="section-banner" data-aspect-ratio="4" aria-label="最新视频_顶部幻灯片">
+          <div class="lulu-browse__carousel" aria-roledescription="carousel"
+               x-data="{ i: 0, n: {{len .TopSlides}}, timer: null, go(k) { var vp = this.$refs.vp; var slides = vp ? vp.querySelectorAll('.lulu-browse__carousel-slide') : []; this.i = ((k % this.n) + this.n) % this.n; if (vp && slides[this.i]) { var s = slides[this.i]; try { vp.scrollTo({ left: s.offsetLeft, behavior: 'smooth' }); } catch (e) { vp.scrollLeft = s.offsetLeft; } } if (this.timer) clearInterval(this.timer); this.timer = setInterval(() => this.go(this.i + 1), 4200); } }"
+               x-init="go(0)">
+            <div class="lulu-browse__carousel-viewport" x-ref="vp">
+              <div class="lulu-browse__carousel-track">
+                {{range $idx, $s := .TopSlides}}
+                <div class="lulu-browse__carousel-slide"{{if $idx}} aria-hidden="true"{{end}}>
+                  <article class="lulu-rank-adcard lulu-rank-adcard--banner">
+                    <a class="lulu-rank-adcard__action" href="{{$s.Href}}"{{if $s.URL}} target="_blank" rel="noopener noreferrer sponsored" data-external-browser-link{{end}} aria-label="{{$s.AriaLabel}}">
+                      <span class="lulu-rank-adcard__media lulu-rank-adcard__media--banner">
+                        {{if $s.Image}}<img class="lulu-rank-adcard__img" src="{{$s.Image}}" alt="" loading="{{if $idx}}lazy{{else}}eager{{end}}" decoding="async" referrerpolicy="no-referrer">{{end}}
+                        <span class="lulu-rank-adcard__badge">广告</span>
+                      </span>
+                    </a>
+                  </article>
+                </div>
+                {{end}}
+              </div>
+            </div>
+            <div class="lulu-browse__carousel-indicators vv-ad-carousel__indicators" aria-hidden="true">
+              {{range $idx, $s := .TopSlides}}
+              <button type="button" class="lulu-browse__carousel-indicator"
+                      :class="{ 'lulu-browse__carousel-indicator--active': i === {{$idx}}, 'vv-ad-carousel__indicator--active': i === {{$idx}} }"
+                      @click.prevent="go({{$idx}})"
+                      :aria-current="i === {{$idx}} ? 'true' : null"
+                      aria-label="切换到第 {{$.SlideNo $idx}} 条广告"></button>
+              {{end}}
+            </div>
+          </div>
+        </section>
+        {{end}}
+
+        {{if .Items}}
+        <div class="lulu-browse__grid" role="list" aria-label="视频网格列表">
+          {{range $idx, $it := .Items}}
+          <div class="lulu-browse__item" role="listitem">
+            <a class="lulu-rank-card" href="{{$.CardHref $it}}" aria-label="{{$it.Title}}">
+              <span class="lulu-rank-card__cover">
+                {{if $it.Poster}}<img class="lulu-rank-card__img" src="{{$it.Poster}}" alt="{{$it.Title}}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{{else}}<img class="lulu-rank-card__img" src="{{$.PosterPlaceholder}}" alt="{{$it.Title}}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{{end}}
+                <span class="lulu-rank-card__category">{{$it.Category}}</span>
+              </span>
+              <span class="lulu-rank-card__body">
+                <span class="lulu-rank-card__title">{{$it.Title}}</span>
+                <span class="lulu-rank-card__meta">
+                  <span class="lulu-rank-card__tags">
+                    {{range $it.TagChips}}<span class="lulu-rank-card__tag">{{.}}</span>{{end}}
+                  </span>
+                </span>
+              </span>
+            </a>
+          </div>
+          {{$ad := $.AdAt $idx}}{{if $ad.URL}}
+          <div class="lulu-browse__item lulu-browse__item--ad" role="listitem">
+            <article class="lulu-rank-adcard lulu-browse__inserted-ad">
+              <a class="lulu-rank-adcard__action" href="{{$ad.URL}}" target="_blank" rel="noopener noreferrer sponsored" data-external-browser-link aria-label="{{$ad.AriaLabel}}">
+                <span class="lulu-rank-adcard__media">
+                  <img class="lulu-rank-adcard__img" src="{{$ad.Image}}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                  <span class="lulu-rank-adcard__badge">广告</span>
+                </span>
+                <strong class="lulu-rank-adcard__title">{{$ad.AriaLabel}}</strong>
+              </a>
+            </article>
+          </div>
+          {{end}}
+          {{end}}
+        </div>
+        {{template "pager" .}}
+        {{else}}
+        <div class="lulu-browse__empty">
+          <p class="lulu-browse__empty-title">{{.EmptyText}}</p>
+          <p class="lulu-browse__empty-desc">{{.EmptyHint}}</p>
+        </div>
+        {{end}}
+
+      </div>
+    </section>
+  </div>
+
+  <footer class="lulu-rank-footer site-footer" role="contentinfo">
+    <div class="lulu-rank-footer__inner site-footer__inner">
+      <div class="lulu-rank-footer__identity site-footer__identity">
+        {{if .SiteName}}<strong class="lulu-rank-footer__title site-footer__title">{{.SiteName}}</strong>{{end}}
+        <div class="lulu-rank-footer__meta site-footer__meta">
+          <span>© 2026{{if .SiteName}} {{.SiteName}}{{end}}</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+</div>
+{{end}}
+<script defer src="/theme/lulu/js/alpine.min.js"></script>
+</body>
+</html>
+
+{{define "pager"}}
+{{$pg := .Pagination}}
+{{if $pg.HasPager}}
+<nav class="lulu-browse__pager" aria-label="分页导航" data-lulu-pager data-page="{{$pg.CurPage}}" data-total="{{$pg.TotalPage}}">
+  {{if $pg.HasPrev}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$pg.PrevHref}}" aria-label="上一页">上一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+  {{end}}
+  <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+    {{range $pg.PageLinks}}
+    {{if .Active}}
+    <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.Num}}</span>
+    {{else}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{.Href}}">{{.Num}}</a>
+    {{end}}
+    {{end}}
+  </div>
+  <p class="lulu-browse__pager-summary" aria-live="polite">
+    <span class="lulu-browse__pager-summary-cur">{{$pg.CurPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{$pg.TotalPage}}</span>
+  </p>
+  {{if $pg.HasNext}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$pg.NextHref}}" aria-label="下一页">下一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+  {{end}}
+</nav>
+{{end}}
+{{end}}
