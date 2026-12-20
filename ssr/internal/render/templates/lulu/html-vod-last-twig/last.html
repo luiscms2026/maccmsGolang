@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-k-hide-tabbar="1" data-k-hide-topnav="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Favicon}}<link rel="icon" href="{{.Favicon}}">{{end}}
+<link rel="stylesheet" href="{{.LatestCSS}}">
+</head>
+<body>
+<div class="lulu-latest" data-lulu-browse="latest">
+
+  <header class="lulu-latest__bar" role="banner">
+    <a class="lulu-latest__bar-btn lulu-latest__bar-btn--back" href="/" data-k-safe-back aria-label="返回">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" data-slot="icon"><path fill-rule="evenodd" d="M11.03 3.97a.75.75 0 0 1 0 1.06l-6.22 6.22H21a.75.75 0 0 1 0 1.5H4.81l6.22 6.22a.75.75 0 1 1-1.06 1.06l-7.5-7.5a.75.75 0 0 1 0-1.06l7.5-7.5a.75.75 0 0 1 1.06 0Z" clip-rule="evenodd"></path></svg>
+    </a>
+    <strong class="lulu-latest__bar-title">最新视频</strong>
+    <div class="lulu-latest__bar-actions">
+      <a class="lulu-latest__bar-btn" href="/search" aria-label="搜索" title="搜索">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" data-slot="icon"><path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"></path></svg>
+      </a>
+      <button type="button" class="lulu-latest__bar-btn lulu-latest__theme-btn" data-k-theme-toggle aria-label="切换主题" title="切换主题">
+        <span class="lulu-latest__theme-icon lulu-latest__theme-icon--moon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" data-slot="icon"><path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 0 1 .162.819A8.97 8.97 0 0 0 9 6a9 9 0 0 0 9 9 8.97 8.97 0 0 0 3.463-.69.75.75 0 0 1 .981.98 10.503 10.503 0 0 1-9.694 6.46c-5.799 0-10.5-4.7-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 0 1 .818.162Z" clip-rule="evenodd"></path></svg></span>
+        <span class="lulu-latest__theme-icon lulu-latest__theme-icon--sun" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" data-slot="icon"><path d="M12 2.25a.75.75 0 0 1 .75.75v2.25a.75.75 0 0 1-1.5 0V3a.75.75 0 0 1 .75-.75ZM7.5 12a4.5 4.5 0 1 1 9 0 4.5 4.5 0 0 1-9 0ZM18.894 6.166a.75.75 0 0 0-1.06-1.06l-1.591 1.59a.75.75 0 1 0 1.06 1.061l1.591-1.59ZM21.75 12a.75.75 0 0 1-.75.75h-2.25a.75.75 0 0 1 0-1.5H21a.75.75 0 0 1 .75.75ZM17.834 18.894a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 1 0-1.061 1.06l1.59 1.591ZM12 18a.75.75 0 0 1 .75.75V21a.75.75 0 0 1-1.5 0v-2.25A.75.75 0 0 1 12 18ZM7.758 17.303a.75.75 0 0 0-1.061-1.06l-1.591 1.59a.75.75 0 0 0 1.06 1.061l1.591-1.59ZM6 12a.75.75 0 0 1-.75.75H3a.75.75 0 0 1 0-1.5h2.25A.75.75 0 0 1 6 12ZM6.697 7.757a.75.75 0 0 0 1.06-1.06l-1.59-1.591a.75.75 0 0 0-1.061 1.06l1.59 1.591Z"></path></svg></span>
+      </button>
+    </div>
+  </header>
+
+  <div class="lulu-browse lulu-browse--latest">
+    <section class="lulu-browse__section" aria-label="最新视频">
+      <div class="lulu-browse__content">
+
+        <section class="lulu-browse__top-slideshow" data-slot-code="最新视频_顶部幻灯片" data-size-preset="section-banner" data-aspect-ratio="4" aria-label="最新视频_顶部幻灯片">
+          <div class="lulu-browse__carousel" aria-roledescription="carousel">
+            <div class="lulu-browse__carousel-viewport">
+              <div class="lulu-browse__carousel-track">
+                {{range $i, $s := .CarouselSlides}}
+                <div class="lulu-browse__carousel-slide"{{if ne $i 0}} aria-hidden="true"{{end}}>
+                  <article class="lulu-latest-adcard lulu-latest-adcard--banner">
+                    <a class="lulu-latest-adcard__action" href="{{if $s.Href}}{{$s.Href}}{{else}}#{{end}}"{{if $s.Href}} target="_blank" rel="noopener noreferrer sponsored" data-external-browser-link{{end}} aria-label="{{$s.Label}}">
+                      <span class="lulu-latest-adcard__media lulu-latest-adcard__media--banner">
+                        <img class="lulu-latest-adcard__img" src="{{$s.Image}}" alt="{{$s.Alt}}" loading="{{$s.Loading}}" decoding="async">
+                        <span class="lulu-latest-adcard__badge">广告</span>
+                      </span>
+                    </a>
+                  </article>
+                </div>
+                {{end}}
+              </div>
+            </div>
+            <div class="lulu-browse__carousel-indicators vv-ad-carousel__indicators" aria-hidden="true">
+              {{range $i, $num := .IndicatorNums}}
+              <button type="button" class="lulu-browse__carousel-indicator{{if eq $i 0}} lulu-browse__carousel-indicator--active vv-ad-carousel__indicator--active{{end}}" aria-label="切换到第 {{$num}} 条广告"{{if eq $i 0}} aria-current="true"{{end}}></button>
+              {{end}}
+            </div>
+          </div>
+        </section>
+
+        {{if .HasItems}}
+        <div class="lulu-browse__grid" role="list" aria-label="视频网格列表">
+          {{range .GridCells}}
+          {{if .IsAd}}
+          <div class="lulu-browse__item lulu-browse__item--ad" role="listitem">
+            {{template "insertad" .Ad}}
+          </div>
+          {{else}}
+          {{$it := .Item}}{{$name := $.CardName $it}}{{$href := $.CardHref $it}}{{$src := $.CardPicSrc $it}}{{$cat := $.CardCategory $it}}{{$tags := $.CardTags $it}}
+          <div class="lulu-browse__item" role="listitem">
+            <a class="lulu-latest-card" href="{{$href}}" aria-label="{{$name}}">
+              <span class="lulu-latest-card__cover">
+                <img class="lulu-latest-card__img" src="{{$src}}" alt="{{$name}}" loading="lazy" decoding="async">
+                {{if $cat}}<span class="lulu-latest-card__category">{{$cat}}</span>{{end}}
+              </span>
+              <span class="lulu-latest-card__body">
+                <span class="lulu-latest-card__title">{{$name}}</span>
+                {{if $tags}}<span class="lulu-latest-card__meta"><span class="lulu-latest-card__tags">{{range $tags}}<span class="lulu-latest-card__tag">{{.}}</span>{{end}}</span></span>{{end}}
+              </span>
+            </a>
+          </div>
+          {{end}}
+          {{end}}
+        </div>
+
+        {{if .HasPager}}
+        <nav class="lulu-browse__pager" aria-label="分页导航" data-lulu-pager data-page="{{.CurrentPage}}" data-total="{{.TotalPages}}">
+          {{if .HasPrev}}
+          <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{.PageURL .PrevPage}}" aria-label="上一页">上一页</a>
+          {{else}}
+          <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+          {{end}}
+          <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+            {{range .PagerWindow}}
+            {{if eq . $.CurrentPage}}
+            <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.}}</span>
+            {{else}}
+            <a class="lulu-browse__pager-num" role="listitem" href="{{$.PageURL .}}">{{.}}</a>
+            {{end}}
+            {{end}}
+          </div>
+          <p class="lulu-browse__pager-summary" aria-live="polite">
+            <span class="lulu-browse__pager-summary-cur">{{.CurrentPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{.TotalPages}}</span>
+          </p>
+          {{if .HasNext}}
+          <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{.PageURL .NextPage}}" aria-label="下一页">下一页</a>
+          {{else}}
+          <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+          {{end}}
+          <div class="lulu-browse__pager-jump">
+            <label class="lulu-browse__pager-jump-label" for="{{.PagerUID}}">跳至</label>
+            <div class="lulu-browse__pager-jump-field">
+              <input type="number" class="lulu-browse__pager-input" id="{{.PagerUID}}" min="1" max="{{.TotalPages}}" value="{{.CurrentPage}}" inputmode="numeric" pattern="[0-9]*" aria-label="页码" data-lulu-pager-input>
+              <span class="lulu-browse__pager-total" aria-hidden="true">/ {{.TotalPages}}</span>
+              <button type="button" class="lulu-browse__pager-btn lulu-browse__pager-btn--jump" data-lulu-pager-jump>跳转</button>
+            </div>
+          </div>
+        </nav>
+        {{end}}
+        {{else}}
+        <div class="lulu-browse__empty">{{.EmptyTextOr}}</div>
+        {{end}}
+
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="vv-ad-slot" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="弹窗广告"></section>
+</body>
+</html>
+
+{{define "insertad"}}<article class="lulu-latest-adcard lulu-browse__inserted-ad">
+  <a class="lulu-latest-adcard__action" href="{{if .Href}}{{.Href}}{{else}}#{{end}}"{{if .Href}} target="_blank" rel="noopener noreferrer sponsored" data-external-browser-link{{end}} aria-label="{{.Label}}">
+    <span class="lulu-latest-adcard__media">
+      <img class="lulu-latest-adcard__img" src="{{.Image}}" alt="{{.Label}}" loading="lazy" decoding="async">
+      <span class="lulu-latest-adcard__badge">广告</span>
+    </span>
+    <strong class="lulu-latest-adcard__title">{{.Label}}</strong>
+  </a>
+</article>{{end}}
