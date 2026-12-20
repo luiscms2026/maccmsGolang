@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-page k-trend" data-k-trend data-k-trend-tabs>
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <h1 class="k-trend__title">{{.TitleOr}}</h1>
+  <p class="k-trend__sub">{{.SubOr}}</p>
+
+  {{if .HasError}}
+  <div class="k-errbox" role="alert">
+    <h2 class="k-errbox__title">加载失败</h2>
+    <p class="k-errbox__desc">{{.Error}}</p>
+  </div>
+  {{else}}
+  <div class="k-trend__tabs" role="tablist" aria-label="{{.TitleOr}}">
+    {{range $i, $tab := .Tabs}}<button type="button" class="k-trend__tab{{if eq $i 0}} is-active{{end}}" role="tab" data-k-trend-tab="{{$tab.Key}}" aria-selected="{{if eq $i 0}}true{{else}}false{{end}}">{{$tab.Label}}</button>{{end}}
+  </div>
+
+  {{range $i, $tab := .Tabs}}
+  <div class="k-trend__panel" data-k-trend-panel="{{$tab.Key}}" role="tabpanel"{{if $i}} hidden{{end}}>
+    {{$cards := $tab.Cards}}
+    {{if $cards}}
+    <div class="k-trend__grid">
+      {{range $cards}}<a class="k-trend__card" href="{{.Href}}" title="{{.Name}}">
+        <span class="k-trend__poster">
+          {{if .Poster}}<img src="{{.Poster}}" alt="{{.Name}}" loading="lazy" decoding="async">{{else}}<img src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.Name}}" loading="lazy" decoding="async">{{end}}
+          {{if .Badge}}<span class="k-trend__badge">{{.Badge}}</span>{{end}}
+          {{if .Heat}}<span class="k-trend__heat">热度 {{.Heat}}</span>{{end}}
+        </span>
+        {{if .Name}}<strong class="k-trend__name">{{.Name}}</strong>{{end}}
+        {{if .Meta}}<em class="k-trend__meta">{{.Meta}}</em>{{end}}
+        {{if .HasTag}}<span class="k-trend__tag">{{.Area}}</span>{{end}}
+      </a>{{end}}
+    </div>
+    {{else}}
+    <div class="k-rail-empty">暂无排行内容</div>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+</div>
+</body>
+</html>
