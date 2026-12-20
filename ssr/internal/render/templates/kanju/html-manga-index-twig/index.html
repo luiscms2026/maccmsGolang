@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocumentTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-page k-page--book k-page--manga">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <h1 class="k-page__title">{{.TitleOr}}</h1>
+
+  {{$chips := .TypeChips}}
+  {{if $chips}}
+  <nav class="k-chips k-chips--filters" aria-label="筛选" data-k-filter>
+    {{range $chips}}<a href="{{.TypeHref}}">{{.Name}}</a>{{end}}
+  </nav>
+  {{end}}
+
+  {{$items := .GridItems}}
+  {{if $items}}
+  <div class="k-grid" data-k-inf-target>
+    {{range $items}}{{template "card" .}}{{end}}
+  </div>
+  {{else}}
+  <div class="k-rail-empty">{{.EmptyTextOr}}</div>
+  {{end}}
+</div>
+</body>
+</html>
+
+{{define "card"}}
+<a class="k-lcard" href="{{.CardHref}}">
+    <span class="k-lcard__poster" style="aspect-ratio: 2 / 3; --k-cover-ratio: 2 / 3; height: auto;">
+        {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="/theme/kanju/asset/images/placeholder/poster-1.svg" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{end}}
+        {{if .HasLock}}<span class="k-lcard__locks">
+            {{if .HasVip}}<span class="k-lcard__lock k-lcard__lock--vip" title="会员专享"><span>VIP</span></span>{{end}}
+            {{if .CoinPrice}}<span class="k-lcard__lock k-lcard__lock--coins" title="需 {{.CoinPrice}} 金币"><span>{{.CoinPrice}}</span></span>{{end}}
+        </span>{{end}}
+        {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
+    </span>
+    {{if .DisplayName}}<span class="k-lcard__title">{{.DisplayName}}</span>{{end}}
+    {{if .Meta}}<span class="k-lcard__meta">{{.Meta}}</span>{{end}}
+</a>
+{{end}}
