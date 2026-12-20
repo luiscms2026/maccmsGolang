@@ -482,6 +482,29 @@ def recycle_worktrees(state, limit=40, interval=600):
     return removed
 
 
+def recycle_containers(state):
+    # Agents run `docker run mysql:8.4/valkey/golang` without --rm inside their
+    # worktrees, so each task leaks its test containers until something removes
+    # them. Every restart bumps state['run'] (pool.recover) and resets all
+    # developing tasks, so any `continuous-r<run>-*` container from an older run
+    # is orphaned — its agent is gone and its task re-queued. Remove only our own
+    # `continuous-r*` containers whose run predates the current run; the current
+    # run's containers are left untouched (their agents may still be live).
+    try:
+        names = sp.check_output(['docker', 'ps', '--format', '{{.Names}}'], text=True).splitlines()
+    except Exception:
+        return 0
+    cur = state['run']
+    stale = [n for n in names
+             if n.startswith('continuous-r')
+             and (m := re.match(r'continuous-r(\d+)-', n))
+             and int(m.group(1)) < cur]
+    if not stale:
+        return 0
+    sp.run(['docker', 'rm', '-f', *stale], capture_output=True)
+    return len(stale)
+
+
 def schedule():
     running={}; seq=0
     with ThreadPoolExecutor(72) as workers:
@@ -498,6 +521,9 @@ def schedule():
             n = recycle_worktrees(state)
             if n:
                 d.log('recycled worktrees', n)
+            n = recycle_containers(state)
+            if n:
+                d.log('recycled containers', n)
             if (out/'pause').exists() or d.memory()<6500 or shutil.disk_usage(root).free<12*2**30:
                 time.sleep(10);continue
             if resume_holds(state):
