@@ -1,0 +1,8 @@
+<nav class="pb-bottom-nav" data-component="bottom_nav" data-pb-bottom-nav style="--pb-bnav-n: {{ .Count }}" data-lang-aria-label="string_bottom_nav">
+{{- range .Items }}
+  <a class="pb-bottom-nav__item" href="{{ .Href }}"{{ if .Target }} target="_blank" rel="noopener noreferrer"{{ end }} data-pb-bottom-nav-item="{{ .ItemID }}">
+    <span class="pb-bottom-nav__icon pb-bottom-nav__icon--{{ .IconClass }}" aria-hidden="true"></span>
+    <span class="pb-bottom-nav__label"{{ if .Lang }} data-lang="{{ .Lang }}"{{ end }}>{{ .Label }}</span>
+  </a>
+{{- end }}
+</nav>
