@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<link rel="stylesheet" href="/theme/default/asset/css/user-popedom.css">
+</head>
+<body class="user-popedom-body">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title" data-lang="user_jurisdiction">我的权限</span>
+      </div>
+      <div class="co-right co-right-bg">
+        <div id="tab">
+          <div class="user-info">
+            <ul class="fn-clear">
+              <li><a href="/user/index" data-lang="user_base_info">基本资料</a></li>
+              <li><a href="/user/info" data-lang="user_change_info">修改资料</a></li>
+              <li class="cur" data-lang="user_jurisdiction">我的权限</li>
+            </ul>
+          </div>
+          <div id="listCon">
+            <div class="cur">
+              <p class="hui">
+                <i class="iconfont i-you i-sm">&#xe65b;</i>
+                <span data-lang="user_yqx">表示用户有访问权限，</span>
+                <i class="iconfont i-wu i-sm">&#xe65a;</i>
+                <span data-lang="user_mqx">表示无访问权限，若你想要提升访问权限可选择升级会员组</span>
+              </p>
+              {{if .HasError}}
+              <div class="popedom-error" role="alert">
+                <div class="no-data">
+                  <div class="nodata-img"></div>
+                  <p class="nodata-txt">{{.Error}}</p>
+                </div>
+              </div>
+              {{else}}
+              {{range .Types}}
+              <p>
+                <span class="quanxian">{{.Name}}</span>
+                <span class="qx-ico"></span>
+              </p>
+              <p>
+                {{range .Popedom}}
+                {{if .Allowed}}
+                <span class="you"><i class="iconfont i-you">&#xe65b;</i>
+                {{else}}
+                <span class="wu"><i class="iconfont i-wu">&#xe65a;</i>
+                {{end}}
+                <span data-lang="{{.LangKey}}">{{.Label}}</span></span>
+                {{end}}
+              </p>
+              {{range .Children}}
+              <p>
+                <span class="quanxian">{{.Name}}</span>
+                <span class="qx-ico"></span>
+              </p>
+              <p class="qx-list">
+                {{range .Popedom}}
+                {{if .Allowed}}
+                <span class="you"><i class="iconfont i-you">&#xe65b;</i>
+                {{else}}
+                <span class="wu"><i class="iconfont i-wu">&#xe65a;</i>
+                {{end}}
+                <span data-lang="{{.LangKey}}">{{.Label}}</span></span>
+                {{end}}
+              </p>
+              {{end}}
+              {{end}}
+              {{end}}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
