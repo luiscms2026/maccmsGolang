@@ -1,0 +1,56 @@
+<div id="mac-ajax-auth-root" class="auth-ui auth-ui-popup">
+  <div class="user-bg auth-shell">
+    <div class="reg-w mac_login auth-popup-form">
+      <form class="mac_login_form auth-panel auth-panel-login" method="post" id="fm-login" action="">
+        <div class="auth-field-label"><span data-lang="user_zhanghao">账号</span></div>
+        <div class="reg-group">
+          <input type="text" name="user_name" id="ajax_user_name" class="mac_u_name reg-control" placeholder="输入手机号或登录账号" data-placeholder="user_place_zh" autocomplete="username">
+        </div>
+        <div class="auth-field-label"><span data-lang="mall_card_pwd">密码</span></div>
+        <div class="reg-group auth-pwd-group">
+          <input type="password" name="user_pwd" id="ajax_user_pwd" class="mac_u_pwd reg-control" placeholder="输入您的登录密码" data-placeholder="user_place_mm" autocomplete="current-password">
+          <span class="auth-pwd-eye" data-target="#ajax_user_pwd" role="button" tabindex="0" aria-label="显示或隐藏密码" data-aria-label="auth_pwd_toggle_aria"></span>
+        </div>
+        <div class="auth-invite-collapsible">
+          <div class="auth-invite-toggle-row">
+            <button type="button" class="auth-invite-toggle js-auth-invite-toggle" aria-expanded="false">
+              <span class="auth-invite-toggle__rule" aria-hidden="true"></span>
+              <span class="auth-invite-toggle__mid">
+                <span data-lang="user_invite_code_optional" class="auth-invite-toggle__text">邀请码（可选）</span>
+                <span class="auth-invite-toggle__chev" aria-hidden="true"><img class="auth-invite-toggle__chev-img" src="/theme/default/images/filter-toggle-collapse.png" alt="" width="18" height="18" decoding="async"></span>
+              </span>
+              <span class="auth-invite-toggle__rule" aria-hidden="true"></span>
+            </button>
+          </div>
+          <div class="auth-invite-panel no-show">
+            <div class="auth-field-label"><span data-lang="user_invite_code_optional">邀请码（可选）</span></div>
+            <div class="reg-group">
+              <input type="text" class="reg-control" id="ajax_invite_code" name="invite_code" placeholder="请输入邀请码（可选）" data-placeholder="user_place_invite_code_optional" value="{{.InviteCode}}" autocomplete="off">
+            </div>
+          </div>
+        </div>
+        <div class="auth-forgot-row">
+          <a data-lang="user_wjmm2" class="auth-forgot-link" href="/user/findpass">忘记密码?</a>
+        </div>
+        <p class="error-tip" id="error_tip_ajax_login" hidden></p>
+        <input type="button" id="btn_ajax_login" class="login_form_submit btn-brand btn-sub auth-page-btn is-active" data-value="btn_login_or_register" value="登录 / 注册">
+      </form>
+      {{if .HasOAuth}}
+      <div class="reg-ts">
+        <div class="reg-dl">
+          <h5 data-lang="user_bdfsdl">您还可以用以下方式登录</h5>
+          <ul>
+            {{range .OAuthProviders}}
+            {{if eq . "weixin"}}
+            <li><a class="reg-wx" href="/api/oauth/weixin/authorize" data-oauth-provider="weixin" aria-label="微信登录" data-aria-label="ui_d1f56abd6f"><i class="iconfont lishi">&#xe639;</i></a></li>
+            {{else if eq . "qq"}}
+            <li><a class="reg-qq" href="/api/oauth/qq/authorize" data-oauth-provider="qq" aria-label="QQ 登录" data-aria-label="ui_9b31c71a80"><i class="iconfont yonghu">&#xe637;</i></a></li>
+            {{end}}
+            {{end}}
+          </ul>
+        </div>
+      </div>
+      {{end}}
+    </div>
+  </div>
+</div>
