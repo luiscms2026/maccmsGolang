@@ -1,0 +1,15 @@
+{{- if .Rankmods -}}
+<div class="bili-rankmods pb-grid--rankmods" style="--pb-grid-min: {{ .MinW }};">
+{{- range .Children }}
+  <div class="bili-rankmods__item">
+    {{ . }}
+  </div>
+{{- end }}
+</div>
+{{- else -}}
+<div class="pb-grid--auto" style="--pb-grid-min: {{ .MinW }};">
+{{- range .Children }}
+    {{ . }}
+{{- end }}
+</div>
+{{- end -}}
