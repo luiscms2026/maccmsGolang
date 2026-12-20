@@ -8,7 +8,18 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
+	accesslog "github.com/flipped-aurora/gin-vue-admin/server/service/schema/access_log"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/actor"
+	actori18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/actor_i18n"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
+	airesponsefeedback "github.com/flipped-aurora/gin-vue-admin/server/service/schema/ai_response_feedback"
+	aithread "github.com/flipped-aurora/gin-vue-admin/server/service/schema/ai_thread"
+	alertevent "github.com/flipped-aurora/gin-vue-admin/server/service/schema/alert_event"
+	alertrule "github.com/flipped-aurora/gin-vue-admin/server/service/schema/alert_rule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex"
+	annextoolexecution "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_execution"
+	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
+	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
@@ -42,19 +53,31 @@ var sqliteMigrations = []versionledger.Migration{
 	{Version: 2, Name: "synthetic_two", Up: []string{`CREATE TABLE IF NOT EXISTS m_two (id INTEGER PRIMARY KEY)`}, Down: []string{`DROP TABLE IF EXISTS m_two`}},
 }
 
-// TestBusinessMigrationsAssembled 锁定整合人串行 DDL 装配：当前有序列表含 D17
-// open_app（version 20260920000101）、F00 受控首管 adminbootstrap（admin_audit
-// 20260921000101、sys_users.username UK 20260921000102）、D16 schedule
-// （schedule_lock/schedule_run 20260922000101）与 D16 buffer 刷写台账
-// （buffer_flush_log 20260922000102），与各域 Migrations() 逐项一致且严格升序
-// （不复制、不遗漏、不改写版本）。
+// TestBusinessMigrationsAssembled 锁定整合人串行 DDL 装配：当前有序列表含 actor、
+// D17 open_app、F00 adminbootstrap、alert_event/access_log、D16 schedule、
+// bufferflush、sign、update、annex、actor_i18n、annex_tool_*、alert_rule、
+// ai_thread、ai_response_feedback，与各域 Migrations() 逐项一致且严格升序（不复制、
+// 不遗漏、不改写版本）。
 func TestBusinessMigrationsAssembled(t *testing.T) {
 	got := businessMigrations()
-	want := append(append(append([]versionledger.Migration{}, openapp.Migrations()...),
-		adminbootstrap.Migrations()...), schedule.Migrations()...)
+	want := make([]versionledger.Migration, 0, 20)
+	want = append(want, actor.Migrations()...)
+	want = append(want, openapp.Migrations()...)
+	want = append(want, adminbootstrap.Migrations()...)
+	want = append(want, alertevent.Migrations()...)
+	want = append(want, accesslog.Migrations()...)
+	want = append(want, schedule.Migrations()...)
 	want = append(want, bufferflush.Migrations()...)
 	want = append(want, signschema.Migrations()...)
 	want = append(want, update.Migrations()...)
+	want = append(want, annex.Migrations()...)
+	want = append(want, actori18n.Migrations()...)
+	want = append(want, annextooltask.Migrations()...)
+	want = append(want, annextooltaskrow.Migrations()...)
+	want = append(want, annextoolexecution.Migrations()...)
+	want = append(want, alertrule.Migrations()...)
+	want = append(want, aithread.Migrations()...)
+	want = append(want, airesponsefeedback.Migrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -67,32 +90,11 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	if err := versionledger.Validate(got); err != nil {
 		t.Fatalf("businessMigrations() 非严格升序: %v", err)
 	}
-	if got[0].Version != openapp.Version {
-		t.Fatalf("businessMigrations() missing open_app version %d", openapp.Version)
+	if got[0].Version != actor.Version {
+		t.Fatalf("businessMigrations() first = %d, want actor %d", got[0].Version, actor.Version)
 	}
-	if got[1].Version != adminbootstrap.Version {
-		t.Fatalf("businessMigrations() missing admin_audit version %d", adminbootstrap.Version)
-	}
-	if got[2].Version != adminbootstrap.VersionUsernameUK {
-		t.Fatalf("businessMigrations() missing username UK version %d", adminbootstrap.VersionUsernameUK)
-	}
-	if got[3].Version != schedule.ScheduleTablesVersion {
-		t.Fatalf("businessMigrations() missing schedule tables version %d", schedule.ScheduleTablesVersion)
-	}
-	if got[4].Version != bufferflush.BufferFlushLogVersion {
-		t.Fatalf("businessMigrations() missing buffer_flush_log version %d", bufferflush.BufferFlushLogVersion)
-	}
-	if got[5].Version != signschema.VersionSignLog {
-		t.Fatalf("businessMigrations() missing sign_log version %d", signschema.VersionSignLog)
-	}
-	if got[6].Version != signschema.VersionSignMilestone {
-		t.Fatalf("businessMigrations() missing sign_milestone version %d", signschema.VersionSignMilestone)
-	}
-	if got[7].Version != signschema.VersionSignMilestoneLog {
-		t.Fatalf("businessMigrations() missing sign_milestone_log version %d", signschema.VersionSignMilestoneLog)
-	}
-	if got[8].Version != update.UpdateTablesVersion {
-		t.Fatalf("businessMigrations() missing update tables version %d", update.UpdateTablesVersion)
+	if got[len(got)-1].Version != airesponsefeedback.Version {
+		t.Fatalf("businessMigrations() last = %d, want ai_response_feedback %d", got[len(got)-1].Version, airesponsefeedback.Version)
 	}
 }
 

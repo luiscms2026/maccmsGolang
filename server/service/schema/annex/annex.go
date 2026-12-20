@@ -75,7 +75,7 @@ import (
 // reference annex rows. If a sibling slice picks a colliding version, the
 // integrator renumbers it to keep the strict ascending order without changing
 // this DDL.
-const Version = 20260925000106
+const Version = 20260925000105
 
 // migrationName mirrors the v11 migration class name (CreateAdminTables),
 // narrowed to this slice's single table.

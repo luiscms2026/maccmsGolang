@@ -21,8 +21,17 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
+	metricprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/metric-prune"
+	metricrollup "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/metric-rollup"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
+	searchhotrefresh "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/search-hot-refresh"
+	securityprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/security-prune"
+	statprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-prune"
+	statrollupday "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-rollup-day"
+	statrolluphour "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-rollup-hour"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
+	userexpirevip "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/user-expire-vip"
+	userprofilecalc "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/user-profile-calc"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -40,11 +49,17 @@ import (
 //     命令输出（v11 BufferFlushAll 的 <info>/<error> 行），由 Worker 写进
 //     run.output —— 单个 name 失败可见且可与「成功空刷」区分，而整体仍 exit 0
 //     （v11 契约）。
+//   - update_check → update:check → updateCheckService（empty check_url fail-closed）。
+//   - user_expire_vip / user_profile_calc / search_hot_refresh / metric_prune /
+//     metric_rollup / security_prune / stat_prune / stat_rollup_day /
+//     stat_rollup_hour → 各 jobs 包的真实处理器（默认参数）。
 //
 // 未交付处理器（fail-closed，run 置 failed）：vod:publish-due、meili:check-tasks、
-// user:expire-vip、collect:dispatch-due、push:dispatch-due、search:hot-refresh、
-// update:check、user:profile-calc、cj:history-prune、notify:prune、chatroom:clean、
-// dashboard:refresh —— 全部返回「command not implemented」可见失败，绝不伪报成功。
+// collect:dispatch-due、push:dispatch-due、cj:history-prune、notify:prune、
+// chatroom:clean、dashboard:refresh、sitemap:build、stat:retention、
+// template:prune-versions、theme-display:sync-annex、custom-schedule:dispatch-due ——
+// 处理器尚未交付或缺生产依赖（DomainInvalidator/Builder/BatchComputer 等），全部
+// 返回「command not implemented」可见失败，绝不伪报成功。
 func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 	// 真实 BufferFlushService 装配：与生产启动路径同构（真实 GORM 台账 + 真实
 	// Valkey 键 + 真实业务表 Flusher）。db/rdb 缺失时 FlushAll 自身 fail-closed。
@@ -73,6 +88,87 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 				return "", fmt.Errorf("update:check %s: %s", st.Channel, st.Error)
 			}
 			return fmt.Sprintf("update:check %s: state=%s latest=%s", st.Channel, st.State, st.LatestVersion), nil
+		case "user_expire_vip":
+			if db == nil {
+				return "", fmt.Errorf("user:expire-vip: no database")
+			}
+			res, err := userexpirevip.New(db).Run(ctx)
+			if err != nil {
+				return "", fmt.Errorf("user:expire-vip: %w", err)
+			}
+			return res.Summary(), nil
+		case "user_profile_calc":
+			if db == nil {
+				return "", fmt.Errorf("user:profile-calc: no database")
+			}
+			res, err := userprofilecalc.New(db).Run(ctx)
+			if err != nil {
+				return "", fmt.Errorf("user:profile-calc: %w", err)
+			}
+			return res.Summary(), nil
+		case "search_hot_refresh":
+			if db == nil || rdb == nil {
+				return "", fmt.Errorf("search:hot-refresh: no database or valkey")
+			}
+			out, err := searchhotrefresh.NewCommand(db, rdb, "").Run(ctx)
+			if err != nil {
+				return "", fmt.Errorf("search:hot-refresh: %w", err)
+			}
+			return out, nil
+		case "metric_prune":
+			if db == nil {
+				return "", fmt.Errorf("metric:prune: no database")
+			}
+			out, err := metricprune.NewProcessor(metricprune.NewGormStore(db)).Run(ctx, "")
+			if err != nil {
+				return "", fmt.Errorf("metric:prune: %w", err)
+			}
+			return out, nil
+		case "metric_rollup":
+			if db == nil || rdb == nil {
+				return "", fmt.Errorf("metric:rollup: no database or valkey")
+			}
+			out, err := metricrollup.New(metricrollup.NewRedisBucketReader(rdb), metricrollup.NewGormStore(db)).Run(ctx, "")
+			if err != nil {
+				return "", fmt.Errorf("metric:rollup: %w", err)
+			}
+			return out, nil
+		case "security_prune":
+			if db == nil {
+				return "", fmt.Errorf("security:prune: no database")
+			}
+			out, err := securityprune.NewCommand(securityprune.New(securityprune.NewGormStore(db))).Run(ctx, nil)
+			if err != nil {
+				return "", fmt.Errorf("security:prune: %w", err)
+			}
+			return out, nil
+		case "stat_prune":
+			if db == nil {
+				return "", fmt.Errorf("stat:prune: no database")
+			}
+			res, err := statprune.New(statprune.NewGormStore(db)).Run(ctx, nil)
+			if err != nil {
+				return "", fmt.Errorf("stat:prune: %w", err)
+			}
+			return res.Output(), nil
+		case "stat_rollup_day":
+			if db == nil {
+				return "", fmt.Errorf("stat:rollup-day: no database")
+			}
+			res, err := statrollupday.New(statrollupday.NewGormStore(db)).RollupDay(ctx, "")
+			if err != nil {
+				return "", fmt.Errorf("stat:rollup-day: %w", err)
+			}
+			return res.Output(), nil
+		case "stat_rollup_hour":
+			if db == nil {
+				return "", fmt.Errorf("stat:rollup-hour: no database")
+			}
+			out, err := statrolluphour.NewHandler(statrolluphour.NewGormStore(db)).Run(ctx, "")
+			if err != nil {
+				return "", fmt.Errorf("stat:rollup-hour: %w", err)
+			}
+			return out, nil
 		default:
 			return "", fmt.Errorf("schedule command not implemented: %s (%s)", entry.Command, entry.Key)
 		}

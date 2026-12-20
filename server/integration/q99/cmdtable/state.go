@@ -15,7 +15,18 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
+	accesslog "github.com/flipped-aurora/gin-vue-admin/server/service/schema/access_log"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/actor"
+	actori18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/actor_i18n"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
+	airesponsefeedback "github.com/flipped-aurora/gin-vue-admin/server/service/schema/ai_response_feedback"
+	aithread "github.com/flipped-aurora/gin-vue-admin/server/service/schema/ai_thread"
+	alertevent "github.com/flipped-aurora/gin-vue-admin/server/service/schema/alert_event"
+	alertrule "github.com/flipped-aurora/gin-vue-admin/server/service/schema/alert_rule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex"
+	annextoolexecution "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_execution"
+	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
+	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
@@ -163,17 +174,30 @@ func DDLTableNames() []string {
 	return names
 }
 
-// businessMigrationPackages concatenates the six migration slices exactly as
-// initialize/schema_migration.go's businessMigrations does (openapp →
-// adminbootstrap → schedule → bufferflush → sign → update).
+// businessMigrationPackages concatenates the seventeen migration slices exactly as
+// initialize/schema_migration.go's businessMigrations does (actor → openapp →
+// adminbootstrap → alert_event → access_log → schedule → bufferflush → sign →
+// update → annex → actor_i18n → annex_tool_* → alert_rule → ai_thread →
+// ai_response_feedback).
 func businessMigrationPackages() []versionledger.Migration {
-	ms := make([]versionledger.Migration, 0, 10)
+	ms := make([]versionledger.Migration, 0, 20)
+	ms = append(ms, actor.Migrations()...)
 	ms = append(ms, openapp.Migrations()...)
 	ms = append(ms, adminbootstrap.Migrations()...)
+	ms = append(ms, alertevent.Migrations()...)
+	ms = append(ms, accesslog.Migrations()...)
 	ms = append(ms, schedule.Migrations()...)
 	ms = append(ms, bufferflush.Migrations()...)
 	ms = append(ms, signschema.Migrations()...)
 	ms = append(ms, update.Migrations()...)
+	ms = append(ms, annex.Migrations()...)
+	ms = append(ms, actori18n.Migrations()...)
+	ms = append(ms, annextooltask.Migrations()...)
+	ms = append(ms, annextooltaskrow.Migrations()...)
+	ms = append(ms, annextoolexecution.Migrations()...)
+	ms = append(ms, alertrule.Migrations()...)
+	ms = append(ms, aithread.Migrations()...)
+	ms = append(ms, airesponsefeedback.Migrations()...)
 	return ms
 }
 
