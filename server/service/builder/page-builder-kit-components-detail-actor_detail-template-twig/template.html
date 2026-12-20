@@ -1,0 +1,53 @@
+<div class="pb-entity-detail" data-component="actor_detail">
+  <nav class="pb-entity-detail__crumb mac-crumb" aria-label="breadcrumb">
+    <a href="{{.HomePath}}" data-lang="string_home">首页</a>
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <a href="{{.ActorIndexURL}}" data-lang="string_actor">明星</a>
+    <span class="pb-entity-detail__crumb-sep" aria-hidden="true">/</span>
+    <span class="pb-entity-detail__crumb-cur">{{.Title}}</span>
+  </nav>
+
+  <header class="pb-entity-detail__head">
+    <div class="pb-entity-detail__pic">
+      <img data-cover src="{{.CoverURL}}" alt="{{.Title}}" width="160" height="160" decoding="async" fetchpriority="high">
+    </div>
+    <div class="pb-entity-detail__body">
+      <h1 class="pb-entity-detail__title">{{.Title}}</h1>
+      <dl class="pb-entity-detail__meta-dl">
+{{- if .Area }}
+        <dt data-lang="string_show_dq">地区</dt><dd>{{.Area}}</dd>
+{{- end}}
+{{- if .Sex }}
+        <dt data-lang="string_actor_sex">性别</dt><dd>{{.Sex}}</dd>
+{{- end}}
+{{- if .Birthday }}
+        <dt data-lang="string_actor_birthday">生日</dt><dd>{{.Birthday}}</dd>
+{{- end}}
+{{- if .Height }}
+        <dt data-lang="string_actor_height">身高</dt><dd>{{.Height}}</dd>
+{{- end}}
+{{- if .Works }}
+        <dt data-lang="string_actor_works">代表作</dt><dd>{{.Works}}</dd>
+{{- end}}
+      </dl>
+    </div>
+  </header>
+
+{{- if .ShowIntro }}
+  <section class="pb-entity-detail__panel" id="actor-intro">
+    <h2 class="pb-entity-detail__panel-title" data-lang="string_intro_short">介绍</h2>
+    <div class="pb-entity-detail__panel-body prose">{{.IntroHTML}}</div>
+  </section>
+{{- end}}
+
+{{- if .HasVod }}
+  <section class="{{.SectionClass}}" id="actor-vod">
+    <h2 class="pb-entity-detail__panel-title"{{if .VodTitleLang}} data-lang="{{.VodTitleLang}}"{{end}}>{{.VodTitle}}</h2>
+    <div class="bili-grid pb-entity-detail__grid">
+{{- range .VodCards }}
+      {{.}}
+{{- end}}
+    </div>
+  </section>
+{{- end}}
+</div>
