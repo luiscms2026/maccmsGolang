@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+<meta name="robots" content="noindex,nofollow">
+<style>
+#verify_page{max-width:480px;margin:120px auto 80px;padding:32px 24px;background:#fff;border-radius:8px;box-shadow:0 2px 15px rgba(0,0,0,.08);text-align:center}
+#verify_page .msg_jump_tit{font-size:20px;color:#333;margin-bottom:12px}
+#verify_page .text{color:#666;margin-bottom:20px}
+#verify_page .mac_input{border:1px solid #ddd;border-radius:4px;padding:0 10px;margin:0 8px}
+#verify_page .mac_btn{height:38px;padding:0 18px;border:0;border-radius:4px;background:var(--tpl-accent,#3cb371);color:#fff;cursor:pointer;vertical-align:middle}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="mac_msg_jump pannel" id="verify_page" data-verify-type="{{.VerifyType}}" data-verify-cookie="{{.CookieName}}">
+    <div class="msg_jump_tit" data-lang="string_safe_verify"><span data-lang="string_safe_verify">{{.HeadingOr}}</span></div>
+    <div class="text" data-lang="string_safe_verify_sub"><span data-lang="string_safe_verify_sub">{{.SubtextOr}}</span></div>
+    <form id="verify_form" class="mac_verify_form" action="" onsubmit="return false">
+      <img id="verify_img" class="mac_verify_img" alt="{{.CaptchaAltOr}}" data-alt="user_yanzhengma" title="{{.CaptchaTitleOr}}" data-title="string_pinglun_kan" style="cursor:pointer;height:38px;vertical-align:middle">
+      <input type="text" id="verify_code" name="verify" class="mac_input" maxlength="10" autocomplete="off" placeholder="{{.PlaceholderOr}}" data-placeholder="user_place_yanzm" style="width:140px;height:36px;vertical-align:middle">
+      <button type="submit" id="verify_submit" class="mac_btn" data-lang="string_tj">{{.SubmitLabelOr}}</button>
+      <div id="verify_tip" class="mac_verify_tip" style="color:#e33;margin-top:8px;display:none"></div>
+    </form>
+  </div>
+</div>
+</body>
+</html>
