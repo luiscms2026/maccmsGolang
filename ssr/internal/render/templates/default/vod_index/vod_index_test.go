@@ -19,9 +19,28 @@ func render(t *testing.T, p IndexPage) string {
 	return sb.String()
 }
 
+// assertNoBlockingScript asserts the only scripts on the page are deferred,
+// external progressive-enhancement scripts (Alpine.js). The first-screen
+// content must not depend on any inline or render-blocking script.
+func assertNoBlockingScript(t *testing.T, got string) {
+	t.Helper()
+	lower := strings.ToLower(got)
+	if !strings.Contains(lower, "<script") {
+		t.Errorf("expected the deferred alpine.js progressive-enhancement script:\n%s", got)
+		return
+	}
+	if strings.Count(lower, "<script") != strings.Count(lower, "<script defer src=") {
+		t.Errorf("found inline or non-deferred script (blocking first screen):\n%s", got)
+	}
+	if !strings.Contains(got, `<script defer src="/theme/default/js/alpine.js"></script>`) {
+		t.Errorf("alpine.js progressive-enhancement script missing:\n%s", got)
+	}
+}
+
 // TestRenderNoJSFirstScreen asserts the default theme 影片首页 is a standalone
 // HTML document whose SEO title/keywords/description/canonical/robots are all
-// served server-side, escaped, with no <script> dependency in the first screen.
+// served server-side, escaped, with no blocking <script> dependency in the
+// first screen.
 func TestRenderNoJSFirstScreen(t *testing.T) {
 	got := render(t, IndexPage{
 		SiteName:    "默认站",
@@ -35,9 +54,7 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	if !strings.HasPrefix(got, "<!DOCTYPE html>") {
 		t.Errorf("output is not a standalone HTML document:\n%s", got)
 	}
-	if strings.Contains(strings.ToLower(got), "<script") {
-		t.Errorf("first screen must not depend on JavaScript:\n%s", got)
-	}
+	assertNoBlockingScript(t, got)
 	if !strings.Contains(got, `<html lang="zh-Hans">`) {
 		t.Errorf("default document lang missing:\n%s", got)
 	}
@@ -99,7 +116,7 @@ func TestRenderEscapesContent(t *testing.T) {
 }
 
 // TestRenderEmptyState asserts the server-rendered empty placeholder appears
-// when there are no items, still without JavaScript.
+// when there are no items, still without blocking JavaScript.
 func TestRenderEmptyState(t *testing.T) {
 	got := render(t, IndexPage{SiteName: "默认站"})
 
@@ -112,9 +129,64 @@ func TestRenderEmptyState(t *testing.T) {
 	if strings.Contains(got, "vodlist_item") {
 		t.Errorf("empty page must not render item rows:\n%s", got)
 	}
-	if strings.Contains(strings.ToLower(got), "<script") {
-		t.Errorf("empty first screen must not depend on JavaScript:\n%s", got)
+	assertNoBlockingScript(t, got)
+}
+
+// TestRenderErrorState locks the v11 loading/error panels: both are
+// server-rendered but hidden on the first screen via x-cloak + x-show, so a
+// script-disabled browser still sees only the content and never a stale
+// "加载中…" / "加载失败" placeholder.
+func TestRenderErrorState(t *testing.T) {
+	got := render(t, IndexPage{
+		SiteName: "默认站",
+		Items:    []page.Item{{Title: "第一集", URL: "/vod/1.html"}},
+	})
+
+	if !strings.Contains(got, `<div class="mac-catalog-show__loading mac-hide" x-cloak x-show="loading"><span>加载中…</span></div>`) {
+		t.Errorf("loading panel missing or not x-cloak hidden:\n%s", got)
 	}
+	if !strings.Contains(got, `<div class="mac-catalog-show__error mac-hide" x-cloak x-show="error"><span>加载失败，请稍后重试</span></div>`) {
+		t.Errorf("error panel missing or not x-cloak hidden:\n%s", got)
+	}
+	if !strings.Contains(got, `[x-cloak]{display:none!important}`) {
+		t.Errorf("x-cloak hide rule missing, loading/error could flash on a no-JS first screen:\n%s", got)
+	}
+	assertNoBlockingScript(t, got)
+}
+
+// TestRenderAlpineProgressiveEnhancement locks the Alpine.js wiring: the root
+// carries the x-data state, the filter toggle flips collapsed via @click and
+// :aria-expanded, and the progressive-enhancement script is deferred and
+// external so the first screen stays server-rendered.
+func TestRenderAlpineProgressiveEnhancement(t *testing.T) {
+	got := render(t, IndexPage{
+		SiteName: "默认站",
+		Page:     1,
+		PageBase: "/vod",
+	})
+
+	if !strings.Contains(got, `x-data="{ collapsed: true, loading: false, error: false }"`) {
+		t.Errorf("root Alpine x-data state missing:\n%s", got)
+	}
+	if !strings.Contains(got, `:class="{ 'mac-catalog-show--filter-collapsed': collapsed }"`) {
+		t.Errorf("collapsed class binding missing:\n%s", got)
+	}
+	if !strings.Contains(got, `@click="collapsed = !collapsed"`) {
+		t.Errorf("filter toggle @click handler missing:\n%s", got)
+	}
+	if !strings.Contains(got, `:aria-expanded="!collapsed"`) {
+		t.Errorf("filter toggle aria-expanded binding missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<span class="mac-catalog-show__filter-toggle-label mac-catalog-show__filter-toggle-label--collapse" x-cloak x-show="!collapsed">收起</span>`) {
+		t.Errorf("collapse label (x-show=!collapsed) missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<span class="mac-catalog-show__filter-toggle-label mac-catalog-show__filter-toggle-label--expand" x-show="collapsed">筛选</span>`) {
+		t.Errorf("expand label (x-show=collapsed) missing:\n%s", got)
+	}
+	if !strings.Contains(got, `class="mac-catalog-show__filter-drawer" x-cloak x-show="!collapsed"`) {
+		t.Errorf("filter drawer (x-cloak x-show=!collapsed) missing:\n%s", got)
+	}
+	assertNoBlockingScript(t, got)
 }
 
 // TestRenderPager asserts prev/next/first/last render server-side with rel
