@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" aria-label="{{.BackLabelOr}}">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover">
+      <img src="{{.PosterPlaceholder}}" alt="{{.BarTitle}}" loading="lazy" decoding="async">
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.BarTitle}}</h1>
+    </div>
+  </div>
+</div>
+</body>
+</html>
