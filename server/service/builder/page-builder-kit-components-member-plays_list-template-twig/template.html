@@ -1,0 +1,127 @@
+<section class="plays-list" data-component="plays_list">
+  <header class="plays-list__head plays-list__head--desktop">
+    <h2 class="plays-list__title" data-lang="string_play_history">播放记录</h2>
+{{- if .ShowClear}}
+    <button type="button" class="member-history__clear member-history__clear--text" data-member-history-clear data-ulog-type="4" aria-label="清空全部播放记录" data-lang-aria-label="plays_clear_all_aria">
+      <span class="ts-icon ts-icon--inline ts-icon--icon-trash member-history__clear-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="3 6 5 6 21 6"/>
+  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  <line x1="10" y1="11" x2="10" y2="17"/>
+  <line x1="14" y1="11" x2="14" y2="17"/>
+</svg>
+</span>
+      <span class="member-history__clear-text" data-lang="string_qk">清空</span>
+    </button>
+{{- end}}
+  </header>
+  <ul class="plays-list__items member-history"
+      data-member-history
+      data-ulog-type="4"
+      data-confirm-del="删除后将从播放记录中移除。"
+      data-confirm-del-lang="plays_confirm_del_msg"
+      data-confirm-del-title="删除记录"
+      data-confirm-del-title-lang="plays_confirm_del_title"
+      data-confirm-clear="将清空全部播放记录，此操作不可恢复。"
+      data-confirm-clear-lang="plays_confirm_clear_msg"
+      data-confirm-clear-title="清空记录"
+      data-confirm-clear-title-lang="plays_confirm_clear_title">
+{{- if .HasRows}}
+{{- range .Rows}}
+    <li class="plays-list__item plays-list__item--{{.Kind}}{{if .Portrait}} plays-list__item--portrait{{end}} member-history__item"{{if .CoverAuto}} data-cover-auto="{{.CoverAuto}}"{{end}} data-ulog-id="{{.UlogID}}" data-ulog-mid="{{.UlogMid}}" data-search-title="{{.SearchTitle}}">
+      <a class="plays-list__thumb member-history__thumb"{{if .HasLink}} href="{{.Link}}"{{else}} href="javascript:;"{{end}} title="{{.Title}}"{{if .TitleLang}} data-lang-title="{{.TitleLang}}"{{end}}{{if .Aspect}} style="{{.Aspect}}"{{end}}>
+        <img class="plays-list__img member-history__img" data-original="{{.PicSrc}}" src="{{.PicPlaceholder}}" alt="{{.Title}}">
+{{- if .HasProgress}}
+        <span class="plays-list__thumb-progress member-history__thumb-progress" aria-hidden="true">{{.Pct}}%</span>
+{{- else if .IsVod}}
+        <span class="plays-list__play-badge" aria-hidden="true">
+          <span class="ts-icon ts-icon--inline ts-icon--icon-play-line plays-list__play-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/>
+</svg>
+</span>
+        </span>
+{{- end}}
+      </a>
+      <div class="plays-list__body member-history__body">
+        <h3 class="plays-list__name member-history__title">
+          <a{{if .HasLink}} href="{{.Link}}"{{else}} href="javascript:;"{{end}}{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</a>
+        </h3>
+        <p class="plays-list__meta member-history__meta">
+{{- if .HasType}}
+          <span class="plays-list__type member-history__type"{{if .TypeLang}} data-lang="{{.TypeLang}}"{{end}}>{{.TypeText}}</span>
+{{- end}}
+{{- if .HasEpBadge}}
+          <span class="plays-list__ep plays-list__ep--badge">{{.EpName}} · <span data-lang="plays_ep_of_total" data-lang-vars='{{.EpVars}}'>已看 {{.EpWatched}}/{{.EpTotal}} 集</span></span>
+{{- end}}
+{{- if .HasEpOrdinal}}
+          <span class="plays-list__ep"><span data-lang="art_read_chapter_ordinal">第</span>{{.EpNum}}<span data-lang="{{.EpUnitKey}}">{{.EpUnitFallback}}</span></span>
+{{- end}}
+{{- if .HasWatchedAt}}
+          <span class="plays-list__pct"><span data-lang="plays_watched_prefix">已看</span> {{.WatchedAt}}</span>
+{{- end}}
+          <time datetime="{{.MetaISO}}">{{.MetaDay}}</time>
+        </p>
+{{- if .HasProgress}}
+        <div class="plays-list__progress member-history__progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Pct}}" aria-label="{{.ProgressAria}}" data-aria-label="pb_watch_progress" data-lang-vars='{{.ProgressVars}}'>
+          <span class="plays-list__bar member-history__bar" style="{{.BarCSS}}"></span>
+        </div>
+{{- end}}
+      </div>
+      <div class="plays-list__actions member-history__actions">
+        <a class="plays-list__continue member-history__continue"{{if .HasLink}} href="{{.Link}}"{{else}} href="javascript:;"{{end}}>
+{{- if .IsVod}}
+          <span class="ts-icon ts-icon--inline ts-icon--icon-play-line plays-list__continue-ico member-history__continue-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/>
+</svg>
+</span>
+          <span data-lang="string_jxbofang">继续播放</span>
+{{- else}}
+          <span class="ts-icon ts-icon--inline ts-icon--icon-book plays-list__continue-ico member-history__continue-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M5 4.8A2.8 2.8 0 0 1 7.8 2H19.5A1.5 1.5 0 0 1 21 3.5v14A1.5 1.5 0 0 1 19.5 19H8.2A3.2 3.2 0 0 0 5 22.2V4.8Z"/></svg>
+</span>
+          <span data-lang="string_continue_read">继续阅读</span>
+{{- end}}
+        </a>
+        <button type="button" class="plays-list__del member-history__del" data-member-history-del data-ulog-id="{{.UlogID}}"{{if .HasGroupIDs}} data-ulog-ids="{{.GroupIDs}}"{{end}} data-ulog-type="4" aria-label="删除这条记录" data-lang-aria-label="plays_delete_record_aria">
+          <span class="ts-icon ts-icon--inline ts-icon--icon-trash plays-list__del-ico member-history__del-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="3 6 5 6 21 6"/>
+  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  <line x1="10" y1="11" x2="10" y2="17"/>
+  <line x1="14" y1="11" x2="14" y2="17"/>
+</svg>
+</span>
+          <span data-lang="string_sc">删除</span>
+        </button>
+      </div>
+    </li>
+{{- end}}
+{{- else}}
+    <li class="plays-list__empty" role="status">
+      <div class="plays-list__empty-art" aria-hidden="true">
+        <span class="ts-icon ts-icon--inline ts-icon--icon-history plays-list__empty-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+  <path d="M3 3v5h5"/>
+  <path d="M12 7v5l4 2"/>
+</svg>
+</span>
+      </div>
+      <p class="plays-list__empty-title" data-lang="user_play_log_empty">暂无播放记录</p>
+      <p class="plays-list__empty-hint" data-lang="plays_empty_hint">看过的视频、小说、漫画会出现在这里</p>
+      <a class="plays-list__empty-cta" href="{{.HomeURL}}" data-lang="string_goto_home">去首页看看</a>
+    </li>
+{{- end}}
+  </ul>
+{{- if .ShowPaging}}
+  <div class="pg member-pg member-pg--plays" data-page-total="{{.PageTotal}}" data-page-current="{{.PageCurrent}}" data-page-url="{{.PageURL}}" data-page-sp="{{.PageSp}}">
+    <a class="member-pg__nav" href="{{.FirstURL}}" data-lang="string_home">首页</a>
+{{- if .PagePrev}}
+    <a class="member-pg__nav" href="{{.PrevURL}}" data-lang="string_syy">上一页</a>
+{{- end}}
+{{- range .PageNums}}
+    <a class="member-pg__num{{if .On}} on{{end}}" href="{{.URL}}">{{.Num}}</a>
+{{- end}}
+{{- if .PageNext}}
+    <a class="member-pg__nav" href="{{.NextURL}}" data-lang="string_xyy">下一页</a>
+{{- end}}
+    <a class="member-pg__nav" href="{{.LastURL}}" data-lang="string_last_page">尾页</a>
+  </div>
+{{- end}}
+</section>
