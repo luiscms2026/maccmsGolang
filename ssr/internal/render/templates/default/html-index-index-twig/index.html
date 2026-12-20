@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+<meta name="keywords" content="{{.Keywords}}">
+<meta name="description" content="{{.Description}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="home-index-body">
+<main class="site-main">
+<div class="member-wrap">
+  <div class="container home-unified">
+
+    {{if .HasError}}
+    <div class="home-index__error" role="alert">
+      <div class="no-data">
+        <div class="nodata-img"></div>
+        <p class="nodata-txt">{{.Error}}</p>
+      </div>
+    </div>
+    {{else if not .HasContent}}
+    <div class="home-index__empty">
+      <div class="no-data">
+        <div class="nodata-img"></div>
+        <p class="nodata-txt">暂无内容</p>
+      </div>
+    </div>
+    {{else}}
+
+    {{if .Banner.Enabled}}
+    <div class="banstem hot_banner banner_ms_{{.Banner.MSOr}} banstem-style-pc-{{.Banner.StylePCOr}} banstem-style-h5-{{.Banner.StyleH5Or}}{{if .Banner.SMBg}} banner_smbg{{end}}" data-style-pc="{{.Banner.StylePCOr}}" data-style-h5="{{.Banner.StyleH5Or}}"{{if .Banner.HasBGStyle}} data-bgstyle="{{.Banner.BGStyle}}"{{end}}>
+      <div class="bgi_box">
+        {{if .Banner.HasBGStyle}}
+        <span class="bgi banstem-bgimage" style="background-image:{{.Banner.BGStyleCSS}};"></span>
+        {{else}}
+        <span class="bgi banstem-bgimage"{{if .Banner.HasBGPic}} style="background-image:url('{{.Banner.BGPic}}');"{{end}}></span>
+        {{end}}
+        <span class="bgfd"></span>
+      </div>
+      <div class="banstem_list">
+        <div class="hot_banner_box">
+          <div class="banner-top">
+            <ul class="swiper-wrapper vodlist clearfix js-home-lazy-section" id="jsHomeBannerList">
+              {{range .Banner.Slides}}
+              {{if .IsAd}}
+              <li class="balist_item swiper-slide balist_item_ad">
+                <a class="balist_thumb banstem_ad_thumb" href="{{.URL}}" target="_blank" rel="nofollow noopener" title="{{.NoteOr}}"{{if not .Note}} data-title="ui_d7ed40ba4a"{{end}} data-background="{{.Image}}">
+                  <span data-lang="string_ads_gg" class="banstem_ad_badge">广告</span>
+                  <div class="banstem_info banstem_ad_info"><h2 class="banstem_title"{{if not .Note}} data-lang="ui_d7ed40ba4a"{{end}}>{{.NoteOr}}</h2>
+                    {{if .Text}}<p class="banstem_desc">{{.Text}}</p>{{end}}
+                    <div class="banstem_actions"><span class="banstem_btn banstem_btn_play"><i class="iconfont banstem_btn_icon" aria-hidden="true">&#xe623;</i><span data-lang="ui_607e7a4f37">查看</span></span></div>
+                  </div>
+                </a>
+              </li>
+              {{else}}
+              <li class="balist_item swiper-slide">
+                <div class="balist_thumb swiper-lazy" title="{{.Name}}" data-background="{{.Pic}}">
+                  <a class="banstem_full_link" href="{{.HrefOr}}" aria-label="{{.Name}}"></a>
+                  <div class="banstem_info">
+                    <div class="banstem_scoreline">
+                      <span class="banstem_star">★</span>
+                      <span class="banstem_score_num">{{.ScoreOr}}</span>
+                    </div>
+                    <h2 class="banstem_title">{{.Name}}</h2>
+                    <p class="banstem_desc"{{if .DescLang}} data-lang="{{.DescLang}}"{{end}}>{{.DescOr}}</p>
+                    <div class="banstem_actions">
+                      <a class="banstem_btn banstem_btn_play" href="{{.HrefOr}}">
+                        <i class="iconfont banstem_btn_icon" aria-hidden="true">&#xe659;</i><span data-lang="string_vod_bofang">播放</span>
+                      </a>
+                      <div class="banstem_btn banstem_btn_fav mac_ulog" data-type="2" data-mid="1" data-id="{{.ID}}" data-uid="" role="button" tabindex="0">
+                        <i class="mac_fav_star banstem_btn_icon" aria-hidden="true">☆</i><span data-lang="string_fav">收藏</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </li>
+              {{end}}
+              {{end}}
+            </ul>
+            <div class="swiper-pagination"></div>
+          </div>
+          <div class="banner-arrow">
+            <a class="swiper-button-prev" href="#"><i class="iconfont">&#xe625;</i></a>
+            <a class="swiper-button-next" href="#"><i class="iconfont">&#xe623;</i></a>
+          </div>
+        </div>
+      </div>
+    </div>
+    {{end}}
+
+    {{if .HotWords}}
+    <section class="vod-play-tagwall pannel clearfix js-vod-tagwall" data-search-url="/search" data-hot="{{.HotWords}}" data-vod-tag="" data-vod-class="" data-type-name="" data-vod-type-name="">
+      <div class="vod-play-tagwall__body">
+        <div class="vod-play-tagwall__lane vod-play-tagwall__lane--hot" data-tagwall-lane="hot"></div>
+        <div class="vod-play-tagwall__lane vod-play-tagwall__lane--local" data-tagwall-lane="local"></div>
+      </div>
+    </section>
+    {{end}}
+
+    <div class="home-detail">
+
+      {{if .HotVod.Enabled}}
+      <div class="layout fn-clear box show-pc" id="latest-focus">
+        <div class="latest-tab-nav">
+          <ul class="fn-clear nav-list">
+            <li id="latest1" class="current">
+              <span>
+                <img class="laset_new_img hl_icon_light" src="/theme/default/images/la/home-icon10.png" alt="">
+                <img class="laset_new_img hl_icon_black" src="/theme/default/images/black/home-icon10.png" alt="">
+                <span style="margin: 0;"{{if .HotVod.TitleLang}} data-lang="{{.HotVod.TitleLang}}"{{end}}>{{.HotVod.TitleOr}}</span>
+              </span>
+            </li>
+            {{range $i, $tab := .HotVod.Tabs}}
+            <li id="latest{{tabIndex $i}}">
+              <span>
+                {{if $tab.IconL}}<img class="laset_new_img hl_icon_light" src="{{$tab.IconL}}" alt="">{{end}}
+                {{if $tab.IconB}}<img class="laset_new_img hl_icon_black" src="{{$tab.IconB}}" alt="">{{end}}
+                <span style="margin: 0;"><span data-lang="string_hot_dy">热门</span> {{$tab.Name}}</span>
+              </span>
+            </li>
+            {{end}}
+          </ul>
+        </div>
+        <div class="latest-tab-box">
+          <div id="con_latest_1" class="latest-item wei-latest mac-poster--v">
+            <div class="silder-cnt">
+              <ul class="img-list">
+                {{range $i, $vod := .HotVod.FocusVods}}
+                <li class="vodlist_item num_{{$i}}">
+                  <a class="vodlist_thumb lazyload" href="{{$vod.HrefOr}}" title="{{$vod.Name}}" data-original="{{$vod.Pic}}" style="background-image:url('/theme/default/images/load.gif')">
+                    {{if $vod.Remarks}}<span class="pic_text">{{$vod.Remarks}}</span>{{end}}
+                    <span class="mac_badge_top_right"></span>
+                    {{if $.HotVod.SerialBadgeOn}}
+                    <span class="mac_badge_bottom_right">
+                      {{if $vod.IsEnd}}<span class="mac_badge_serial mac_badge_end"><span data-lang="string_vod_close">已完结</span></span>{{else}}<span class="mac_badge_serial mac_badge_ongoing"><span data-lang="string_lianzai">连载中</span></span>{{end}}
+                    </span>
+                    {{end}}
+                  </a>
+                  <div class="vodlist_titbox">
+                    <p class="vodlist_title">
+                      <a href="{{$vod.HrefOr}}" title="{{$vod.Name}}">{{$vod.Name}}</a>
+                    </p>
+                    {{if $.HotVod.CoverSubOn}}
+                    <p class="vodlist_sub">
+                      {{if $vod.HasSubText}}{{$vod.SubOr}}{{else}}<span data-lang="string_type_no_data">暂无</span>{{end}}
+                    </p>
+                    {{end}}
+                  </div>
+                  <a class="vod_info vod_info_wrap show-pc" data-num="num_{{$i}}" href="{{$vod.HrefOr}}">
+                    <img class="play_img" src="/theme/default/images/la/paly.png" alt="">
+                    <div class="detail">
+                      <p class="name">{{$vod.Name}}</p>
+                      <div class="item item--tags mac-vod-hover-tags">
+                        {{if $vod.Tags}}
+                        {{range $vod.Tags}}<span class="tag">{{.}}</span>{{end}}
+                        {{else}}<span data-lang="string_type_no_data" class="tag tag--empty">暂无</span>{{end}}
+                      </div>
+                      <div class="item item--actor">
+                        <p class="i-left"><span data-lang="string_vod_zy">主演：</span></p>
+                        <p class="actor">{{if $vod.Actor}}{{$vod.Actor}}{{else}}<span data-lang="string_type_no_data">暂无</span>{{end}}</p>
+                      </div>
+                    </div>
+                    <div class="mac_ulog vod_fav" data-type="2" data-mid="1" data-id="{{$vod.ID}}" data-uid="">
+                      <i class="mac_fav_star" aria-hidden="true">☆</i>
+                      <span data-lang="string_fav">收藏</span>
+                    </div>
+                  </a>
+                </li>
+                {{end}}
+              </ul>
+            </div>
+            <ul class="txt-list">
+              {{range .HotVod.FocusTextVods}}
+              <li>
+                <span>{{.DateOr}}.</span>
+                <a href="{{.HrefOr}}" title="{{.Name}}">{{.Name}}</a>/ {{.Remarks}}
+              </li>
+              {{end}}
+            </ul>
+          </div>
+          {{range $i, $tab := .HotVod.Tabs}}
+          <div id="con_latest_{{tabIndex $i}}" class="latest-item movie-latest fn-hide mac-poster--v" data-type-id="{{$tab.ID}}"></div>
+          {{end}}
+        </div>
+      </div>
+      {{end}}
+
+      {{range .Sections}}
+
+      {{if eq .Kind "topic_list"}}
+      <div class="box">
+        <div class="latest-item">
+          <ul class="img-list dis js-home-lazy-section" id="js-home-topic-list" data-section="home-topic" data-api-action="topic/get_recommend" data-num="5" data-start="0">
+            {{range until 5}}
+            <li class="home-skeleton-card"><div class="thumb"></div><div class="home-skeleton-line w90"></div></li>
+            {{end}}
+          </ul>
+        </div>
+      </div>
+      <script type="application/json" id="js-home-topic-cards-json">{{topicJSON .TopicCards}}</script>
+
+      {{else if eq .Kind "vod_latest"}}
+      <div id="js-home-type-sections" data-section="home-types" data-api-action="vod/get_latest_by_type">
+        {{range $i, $cat := .Cats}}
+        <div class="box latest-tab-box hu-section-wrap{{if $cat.PosterClass}} {{$cat.PosterClass}}{{end}}" id="js-home-type-block-{{$i}}"{{if $cat.PosterStyle}} style="{{$cat.PosterStyleCSS}}"{{end}}>
+          <div class="title home-unified-section-head hu-section-head">
+            <img class="laset_new_img hl_icon_light" src="{{$cat.IconLOr}}" alt="">
+            <img class="laset_new_img hl_icon_black" src="{{$cat.IconBOr}}" alt="">
+            <h2><span data-lang="string_zuixin">最新</span><span>{{$cat.TitleOr}}</span></h2>
+            <a href="{{$cat.MoreHref}}" class="pc_more"><span data-lang="string_more">更多</span> <i class="iconfont more_i">&#xe623;</i></a>
+          </div>
+          <div class="latest-item cbox_list">
+            <ul class="img-list dis vodlist home-unified-vlist hu-vlist" data-type-id="{{$cat.ID}}" data-num="{{$cat.NumOr}}">
+              {{range until $cat.NumOr}}
+              <li class="home-skeleton-card">
+                <div class="thumb"></div>
+                <div class="home-skeleton-line w90"></div>
+                <div class="home-skeleton-line w70"></div>
+              </li>
+              {{end}}
+            </ul>
+            <div class="home-refresh-wrap">
+              <button type="button" class="home-refresh-btn" data-target="#js-home-type-block-{{$i}}">
+                <i class="iconfont" aria-hidden="true">&#xe62a;</i><span data-lang="content_guess_refresh">换一换</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        {{end}}
+      </div>
+
+      {{else if eq .Kind "manga_list"}}
+      <div class="box latest-tab-box{{if .PosterClass}} {{.PosterClass}}{{end}}" id="js-home-manga-list" data-section="home-manga" data-api-action="manga/get_latest"{{if .PosterStyle}} style="{{.PosterStyleCSS}}"{{end}}>
+        <div class="title home-unified-section-head hu-section-head">
+          <img class="laset_new_img hl_icon_light" src="{{.IconLOr}}" alt="">
+          <img class="laset_new_img hl_icon_black" src="{{.IconBOr}}" alt="">
+          <h2><span data-lang="string_zuixin">最新</span><span{{if .TitleLangOr}} data-lang="{{.TitleLangOr}}"{{end}}>{{.TitleOr}}</span></h2>
+          {{if .HasMore}}<a href="{{.MoreHref}}" class="pc_more"><span data-lang="string_more">更多</span> <i class="iconfont more_i">&#xe623;</i></a>{{end}}
+        </div>
+        <div class="latest-item cbox_list">
+          <ul class="img-list dis vodlist home-unified-vlist hu-vlist" data-num="{{.NumOr}}">
+            {{range until .NumOr}}
+            <li class="home-skeleton-card">
+              <div class="thumb"></div>
+              <div class="home-skeleton-line w90"></div>
+              <div class="home-skeleton-line w70"></div>
+            </li>
+            {{end}}
+          </ul>
+          <div class="home-refresh-wrap">
+            <button type="button" class="home-refresh-btn" data-target="#js-home-manga-list">
+              <i class="iconfont" aria-hidden="true">&#xe62a;</i><span data-lang="content_guess_refresh">换一换</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {{else if eq .Kind "art_list"}}
+      <div class="box latest-tab-box{{if .PosterClass}} {{.PosterClass}}{{end}}" id="js-home-art-list" data-section="home-art" data-api-action="art/get_latest"{{if .PosterStyle}} style="{{.PosterStyleCSS}}"{{end}}>
+        <div class="title home-unified-section-head hu-section-head">
+          <img class="laset_new_img hl_icon_light" src="{{.IconLOr}}" alt="">
+          <img class="laset_new_img hl_icon_black" src="{{.IconBOr}}" alt="">
+          <h2><span data-lang="string_zuixin">最新</span><span{{if .TitleLangOr}} data-lang="{{.TitleLangOr}}"{{end}}>{{.TitleOr}}</span></h2>
+          <dl class="home-unified-art-subtypes" id="js-home-art-subtypes"></dl>
+          {{if .HasMore}}<a href="{{.MoreHref}}" class="pc_more"><span data-lang="string_more">更多</span> <i class="iconfont more_i">&#xe623;</i></a>{{end}}
+        </div>
+        <div class="latest-item cbox_list">
+          <ul class="img-list dis vodlist home-unified-vlist hu-vlist" data-num="{{.NumOr}}">
+            {{range until .NumOr}}
+            <li class="home-skeleton-card">
+              <div class="thumb"></div>
+              <div class="home-skeleton-line w90"></div>
+              <div class="home-skeleton-line w70"></div>
+            </li>
+            {{end}}
+          </ul>
+          <div class="home-refresh-wrap">
+            <button type="button" class="home-refresh-btn" data-target="#js-home-art-list">
+              <i class="iconfont" aria-hidden="true">&#xe62a;</i><span data-lang="content_guess_refresh">换一换</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {{else if eq .Kind "actor"}}
+      <div class="box mingxing" id="js-home-actor-list" data-section="home-actor" data-api-action="actor/get_recommend"{{if .DataHomeSrc}} data-home-src="{{.DataHomeSrc}}"{{end}}>
+        <div class="title home-unified-section-head hu-section-head">
+          <img class="laset_new_img hl_icon_light" src="{{.IconLOr}}" alt="">
+          <img class="laset_new_img hl_icon_black" src="{{.IconBOr}}" alt="">
+          <h2><span{{if .TitleLangOr}} data-lang="{{.TitleLangOr}}"{{end}}>{{.TitleOr}}</span></h2>
+          <a href="/actor" class="pc_more"><span data-lang="string_more">更多</span> <i class="iconfont more_i">&#xe623;</i></a>
+        </div>
+        <div class="latest-item cbox_list">
+          <ul class="img-list dis vodlist home-unified-vlist hu-vlist">
+            {{range until 6}}
+            <li class="home-skeleton-card">
+              <div class="thumb"></div>
+              <div class="home-skeleton-line w90"></div>
+              <div class="home-skeleton-line w70"></div>
+            </li>
+            {{end}}
+          </ul>
+          <div class="home-refresh-wrap">
+            <button type="button" class="home-refresh-btn" data-target="#js-home-actor-list">
+              <i class="iconfont" aria-hidden="true">&#xe62a;</i><span data-lang="content_guess_refresh">换一换</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {{else if eq .Kind "live_list"}}
+      <div class="box latest-tab-box{{if .PosterClass}} {{.PosterClass}}{{end}}" id="js-home-live-list" data-section="home-live" data-api-action="live/get_list">
+        <div class="title home-unified-section-head hu-section-head">
+          <img class="laset_new_img hl_icon_light" src="{{.IconLOr}}" alt="">
+          <img class="laset_new_img hl_icon_black" src="{{.IconBOr}}" alt="">
+          <h2>{{if .Title}}<span class="js-home-live-title">{{.Title}}</span>{{else}}<span class="js-home-live-title" data-lang="live/show_title">直播</span>{{end}}</h2>
+          <a href="/live" class="pc_more"><span data-lang="string_more">更多</span> <i class="iconfont more_i">&#xe623;</i></a>
+        </div>
+        <div class="latest-item cbox_list">
+          <ul class="img-list dis vodlist home-unified-vlist hu-vlist" data-num="{{.NumOr}}">
+            {{range until .NumOr}}
+            <li class="home-skeleton-card">
+              <div class="thumb"></div>
+              <div class="home-skeleton-line w90"></div>
+              <div class="home-skeleton-line w70"></div>
+            </li>
+            {{end}}
+          </ul>
+          <div class="home-refresh-wrap">
+            <button type="button" class="home-refresh-btn" data-target="#js-home-live-list">
+              <i class="iconfont" aria-hidden="true">&#xe62a;</i><span data-lang="content_guess_refresh">换一换</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {{else if eq .Kind "rank_modules"}}
+      <div class="box rank_waterfall">
+        <div class="title home-unified-section-head hu-section-head">
+          <img class="laset_new_img hl_icon_light" src="{{.IconLOr}}" alt="">
+          <img class="laset_new_img hl_icon_black" src="{{.IconBOr}}" alt="">
+          <h2><span{{if .TitleLangOr}} data-lang="{{.TitleLangOr}}"{{end}}>{{.TitleOr}}</span></h2>
+          {{if .HasMore}}<a class="pc_more" href="{{.MoreHref}}"><span data-lang="string_more">更多</span><i class="iconfont more_i">&#xe623;</i></a>{{end}}
+        </div>
+        <div class="latest-item js-home-lazy-section" id="js-home-rank-lazy-root" data-section="home-rank" data-api-action="vod/get_rank" data-start="0" data-rank-hby="{{.RankHByOr}}" data-rank-num="{{.RankNumOr}}" data-rank-title="{{.RankTitle}}">
+          <div class="img-list dis show-pc" id="js-home-rank-pc-list">
+            {{range until 3}}
+            <div class="home-skeleton-rank-box">
+              <div class="home-skeleton-line w140"></div>
+              <div class="home-skeleton-line w200"></div>
+              <div class="home-skeleton-line w180"></div>
+              <div class="home-skeleton-line w160"></div>
+            </div>
+            {{end}}
+          </div>
+          <div class="hu-rank-mobile show-mobile">
+            <div class="hu-rank-nav-swiper swiper-container">
+              <div class="swiper-wrapper" id="js-home-rank-mobile-nav">
+                <div class="swiper-slide"><button type="button" class="hu-rank-nav-item is-active home-skeleton-line w140"></button></div>
+                <div class="swiper-slide"><button type="button" class="hu-rank-nav-item home-skeleton-line w140"></button></div>
+              </div>
+            </div>
+            <div class="hu-rank-content-swiper swiper-container">
+              <div class="swiper-wrapper" id="js-home-rank-mobile-content">
+                <div class="swiper-slide hu-rank-slide">
+                  <div class="home-skeleton-rank-box">
+                    <div class="home-skeleton-line w140"></div>
+                    <div class="home-skeleton-line w200"></div>
+                    <div class="home-skeleton-line w180"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {{end}}
+
+      {{end}}
+
+    </div>
+
+    {{end}}
+
+  </div>
+</div>
+</main>
+</body>
+</html>
