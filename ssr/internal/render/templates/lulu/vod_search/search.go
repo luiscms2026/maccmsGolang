@@ -35,6 +35,13 @@
 //     theme's lulu-pager.js / search.js; prev/next and numbered page links are
 //     plain <a> and work without JavaScript.
 //
+// Error state: the template slice renders no error page of its own, matching
+// v11 where the controller maps search_disabled/search_verification to 403
+// and the cooldown to the 429 rate-limit fallback (the only error state this
+// slice renders, via Page.RateLimited). Render propagates any writer error to
+// the caller so the SSR handler can produce its controlled 502 page — see
+// TestRenderErrorPropagation.
+//
 // Card links: the internal page API provides id/module/type_id (and the
 // page-level lulu_series_type_ids) but not a resolved URL — matching v11
 // SearchService::formatItem(), which returns id/module/type_id/pic/pic_thumb

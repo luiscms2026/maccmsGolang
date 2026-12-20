@@ -3,6 +3,7 @@ package vodsearch
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -914,5 +915,21 @@ func TestModuleValueDefaultAll(t *testing.T) {
 	}
 	if got := (Page{Module: "manga"}).ModuleValue(); got != "manga" {
 		t.Errorf("ModuleValue(manga) = %q, want manga", got)
+	}
+}
+
+// failingWriter errors on every Write, mirroring the SSR handler's controlled
+// 502 path: a render error must propagate to the caller, not be swallowed.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// TestRenderErrorPropagation locks the error state: when the writer fails,
+// Render must surface the error (the SSR handler maps it to a 502 controlled
+// error page; the template slice itself does not render an error page, matching
+// v11 which has no template-level error state).
+func TestRenderErrorPropagation(t *testing.T) {
+	if err := Render(failingWriter{}, Page{SiteName: "噜噜视频"}); err == nil {
+		t.Fatal("Render must propagate a writer error, got nil")
 	}
 }
