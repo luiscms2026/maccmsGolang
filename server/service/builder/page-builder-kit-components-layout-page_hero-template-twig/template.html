@@ -1,0 +1,8 @@
+<header class="pb-page-hero" data-component="page_hero">{{- if .HasKicker }}
+  <p class="pb-page-hero__kicker"{{ if .KickerLang }} data-lang="{{ .KickerLang }}"{{ end }}>{{ .Kicker }}</p>{{- end }}{{- if .HasTitle }}
+  <h1 class="pb-page-hero__title"{{ if .TitleID }} id="{{ .TitleID }}"{{ end }}{{ if .TitleLang }} data-lang="{{ .TitleLang }}"{{ end }}>{{ .Title }}</h1>{{- end }}{{- if .HasDesc }}
+  <p class="pb-page-hero__desc">{{ .Desc }}</p>{{- end }}{{- if .HasActions }}
+  <div class="pb-page-hero__actions">{{ range .Actions }}
+    <a class="pb-page-hero__btn{{ if .Ghost }} pb-page-hero__btn--ghost{{ end }}" href="{{ .Href }}"{{ if .Lang }} data-lang="{{ .Lang }}"{{ end }}{{ if .Rel }} rel="{{ .Rel }}"{{ end }}>{{ .Label }}</a>{{ end }}
+  </div>{{- end }}
+</header>
