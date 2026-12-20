@@ -9,14 +9,16 @@
 // render through this package directly or the shared renderer must learn to
 // dispatch by theme — that wiring is pending integration (待联调).
 //
-// Faithful to v11 (theme/default/html/vod/search.twig + widget/search_meta.twig):
-// the first screen — the "搜索到与…相关的 N 条结果" summary, the 按最新/按最热/
-// 按评分 sort links, the server-rendered result list (thumbnail, module label,
-// name, remarks, score, updated-at and the detail link) and the page pager —
-// is fully server-rendered. The 热播影视 rank rail, the 最新 fallback panel and
-// the per-item type-label lookup are progressive enhancement loaded by the
-// theme's inline script and are intentionally absent here so the first screen
-// stays readable without JavaScript.
+// Faithful to v11 (theme/default/html/vod/search.twig + widget/search_meta.twig
+// + layout/base.twig): the first screen — the "搜索到与…相关的 N 条结果" summary,
+// the 按最新/按最热/按评分 sort links, the server-rendered result list
+// (thumbnail, module label, name, remarks, score, updated-at and the detail
+// link) and the page pager — is fully server-rendered. The 热播影视 rank rail
+// and the 最新 fallback panel are emitted as empty server-side containers whose
+// data-vod-rank / data-vod-latest hooks (plus the pager data-page-nav hints)
+// the theme's inline script consumes later, so the first screen stays readable
+// and navigable without JavaScript. The per-item type-label lookup stays in the
+// theme script because the SSR page model carries no type-tree data.
 //
 // The result item reuses the shared ssr/internal/page.Item model (Title = the
 // result name, URL = the primary link) and only adds the search-specific
@@ -55,6 +57,9 @@ type SearchPage struct {
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
+	// Alternates are the hreflang alternate links for every enabled language
+	// (v11 page.alternates, rendered by layout/base.twig). Empty omits the tags.
+	Alternates []Alternate `json:"alternates,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
 
@@ -82,7 +87,7 @@ type SearchPage struct {
 }
 
 // CurrentBy returns the active sort key, defaulting to "time" — the faithful
-// translation of v11's `by|default('') ?: 'time'`.
+// translation of v11's `by|default(”) ?: 'time'`.
 func (p SearchPage) CurrentBy() string {
 	if p.By == "" {
 		return "time"
@@ -97,6 +102,12 @@ type SortLinks struct {
 	Time  string `json:"time,omitempty"`
 	Hits  string `json:"hits,omitempty"`
 	Score string `json:"score,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // SearchItem is one server-rendered search result. It reuses the shared

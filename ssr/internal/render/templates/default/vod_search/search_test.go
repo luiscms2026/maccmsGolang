@@ -220,10 +220,10 @@ func TestRenderSearchPagination(t *testing.T) {
 		Next:       "/search?wd=x&page=3",
 	})
 
-	if !strings.Contains(got, `<a href="/search?wd=x&amp;page=1" rel="prev">上一页</a>`) {
+	if !strings.Contains(got, `<a href="/search?wd=x&amp;page=1" rel="prev" data-page-nav="-1">上一页</a>`) {
 		t.Errorf("prev link missing or unescaped:\n%s", got)
 	}
-	if !strings.Contains(got, `<a href="/search?wd=x&amp;page=3" rel="next">下一页</a>`) {
+	if !strings.Contains(got, `<a href="/search?wd=x&amp;page=3" rel="next" data-page-nav="1">下一页</a>`) {
 		t.Errorf("next link missing or unescaped:\n%s", got)
 	}
 	if !strings.Contains(got, "第 2 / 3 页") {
@@ -232,11 +232,11 @@ func TestRenderSearchPagination(t *testing.T) {
 
 	// Boundary: page 1 disables prev; page == total disables next.
 	first := render(t, SearchPage{SiteName: "默认站", Page: 1, TotalPages: 3, Prev: "/search?wd=x&page=1", Next: "/search?wd=x&page=2"})
-	if !strings.Contains(first, `rel="prev" class="btns_disad"`) {
+	if !strings.Contains(first, `rel="prev" data-page-nav="-1" class="btns_disad"`) {
 		t.Errorf("prev must be disabled on first page:\n%s", first)
 	}
 	last := render(t, SearchPage{SiteName: "默认站", Page: 3, TotalPages: 3, Prev: "/search?wd=x&page=2", Next: "/search?wd=x&page=3"})
-	if !strings.Contains(last, `rel="next" class="btns_disad"`) {
+	if !strings.Contains(last, `rel="next" data-page-nav="1" class="btns_disad"`) {
 		t.Errorf("next must be disabled on last page:\n%s", last)
 	}
 
@@ -244,6 +244,67 @@ func TestRenderSearchPagination(t *testing.T) {
 	single := render(t, SearchPage{SiteName: "默认站", Page: 1, TotalPages: 1})
 	if strings.Contains(single, "vodSearchPagination") || strings.Contains(single, "上一页") {
 		t.Errorf("pager should be absent with a single page:\n%s", single)
+	}
+}
+
+// TestRenderSearchAlternates asserts the hreflang alternates from v11
+// layout/base.twig render as alternate links, each href escaped, and that an
+// empty Alternates slice omits the tags entirely.
+func TestRenderSearchAlternates(t *testing.T) {
+	got := render(t, SearchPage{
+		SiteName: "默认站",
+		Alternates: []Alternate{
+			{Lang: "zh-Hant", Href: "https://example.test/zh-Hant/search?wd=x&by=time"},
+			{Lang: "en", Href: "https://example.test/en/search?wd=x"},
+		},
+	})
+
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hant" href="https://example.test/zh-Hant/search?wd=x&amp;by=time">`) {
+		t.Errorf("zh-Hant alternate link missing or unescaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/search?wd=x">`) {
+		t.Errorf("en alternate link missing:\n%s", got)
+	}
+
+	// No alternates: no alternate tags.
+	bare := render(t, SearchPage{SiteName: "默认站"})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternate tags must be absent when Alternates is empty:\n%s", bare)
+	}
+}
+
+// TestRenderSearchProgressiveEnhancementHooks asserts the default theme's
+// progressive-enhancement hooks are emitted as inert server-side containers and
+// data-* attributes (consumed by the theme script later), still without any
+// <script> dependency so the first screen stays JavaScript-free.
+func TestRenderSearchProgressiveEnhancementHooks(t *testing.T) {
+	got := render(t, SearchPage{
+		SiteName:   "默认站",
+		Keyword:    "合成",
+		Total:      1,
+		Page:       2,
+		TotalPages: 3,
+		Prev:       "/search?wd=合成&page=1",
+		Next:       "/search?wd=合成&page=3",
+	})
+
+	if !strings.Contains(got, `id="vodSearchFallbackPanel" hidden`) {
+		t.Errorf("fallback panel container missing:\n%s", got)
+	}
+	if !strings.Contains(got, `data-vod-latest="6"`) {
+		t.Errorf("fallback panel data-vod-latest hook missing:\n%s", got)
+	}
+	if !strings.Contains(got, `class="ranklist_r clearfix" data-vod-rank="10"`) {
+		t.Errorf("rank rail data-vod-rank hook missing:\n%s", got)
+	}
+	if !strings.Contains(got, `rel="prev" data-page-nav="-1"`) {
+		t.Errorf("prev data-page-nav hint missing:\n%s", got)
+	}
+	if !strings.Contains(got, `rel="next" data-page-nav="1"`) {
+		t.Errorf("next data-page-nav hint missing:\n%s", got)
+	}
+	if strings.Contains(strings.ToLower(got), "<script") {
+		t.Errorf("first screen must stay JavaScript-free:\n%s", got)
 	}
 }
 
@@ -258,6 +319,7 @@ func TestSearchPageJSONContract(t *testing.T) {
 		Description: "关于「合成」的搜索结果。默认站",
 		Canonical:   "https://example.test/search?wd=x",
 		Robots:      "index,follow",
+		Alternates:  []Alternate{{Lang: "zh-Hant", Href: "https://example.test/zh-Hant/search?wd=x"}},
 		Lang:        "zh-Hans",
 		Keyword:     "合成",
 		Total:       2,
@@ -281,6 +343,9 @@ func TestSearchPageJSONContract(t *testing.T) {
 		`"keyword":"合成"`,
 		`"total":2`,
 		`"total_pages":3`,
+		`"robots":"index,follow"`,
+		`"alternates":[{"lang":"zh-Hant","href":"https://example.test/zh-Hant/search?wd=x"}]`,
+		`"lang":"zh-Hans"`,
 		`"by":"time"`,
 		`"sort":{"time":`,
 		`"title":"第一集"`,
