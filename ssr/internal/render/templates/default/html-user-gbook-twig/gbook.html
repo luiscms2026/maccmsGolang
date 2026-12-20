@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="user-gbook-body">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <div id="ui-nav" class="m-nav mobile-nav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title"><span data-lang="ui_9a900e224a">我的留言</span></span>
+      </div>
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout"><span data-lang="user_logout">退出账号</span></a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span data-lang="ui_9a900e224a" class="mb-title">我的留言</span>
+      </div>
+      <div class="co-right co-right-bg">
+        <h2 data-lang="ui_9a900e224a">我的留言</h2>
+        <ul class="comment-list">
+          {{range .Items}}
+          <li class="comment-list__item" data-id="{{.ID}}">
+            <div class="comment-list__content">{{emReplace .Content}}</div>
+            {{if .HasReply}}
+            <div class="comment-list__reply"><strong data-lang="ui_b1dae9bc5c">管理员</strong>：<span class="comment-list__reply-text">{{.Reply}}</span></div>
+            {{end}}
+            <div class="comment-list__meta">
+              <span class="comment-list__time">{{.CreatedAt}}</span>
+            </div>
+          </li>
+          {{else}}
+          <li data-lang="string_pinglun_zanwu" class="empty-state">暂无留言</li>
+          {{end}}
+        </ul>
+        <div class="member-page">
+          {{if .Pager.HasPages}}
+          <ul class="page text-center cleafix" data-member-pager data-page="{{.Pager.CurrentPage}}" data-pagecount="{{.Pager.TotalPages}}">
+            <li><a href="/user/gbook?page=1"{{if le .Pager.CurrentPage 1}} class="btns-disad"{{end}} data-lang="string_home">首页</a></li>
+            <li><a href="/user/gbook?page={{.Pager.PrevPage}}"{{if le .Pager.CurrentPage 1}} class="btns-disad"{{end}} data-lang="string_syy" data-pager-prev>上一页</a></li>
+            {{range .Pager.Pages}}<li class="hidden-xs{{if eq . $.Pager.CurrentPage}} active{{end}}"><a href="/user/gbook?page={{.}}">{{.}}</a></li>
+            {{end}}
+            <li class="hidden-xs active"><span class="num btns-disad">{{.Pager.CurrentPage}}/{{.Pager.TotalPages}}</span></li>
+            <li><a href="/user/gbook?page={{.Pager.NextPage}}"{{if ge .Pager.CurrentPage .Pager.TotalPages}} class="btns-disad"{{end}} data-lang="string_xyy" data-pager-next>下一页</a></li>
+            <li><a href="/user/gbook?page={{.Pager.TotalPages}}"{{if ge .Pager.CurrentPage .Pager.TotalPages}} class="btns-disad"{{end}} data-lang="string_last_page">尾页</a></li>
+          </ul>
+          {{end}}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
