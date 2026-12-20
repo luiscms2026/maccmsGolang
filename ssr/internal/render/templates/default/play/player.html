@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<title>{{.PlayerTitleOr}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+<meta name="theme-color" content="#40cc92">
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; color: #fff; }
+  #player-panel, #player-panel .MacPlayer { width: 100%; height: 100%; }
+  .player_showtry { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .85); color: #fff; text-align: center; font: 14px/1.8 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .player_showtry a { display: inline-block; margin: 8px 6px 0; padding: 4px 16px; border-radius: 4px; background: #f60; color: #fff; text-decoration: none; }
+</style>
+</head>
+<body class="player-page-body">
+<div id="player-panel" data-vod-id="{{.Vod.ID}}" data-sid="{{.Source.SID}}" data-nid="{{.Episode.NID}}" data-flag="{{.Source.From}}" data-player-js="{{.PlayerJS}}" data-play-url="{{.Episode.URL}}">
+{{if .Episode.URL}}
+  <div class="play-player-fallback">播放器加载中…</div>
+{{else}}
+  <div class="play-player-empty" role="alert"><p>暂无播放地址</p></div>
+{{end}}
+</div>
+{{if gt .Vod.Trysee 0}}
+<template id="player-showtry-tpl">
+  <div class="player_showtry" id="player-showtry">
+    <div class="player_popeom">
+      <p class="sk-time"><span>试看</span> {{.Vod.Trysee}} <span>分钟结束</span></p>
+      {{if .Vod.PlayPoints}}
+      <p class="sk-smm">完整观看本影片需要花费 {{.Vod.PlayPoints}} 金币，请支付后观看</p>
+      <p class="sk-actions"><a href="/user/buy" target="_blank">马上充值</a></p>
+      {{else}}
+      <p class="sk-smm"><span>完整观看本影片需要升级会员组，请升级后观看</span></p>
+      <p class="sk-actions"><a href="/user/upgrade" target="_blank">马上升级</a><a href="/user/index" target="_blank">会员中心</a></p>
+      {{end}}
+    </div>
+  </div>
+</template>
+{{end}}
+</body>
+</html>
