@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta property="og:type" content="video.other">
+{{if .SocialTitleOr}}<meta property="og:title" content="{{.SocialTitleOr}}">{{end}}
+{{if .Description}}<meta property="og:description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Pic}}<meta property="og:image" content="{{.Vod.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+{{if .SocialTitleOr}}<meta name="twitter:title" content="{{.SocialTitleOr}}">{{end}}
+{{if .Description}}<meta name="twitter:description" content="{{.Description}}">{{end}}
+{{if .Vod.Pic}}<meta name="twitter:image" content="{{.Vod.Pic}}">{{end}}
+<meta name="theme-color" content="#40cc92">
+<meta name="referrer" content="no-referrer-when-downgrade">
+</head>
+<body class="play-page-body">
+<div id="play_page" class="play_page">
+{{if .Error}}
+<main class="site-main"><div class="container">
+  <div class="play-error" role="alert">
+    <h1 class="play-error__title">播放页暂时无法加载</h1>
+    <p class="play-error__msg">{{.Error}}</p>
+  </div>
+</div></main>
+{{else}}
+<main class="site-main">
+  <div class="container">
+    <div class="play_box play_video">
+      <div class="player_video embed-responsive">
+        {{if .Gate.IsClosed}}
+        <div class="play_tips play-tips--closed" role="alert"><h3>应版权方要求！本片相关资源已关闭！</h3></div>
+        {{else if .Gate.IsEmbed}}
+        <div class="MacPlayer play-iframe" style="width:100%;height:100%;">
+          <iframe src="{{.Gate.PlayerURL}}" title="{{.Vod.Name}}" style="width:100%;height:100%;" frameborder="0" scrolling="no" allowfullscreen="allowfullscreen"></iframe>
+        </div>
+        {{else if .Gate.IsRestricted}}
+        <div class="play_tips lock_tips popedom-play-gate-wrap" role="alert">
+          <p class="lock_tips__title">这部分内容需要会员才能观看哦～</p>
+          <p class="lock_tips__subtitle">开通会员即可畅享全部精彩内容，感谢您的支持</p>
+          {{if .Gate.Points}}
+          <p class="lock_tips__points">可选选择金币单次购买（{{.Gate.Points}} 金币）</p>
+          <p class="lock_tips__points-alt">或升级会员畅看全站内容</p>
+          <div class="lock_tips__actions">
+            <a class="lock-buy" href="/user/index">确认购买</a>
+            <a class="lock-upgrade" href="/user/upgrade">升级会员</a>
+          </div>
+          {{else}}
+          <p class="lock_tips__upgrade">本内容需会员观看，请升级会员后即可观看</p>
+          <div class="lock_tips__actions">
+            <a class="lock-upgrade" href="/user/upgrade">升级会员</a>
+          </div>
+          {{end}}
+        </div>
+        {{else}}
+        <div id="player-panel" class="play-player-panel"
+             data-vod-id="{{.Vod.ID}}" data-sid="{{.Source.SID}}" data-nid="{{.Episode.NID}}"
+             data-flag="{{.Source.From}}" data-player-js="{{.PlayerJS}}" data-play-url="{{.Episode.URL}}">
+          <div class="play-player-fallback">播放器加载中…</div>
+        </div>
+        {{end}}
+      </div>
+
+      <div class="play_but">
+        <ul class="play-but-strip clearfix">
+          {{if .Prev}}<li class="play-but-item"><a class="js-play-link-pre" rel="prev" href="{{.Prev.HrefOr}}"><span>上集</span>{{if .Prev.Name}} {{.Prev.Name}}{{end}}</a></li>{{end}}
+          {{if .Next}}<li class="play-but-item"><a class="js-play-link-next" rel="next" href="{{.Next.HrefOr}}"><span>下集</span>{{if .Next.Name}} {{.Next.Name}}{{end}}</a></li>{{end}}
+        </ul>
+      </div>
+    </div>
+
+    <div class="play_box" x-data="{ intro: true }">
+      <div class="pannel play_pan clearfix">
+        <div class="player_detail detail cblock">
+          <div class="video_title fl">
+            <h1 class="title margin_0">{{.Vod.Name}}</h1>
+          </div>
+          <div class="play_now">
+            <button type="button" class="flip" @click="intro = !intro" :aria-expanded="intro ? 'true' : 'false'">
+              <span x-show="intro">收起</span><span x-show="!intro">简介</span>
+            </button>
+          </div>
+        </div>
+        <div class="play_text">
+          {{if .Vod.Score}}<span class="text_score">{{printf "%.1f" .Vod.Score}}<span class="split_line"></span></span>{{end}}
+          {{if .Vod.Year}}<span>{{.Vod.Year}}</span>{{end}}
+          {{if .Vod.Area}}<span>{{.Vod.Area}}</span>{{end}}
+          {{if .Vod.ClassesText}}<span>{{.Vod.ClassesText}}</span>{{end}}
+          {{if .Vod.TypeName}}<span class="fenlei">{{.Vod.TypeName}}</span>{{end}}
+        </div>
+        {{if .Vod.DownSources}}
+        <div class="text_muted pull_right">
+          <a class="down-link" href="{{(index .Vod.DownSources 0).HrefOr}}" title="下载"><span>下载</span></a>
+        </div>
+        {{end}}
+        <div class="panel play_content" x-show="intro">
+          {{if .Vod.Director}}<p><span>导演：</span>{{.Vod.Director}}</p>{{end}}
+          {{if .Vod.Actor}}<p><span>主演：</span>{{.Vod.Actor}}</p>{{end}}
+          {{if .Vod.Content}}<p>{{.Vod.Content}}</p>{{end}}
+          {{if and (not .Vod.Director) (not .Vod.Actor) (not .Vod.Content)}}<p><span>暂无</span></p>{{end}}
+        </div>
+      </div>
+    </div>
+
+    <div class="pannel clearfix" id="bofy">
+      <div class="pannel_head pannel_head--vod-playlist clearfix">
+        <h3 class="title">播放列表</h3>
+      </div>
+      <div class="tabs playlist">
+        {{if .Vod.PlaySources}}
+        <div class="wrapper_fl xl" id="hl01">
+          <ul class="title_nav" role="tablist">
+            {{range .Vod.PlaySources}}
+            {{if eq .SID $.Source.SID}}
+            <li class="tab-play active" role="tab" aria-selected="true"><a href="#" aria-current="page" class="playnow_info">{{.ShowNameOr}}{{if .Note}} · {{.Note}}{{end}}</a></li>
+            {{else}}
+            <li class="tab-play" role="tab" aria-selected="false"><a href="{{.TabHrefOr}}">{{.ShowNameOr}}{{if .Note}} · {{.Note}}{{end}}</a></li>
+            {{end}}
+            {{end}}
+          </ul>
+        </div>
+        {{if .Source.Episodes}}
+        <div class="content show" x-data="{ expanded: false }">
+          <ul class="content_playlist list_scroll" id="playlistbox">
+            {{range $i, $e := .Source.Episodes}}
+            <li{{if eq $e.NID $.Episode.NID}} class="active"{{end}}{{if ge $i 6}} x-show="expanded"{{end}}><a href="{{$e.HrefOr}}">{{$e.Name}}</a></li>
+            {{end}}
+          </ul>
+          {{if gt (len .Source.Episodes) 6}}
+          <button type="button" class="vod-playlist-expand" x-show="!expanded" @click="expanded = true">展开全部</button>
+          {{end}}
+        </div>
+        {{else}}
+        <div class="content show"><div class="list_tips">暂无剧集</div></div>
+        {{end}}
+        {{else}}
+        <div class="content show"><div class="list_tips">暂无剧集</div></div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</main>
+{{end}}
+</div>
+<script defer src="/theme/default/js/alpine.min.js"></script>
+</body>
+</html>
