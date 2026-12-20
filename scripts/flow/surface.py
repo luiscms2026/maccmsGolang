@@ -8,6 +8,31 @@ without interfering. This replaces the old "survey finds service slices" model.
 from pathlib import Path
 import re
 
+_EVIDENCE = None
+
+
+def load_evidence(docs_root):
+    """Load command/table -> v11 reference (file:line) from the raw TSVs, so task
+    specs carry the exact PHP/twig/migration source to mirror."""
+    global _EVIDENCE
+    if _EVIDENCE is not None:
+        return _EVIDENCE
+    ev = {'command': {}, 'table': {}}
+    p = Path(docs_root) / 'reference' / 'raw' / 'commands.tsv'
+    if p.exists():
+        for line in p.read_text().splitlines()[1:]:
+            parts = line.split('\t')
+            if len(parts) >= 3:
+                ev['command'][parts[1]] = parts[2]
+    p = Path(docs_root) / 'reference' / 'raw' / 'tables.tsv'
+    if p.exists():
+        for line in p.read_text().splitlines()[1:]:
+            parts = line.split('\t')
+            if len(parts) >= 2:
+                ev['table'][parts[0]] = parts[1]
+    _EVIDENCE = ev
+    return ev
+
 # surface -> (worktree subdir, priority). Lower priority dispatches first.
 SURFACES = [
     ("page", "worktrees-page", 0),
@@ -52,10 +77,11 @@ def slug(s):
     return s or 'item'
 
 
-def task_for(item):
+def task_for(item, ev=None):
     """Map a backlog item to (surface, path, goal). The path is the write scope;
-    the goal carries the v11 reference. Returns None when the item cannot be
-    mapped (never silently drop it — the caller must record it)."""
+    the goal carries the v11 reference (file:line) from ev when available.
+    Returns None when the item cannot be mapped."""
+    ev = ev or {}
     kind = item["kind"]
     if kind == "PAGE":
         theme, action, page_type = item["theme"], item["action"], item["page_type"]
@@ -69,14 +95,18 @@ def task_for(item):
                 f"实现 {theme} 主题模板 {tpath}（v11 对应 twig），对齐标签/属性/转义。末行 IMPLEMENTED。")
     if kind == "COMMAND":
         name, domain = item["name"], item["domain"]
+        ref = ev.get('command', {}).get(name, '')
+        refs = f"，v11 参考 {ref}" if ref else ""
         return ("command",
                 f"server/service/jobs/{slug(name)}",
-                f"实现命令 {name}（域 {domain}，v11 对应命令）：真实处理器，fail-closed 不伪报成功；注册进 schedule 由整合人串行接线。末行 IMPLEMENTED。")
+                f"实现命令 {name}（域 {domain}{refs}）：真实处理器，fail-closed 不伪报成功；注册进 schedule 由整合人串行接线。末行 IMPLEMENTED。")
     if kind == "TABLE":
         name = item["name"]
+        ref = ev.get('table', {}).get(name, '')
+        refs = f"（v11 迁移 {ref}）" if ref else "（v11 对应迁移）"
         return ("table",
                 f"server/service/schema/{slug(name)}",
-                f"建表 {name}（v11 对应迁移）：版本化 DDL，结构对齐 v11；注册进 businessMigrations 由整合人串行接线。末行 IMPLEMENTED。")
+                f"建表 {name}{refs}：版本化 DDL，结构对齐 v11；注册进 businessMigrations 由整合人串行接线。末行 IMPLEMENTED。")
     if kind == "COMPONENT":
         cpath = item["path"]
         return ("component",
@@ -116,12 +146,13 @@ def group_for(item):
     return _SURFACE_GROUP.get(task_for(item)[0] if task_for(item) else "", "A")
 
 
-def seed(items):
+def seed(items, docs_root=None):
     """Map backlog items to a jobs dict keyed by a stable surface-scoped id,
     each with a 'surface' field so the dispatcher can pick the worktree."""
+    ev = load_evidence(docs_root) if docs_root else {}
     jobs = {}
     for i, item in enumerate(items):
-        mapped = task_for(item)
+        mapped = task_for(item, ev)
         if mapped is None:
             continue
         surface, path, goal = mapped
@@ -133,16 +164,17 @@ def seed(items):
     return jobs
 
 
-def seed_into(state, items):
+def seed_into(state, items, docs_root=None):
     """Seed the surface backlog into state['jobs'] under the F-prefix keys, and
     mark surface mode so the legacy service-slice survey never runs. Idempotent:
     a second call returns 0 and never resets already-integrated F-tasks."""
     if state.get('surface_mode'):
         return 0
+    ev = load_evidence(docs_root) if docs_root else {}
     jobs = state.setdefault('jobs', {})
     added = 0
     for i, item in enumerate(items):
-        mapped = task_for(item)
+        mapped = task_for(item, ev)
         if mapped is None:
             continue
         surface_name, path, goal = mapped

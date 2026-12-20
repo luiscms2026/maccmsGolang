@@ -104,7 +104,7 @@ def main():
         # owns its own worktree (see run.develop), so surfaces never interfere.
         import surface as surface_mod
         items = surface_mod.read_backlog(run.root/'docs/reference/backlog.tsv')
-        added = surface_mod.seed_into(state, items)
+        added = surface_mod.seed_into(state, items, run.root/'docs')
         run.checkpoint()
         print('FLOW_SURFACE: seeded %d backlog jobs (surfaces isolated)' % added, flush=True)
     close=run.old.close
