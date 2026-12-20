@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}" data-lang-enabled="{{.LangEnabled}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=EmulateIE10">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="/pwa/manifest.json">
+<meta name="theme-color" content="#40cc92">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon-precomposed" sizes="180x180" href="/theme/default/images/ios_fav.png">
+<link rel="shortcut icon" href="/theme/default/images/favicon.ico" type="image/x-icon">
+<link rel="stylesheet" href="/theme/default/asset/css/user-head-early.css">
+<link rel="stylesheet" href="/theme/default/asset/css/black.css" id="macThemeDarkSheet" disabled>
+<link rel="stylesheet" href="/theme/default/asset/css/user-head-main.css">
+<link rel="stylesheet" href="/theme/default/asset/css/auth-ui.css">
+<style>@media (max-width:819.98px){html{font-size:40px!important}}</style>
+</head>
+<body id="reg" class="auth-ui auth-ui-page">
+{{if .HasLangSwitch}}
+<div class="auth-page-lang-switch" role="group" aria-label="Language" data-testid="auth-lang-switch">
+{{range .Langs}}<button type="button" class="lang{{if eq .Code $.LangValue}} is-active{{end}}" lang="{{.Code}}" data-lang-code="{{.Code}}">{{.Label}}</button>
+{{end}}</div>
+{{end}}
+  <div class="show-mobile">
+    <div id="ui-nav" class="m-nav">
+      <a href="/user/findpass" class="btn-left" id="auth_nav_back"><i class="iconfont ico-right">&#xe625;</i></a>
+      <span class="mb-title">{{if .IsPhone}}<span data-lang="user_phone">手机</span>{{else}}<span data-lang="user_place_email1">邮箱</span>{{end}}<span data-lang="user_zhaohuimima">找回密码</span></span>
+    </div>
+  </div>
+  <div class="auth-page-layout">
+    <div class="auth-page-hero"></div>
+    <div class="auth-page-form">
+      <div class="reg-w auth-shell">
+        <div class="reg-logo auth-logo">
+          <div class="mac-logo mac-logo--head-pending">
+            <a title="{{.SiteName}}" class="logo logo_b white_logo" href="/">
+              <span class="mac-logo-lottie" data-mac-logo-lottie="1" data-mac-logo-lottie-url="/theme/default/asset/lottie/logo/logo.json" aria-hidden="true"></span>
+            </a>
+            <a title="{{.SiteName}}" class="logo logo_b black_logo" style="display:none;" href="/">
+              <span class="mac-logo-lottie" data-mac-logo-lottie="1" data-mac-logo-lottie-url="/theme/default/asset/lottie/logo/logo-black.json" aria-hidden="true"></span>
+            </a>
+          </div>
+        </div>
+
+        <form method="post" id="fm" class="auth-panel" action="" data-findpass-channel="{{.Channel}}">
+          {{if .IsPhone}}
+          <div class="auth-field-label"><span data-lang="user_phone">手机</span></div>
+          <div class="reg-group">
+            <input type="tel" id="to" name="phone" class="reg-control" data-placeholder="ui_06050ba393" placeholder="请输入您绑定的手机" autocomplete="tel">
+          </div>
+          {{else}}
+          <div class="auth-field-label"><span data-lang="user_place_email1">邮箱</span></div>
+          <div class="reg-group">
+            <input type="email" id="to" name="email" class="reg-control" data-placeholder="string_login_yx" placeholder="请输入您绑定的邮箱" autocomplete="email">
+          </div>
+          {{end}}
+          <p class="error-tip" id="error_tip_send"></p>
+          <input type="button" id="btn_send" class="btn-brand btn-sub auth-page-btn" data-value="btn_fsyzm" value="发送验证码">
+        </form>
+
+        <form method="post" id="fm2" class="auth-panel" action="" style="display:none">
+          <div class="auth-field-label"><span data-lang="user_yanzhengma">验证码</span></div>
+          <div class="reg-group">
+            {{if .IsPhone}}
+            <input type="text" id="code" name="code" class="reg-control" data-placeholder="user_place_code_phone" placeholder="请输入手机收到的验证码" autocomplete="one-time-code">
+            {{else}}
+            <input type="text" id="code" name="code" class="reg-control" data-placeholder="user_place_code_email" placeholder="请输入邮箱收到的验证码" autocomplete="one-time-code">
+            {{end}}
+          </div>
+          <div class="auth-field-label"><span data-lang="user_xmm">新密码</span></div>
+          <div class="reg-group auth-pwd-group">
+            <input type="password" id="user_pwd" name="password" class="reg-control" data-placeholder="user_place_xmm" placeholder="请输入新密码" autocomplete="new-password">
+          </div>
+          <div class="auth-field-label"><span data-lang="string_login_qrmm">确认密码</span></div>
+          <div class="reg-group auth-pwd-group">
+            <input type="password" id="user_pwd2" name="password2" class="reg-control" data-placeholder="user_place_querenmm" placeholder="请输入您的确认密码" autocomplete="new-password">
+          </div>
+          <p class="error-tip" id="error_tip_reset"></p>
+          <input type="button" id="btn_submit" class="btn-brand btn-sub auth-page-btn" data-value="btn_czmm" value="重置密码">
+        </form>
+
+        <div class="reg-ts">
+          <a href="/user/login" class="mac_user" data-lang="user_zjdengl">直接登录</a>
+          <a href="/user/findpass" data-lang="user_ybbzh">用密保找回</a>
+          {{if .IsPhone}}
+          <a href="/user/findpass-msg?ac=email" data-lang="user_yyxzh">用邮箱找回</a>
+          {{else}}
+          <a href="/user/findpass-msg?ac=phone" data-lang="user_ysjzh">用手机找回</a>
+          {{end}}
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
