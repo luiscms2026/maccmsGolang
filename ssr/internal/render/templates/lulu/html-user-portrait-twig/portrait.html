@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+<link rel="stylesheet" href="{{.MineCSS}}">
+<link rel="stylesheet" href="{{.UserInfoCSS}}">
+</head>
+<body>
+<header class="mine-shell-header" data-mine-compact-bar>
+  <div class="mine-shell-header__inner">
+    <div class="site-header__compact-bar">
+      <a class="site-header__compact-button is-back is-previous" href="/user/info" aria-label="返回上一层" title="返回上一层">
+        {{svgIcon "chevronL" 20}}
+      </a>
+      <strong class="site-header__compact-title">{{.PageTitle}}</strong>
+      <div class="site-header__compact-actions">
+        <button class="site-header__compact-button" type="button" data-k-theme-toggle aria-label="切换主题" title="切换主题">
+          {{svgIcon "moon" 20}}
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+<div class="vv-page-layout lulu-user-info" data-size="content">
+  <div class="k-formpage">
+    <section class="k-formcard">
+      <header class="k-formcard__head">
+        <h1 class="k-formcard__title">{{.PageTitle}}</h1>
+        <p class="k-formcard__desc">{{.DescText}}</p>
+      </header>
+
+      <div class="k-portrait" data-k-portrait-page>
+        <div class="lulu-member-avatar mine-page__avatar k-portrait__stage" data-k-portrait-stage data-mine-avatar>
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="lulu-member-avatar-icon" data-k-portrait-placeholder{{if .HasCustomPortrait}} hidden{{end}} aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z"/></svg>
+          {{if .HasCustomPortrait}}
+          <span class="vv-image vv-image--loaded" data-state="loaded">
+            <img class="vv-image__element lulu-member-avatar__photo" id="macPortraitPreview" src="{{.CustomPortrait}}" alt="" width="120" height="120" loading="eager" decoding="async">
+          </span>
+          {{else}}
+          <img class="lulu-member-avatar__photo" id="macPortraitPreview" hidden alt="" width="120" height="120" decoding="async">
+          {{end}}
+        </div>
+        {{if .PortraitStatus}}
+        <form hx-boost="false" id="macPortraitForm" class="k-form" data-portrait-upload enctype="multipart/form-data" onsubmit="return false;">
+          <label class="k-portrait__file" for="macPortraitFile">
+            <input type="file" id="macPortraitFile" name="file" accept="image/*">
+            <span class="k-portrait__pick">{{.PickText}}</span>
+            <span class="k-portrait__fname" data-k-portrait-fname data-empty="{{.EmptyText}}">{{.EmptyText}}</span>
+          </label>
+          <div class="k-form__actions k-portrait__actions" data-k-portrait-actions{{if not .HasCustomPortrait}} hidden{{end}}>
+            <button type="button" class="k-btn k-btn--ghost" id="macPortraitRemove">{{.ResetText}}</button>
+          </div>
+          <p class="k-form__err" id="macPortraitTip" hidden></p>
+        </form>
+        {{else}}
+        <p class="k-formcard__desc">{{.OffText}}</p>
+        {{end}}
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>
