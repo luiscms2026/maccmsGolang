@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}" data-lang-enabled="{{.LangsEnabled}}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=EmulateIE10">
+<meta name="renderer" content="webkit|ie-comp|ie-stand">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+<meta name="robots" content="noindex,nofollow">
+</head>
+<body id="reg" class="auth-ui auth-ui-page">
+{{if .HasLangSwitch}}
+<div class="auth-page-lang-switch" role="group" aria-label="Language" data-testid="auth-lang-switch">
+{{range .Langs}}  <button type="button" class="lang{{if eq .Code $.Lang}} is-active{{end}}" lang="{{.Code}}" data-lang-code="{{.Code}}">{{.Label}}</button>
+{{end}}</div>
+{{end}}
+<div class="show-mobile">
+  <div id="ui-nav" class="m-nav">
+    <a href="/" class="btn-left" id="auth_nav_back"><i class="iconfont ico-right">&#xe625;</i></a>
+    <span data-lang="user_yhzhuce" class="mb-title">{{text .Texts "user_yhzhuce" "用户注册"}}</span>
+  </div>
+</div>
+<div class="auth-page-layout">
+  <div class="auth-page-hero"></div>
+  <div class="auth-page-form">
+    <div class="reg-w auth-shell">
+      <div class="reg-logo auth-logo"><a href="/" title="{{.SiteName}}">{{.SiteName}}</a></div>
+      <div class="auth-inline-head no-show" id="auth_findpass_head">
+        <a href="/" class="auth-inline-back" id="auth_findpass_back" aria-label="{{text .Texts "auth_back" "返回"}}" data-aria-label="auth_back">
+          <i class="iconfont ico-right">&#xe625;</i>
+        </a>
+        <span data-lang="user_zhaohuimima" class="auth-inline-title" id="auth_inline_title">{{text .Texts "user_zhaohuimima" "找回密码"}}</span>
+      </div>
+
+      <form method="post" id="fm-reg" class="auth-panel auth-panel-reg" action="">
+        <div class="auth-field-label"><span data-lang="user_zhanghao">{{text .Texts "user_zhanghao" "账号"}}</span></div>
+        <div class="reg-group">
+          <input type="text" id="reg_user_name" name="user_name" class="reg-control" placeholder="{{text .Texts "user_place_dlzh" "输入您的登录账号"}}" data-placeholder="user_place_dlzh" autocomplete="username">
+        </div>
+        <div class="auth-field-label"><span data-lang="mall_card_pwd">{{text .Texts "mall_card_pwd" "密码"}}</span></div>
+        <div class="reg-group auth-pwd-group">
+          <input type="password" id="reg_user_pwd" name="user_pwd" class="reg-control" placeholder="{{text .Texts "user_place_mm" "输入您的登录密码"}}" data-placeholder="user_place_mm" autocomplete="new-password">
+          <span class="auth-pwd-eye" data-target="#reg_user_pwd" role="button" tabindex="0" aria-label="{{text .Texts "auth_pwd_toggle_aria" "显示或隐藏密码"}}" data-aria-label="auth_pwd_toggle_aria"></span>
+        </div>
+        <div class="auth-field-label"><span data-lang="string_login_qrmm">{{text .Texts "string_login_qrmm" "确认密码"}}</span></div>
+        <div class="reg-group auth-pwd-group">
+          <input type="password" id="reg_user_pwd2" name="user_pwd2" class="reg-control" placeholder="{{text .Texts "user_place_querenmm" "请输入您的确认密码"}}" data-placeholder="user_place_querenmm" autocomplete="new-password">
+          <span class="auth-pwd-eye" data-target="#reg_user_pwd2" role="button" tabindex="0" aria-label="{{text .Texts "auth_pwd_toggle_aria" "显示或隐藏密码"}}" data-aria-label="auth_pwd_toggle_aria"></span>
+        </div>
+        <div class="auth-field-label"><span data-lang="user_invite_code_optional">{{text .Texts "user_invite_code_optional" "邀请码（可选）"}}</span></div>
+        <div class="reg-group">
+          <input type="text" class="reg-control" id="invite_code" name="invite_code" placeholder="{{text .Texts "user_place_invite_code_optional" "请输入邀请码（可选）"}}" data-placeholder="user_place_invite_code_optional" value="{{.InviteCode}}" autocomplete="off">
+        </div>
+        <input type="hidden" id="reg_inviter_uid" value="{{.InviterUID}}">
+        {{if .HasMsgChannel}}
+        <div class="auth-field-label" data-lang="{{if .IsPhone}}user_sjhm{{else}}user_yxdz{{end}}">{{if .IsPhone}}{{text .Texts "user_sjhm" "手机号码"}}{{else}}{{text .Texts "user_yxdz" "邮箱地址"}}{{end}}</div>
+        <div class="reg-group">
+          <input type="text" class="reg-control w150" id="reg_to" name="to" data-channel="{{.RegConfig.MsgChannel}}" placeholder="{{if .IsPhone}}{{text .Texts "user_place_shouji" "请输入手机号码"}}{{else}}{{text .Texts "user_place_email" "请输入邮箱"}}{{end}}" data-placeholder="{{if .IsPhone}}user_place_shouji{{else}}user_place_email{{end}}" autocomplete="{{if .IsPhone}}tel{{else}}email{{end}}">
+          <input type="button" class="fr m-hi reg-yzm" id="btn_send_sms" data-value="btn_fsyzm" value="{{text .Texts "btn_fsyzm" "发送验证码"}}">
+        </div>
+        <div class="auth-field-label" data-lang="{{if .IsPhone}}ui_eb76c0623e{{else}}ui_fc97c258ee{{end}}">{{if .IsPhone}}{{text .Texts "ui_eb76c0623e" "短信验证码"}}{{else}}{{text .Texts "ui_fc97c258ee" "邮件验证码"}}{{end}}</div>
+        <div class="reg-group">
+          <input type="text" class="reg-control" id="reg_code" name="code" placeholder="{{text .Texts "ui_55c691a941" "请输入您收到的验证码"}}" data-placeholder="ui_55c691a941" autocomplete="one-time-code">
+        </div>
+        {{end}}
+        {{if .HasVerify}}
+        <div class="auth-field-label"><span data-lang="user_yanzhengma">{{text .Texts "user_yanzhengma" "验证码"}}</span></div>
+        <div class="reg-group verify_code">
+          <input type="text" class="reg-control w150" id="verify_reg" name="verify" placeholder="{{text .Texts "user_place_yanzm" "请输入您的验证码"}}" data-placeholder="user_place_yanzm">
+          <img class="fr m-hi" id="verify_img_reg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="{{text .Texts "string_click_refresh" "单击刷新"}}" data-alt="string_click_refresh" title="{{text .Texts "string_click_refresh" "单击刷新"}}" data-title="string_click_refresh">
+        </div>
+        {{end}}
+        <p class="error-tip" id="error_tip_reg"></p>
+        <input type="button" id="btn_submit_reg" class="btn-brand btn-sub auth-page-btn" data-value="btn_lijizhuce" value="{{text .Texts "btn_lijizhuce" "立即注册"}}">
+      </form>
+
+      <form method="post" id="fm-findpass" class="auth-panel auth-panel-findpass no-show" action="">
+        <div class="auth-field-label"><span data-lang="user_zhanghao">{{text .Texts "user_zhanghao" "账号"}}</span></div>
+        <div class="reg-group">
+          <input type="text" id="find_user_name" name="user_name" class="reg-control" placeholder="{{text .Texts "user_place_dlzh" "输入您的登录账号"}}" data-placeholder="user_place_dlzh">
+        </div>
+        <div class="auth-field-label"><span data-lang="user_mbwt">{{text .Texts "user_mbwt" "密保问题"}}</span></div>
+        <div class="reg-group">
+          <input type="text" id="find_user_question" name="user_question" class="reg-control" placeholder="{{text .Texts "user_place_mbwentyi" "请输入您的密保问题"}}" data-placeholder="user_place_mbwentyi">
+        </div>
+        <div class="auth-field-label"><span data-lang="user_mbda">{{text .Texts "user_mbda" "密保答案"}}</span></div>
+        <div class="reg-group">
+          <input type="text" id="find_user_answer" name="user_answer" class="reg-control" placeholder="{{text .Texts "user_place_mbdaan" "请输入您的密保答案"}}" data-placeholder="user_place_mbdaan">
+        </div>
+        <div class="auth-field-label"><span data-lang="user_xmm">{{text .Texts "user_xmm" "新密码"}}</span></div>
+        <div class="reg-group auth-pwd-group">
+          <input type="password" id="find_user_pwd" name="user_pwd" class="reg-control" placeholder="{{text .Texts "user_place_xmm" "请输入新密码"}}" data-placeholder="user_place_xmm" autocomplete="new-password">
+          <span class="auth-pwd-eye" data-target="#find_user_pwd" role="button" tabindex="0" aria-label="{{text .Texts "auth_pwd_toggle_aria" "显示或隐藏密码"}}" data-aria-label="auth_pwd_toggle_aria"></span>
+        </div>
+        <div class="auth-field-label"><span data-lang="string_login_qrmm">{{text .Texts "string_login_qrmm" "确认密码"}}</span></div>
+        <div class="reg-group auth-pwd-group">
+          <input type="password" id="find_user_pwd2" name="user_pwd2" class="reg-control" placeholder="{{text .Texts "user_place_querenmm" "请输入您的确认密码"}}" data-placeholder="user_place_querenmm" autocomplete="new-password">
+          <span class="auth-pwd-eye" data-target="#find_user_pwd2" role="button" tabindex="0" aria-label="{{text .Texts "auth_pwd_toggle_aria" "显示或隐藏密码"}}" data-aria-label="auth_pwd_toggle_aria"></span>
+        </div>
+        <div class="auth-field-label"><span data-lang="user_yanzhengma">{{text .Texts "user_yanzhengma" "验证码"}}</span></div>
+        <div class="reg-group verify_code">
+          <input type="text" class="reg-control w150" id="verify_findpass" name="verify" placeholder="{{text .Texts "user_place_yanzm" "请输入您的验证码"}}" data-placeholder="user_place_yanzm">
+          <img class="fr m-hi" id="verify_img_findpass" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="{{text .Texts "string_click_refresh" "单击刷新"}}" data-alt="string_click_refresh" title="{{text .Texts "string_click_refresh" "单击刷新"}}" data-title="string_click_refresh">
+        </div>
+        <p class="error-tip" id="error_tip_findpass"></p>
+        <input type="button" id="btn_submit_findpass" class="btn-brand btn-sub auth-page-btn" data-value="btn_ljzh" value="{{text .Texts "btn_ljzh" "立即找回"}}">
+      </form>
+
+      <div class="auth-bottom-row auth-bottom-reg">
+        <span data-lang="user_qudl">{{text .Texts "user_qudl" "已有账号，去登录"}}</span>
+        <a data-lang="user_yhdl" href="/user/login" id="switch_to_login">{{text .Texts "user_yhdl" "用户登录"}}</a>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
