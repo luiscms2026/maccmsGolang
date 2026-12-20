@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+<link rel="stylesheet" href="{{.MineCSS}}">
+<link rel="stylesheet" href="{{.UserPayCSS}}">
+</head>
+<body>
+<header class="mine-shell-header" data-mine-compact-bar>
+  <div class="mine-shell-header__inner">
+    <div class="site-header__compact-bar">
+      <a class="site-header__compact-button is-back is-previous" href="/user/buy" aria-label="返回上一层" title="返回上一层">
+        {{svgIcon "chevronL" 20}}
+      </a>
+      <strong class="site-header__compact-title">微信支付</strong>
+      <div class="site-header__compact-actions">
+        <button class="site-header__compact-button" type="button" data-k-theme-toggle aria-label="切换主题" title="切换主题">
+          {{svgIcon "moon" 20}}
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="vv-page-layout recharge-page weixin-pay" data-size="content" data-mac-payment-weixin data-code-url="{{.CodeURL}}">
+  <header class="recharge-page__header">
+    <div>
+      <h1>打开微信，扫码支付</h1>
+      <p>请使用微信扫描下方二维码完成支付</p>
+    </div>
+  </header>
+  <section class="recharge-page__card">
+    <div class="pay-page__summary">
+      <div class="pay-page__row"><span>订单编号</span><strong>{{.Payment.OutTradeNo}}</strong></div>
+      <div class="pay-page__row"><span>订单金额</span><strong class="is-price">{{.Payment.TotalFee}} 元</strong></div>
+    </div>
+    <div id="weixin_qrcode" class="weixin-pay__qr" aria-label="微信支付二维码"></div>
+    <p class="recharge-page__hint">支付完成后，金币将记入钱包。可在充值记录中核对订单状态。</p>
+    <a class="recharge-page__primary" href="/user/orders" style="margin-top:16px">查看充值记录</a>
+  </section>
+</div>
+</body>
+</html>
