@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="manga-show-body">
+<div class="site-head-wrap">
+<header class="site-head">
+<a class="site-name" href="/">{{.SiteName}}</a>
+</header>
+</div>
+<main class="site-main">
+<div class="mac-catalog-show mac-catalog-show--filter-collapsed" data-mid="12" data-type-id="0">
+  <div class="mac-catalog-filter-head__sort">
+    <div class="mac-catalog-filter-head__sort-inner">
+      <ul class="screen_list">
+        <li><a href="{{.Pager.Base}}?order=time">最新</a></li>
+        <li><a href="{{.Pager.Base}}?order=hits">人气</a></li>
+        <li><a href="{{.Pager.Base}}?order=score">评分</a></li>
+      </ul>
+      <span class="sx_total">共有 <em class="mac_total">{{.Pager.Total}}</em>{{.TotalUnit}}</span>
+    </div>
+  </div>
+
+  <div class="pannel mac-catalog-show__panel clearfix">
+    {{if .HasError}}
+    <div class="mac-catalog-show__error" role="alert">
+      <div class="no-data">
+        <div class="nodata-img"></div>
+        <p class="nodata-txt">{{.Error}}</p>
+      </div>
+    </div>
+    {{else if .HasItems}}
+    <ul class="vodlist mac-catalog-show__grid vod-show-grid">
+      {{range .Items}}
+      <li class="vodlist_item vod-show-item">
+        <a class="vodlist_thumb vod-show_thumb" href="{{.URL}}" title="{{.Title}}">
+          {{if .HasShowThumb}}<img src="{{.Pic}}" alt="{{.Title}}" loading="lazy">{{end}}
+          {{if .Remarks}}<span class="pic_text">{{.Remarks}}</span>{{end}}
+        </a>
+        <div class="vodlist_titbox vod-show_titbox">
+          <p class="vodlist_title vod-show_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></p>
+          <p class="vodlist_sub vod-show_sub">{{.ShowSub}}</p>
+        </div>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <div class="mac-catalog-show__empty">
+      <div class="no-data">
+        <div class="nodata-img"></div>
+        <p class="nodata-txt">暂无内容~~</p>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</div>
+</main>
+{{if and (not .HasError) .Pager.HasPages}}
+<nav class="mac-paging" aria-label="分页">
+  <ul class="page">
+    <li><a href="{{.Pager.Base}}?page=1"{{if eq .Pager.Page 1}} class="btns_disad"{{end}}>首页</a></li>
+    <li><a href="{{.Pager.Base}}?page={{.Pager.PrevPage}}"{{if eq .Pager.Page 1}} class="btns_disad"{{end}}>上一页</a></li>
+    {{if .Pager.ShowFirstGap}}
+    <li><a href="{{.Pager.Base}}?page=1">1</a></li>
+    <li><span class="btns_disad">...</span></li>
+    {{end}}
+    {{range .Pager.Pages}}
+    <li{{if eq . $.Pager.Page}} class="active"{{end}}><a href="{{$.Pager.Base}}?page={{.}}">{{.}}</a></li>
+    {{end}}
+    {{if .Pager.ShowLastPage}}
+    {{if .Pager.ShowLastGap}}
+    <li><span class="btns_disad">...</span></li>
+    {{end}}
+    <li><a href="{{.Pager.Base}}?page={{.Pager.TotalPages}}">{{.Pager.TotalPages}}</a></li>
+    {{end}}
+    <li><a href="{{.Pager.Base}}?page={{.Pager.NextPage}}"{{if eq .Pager.Page .Pager.TotalPages}} class="btns_disad"{{end}}>下一页</a></li>
+    <li><a href="{{.Pager.Base}}?page={{.Pager.TotalPages}}"{{if eq .Pager.Page .Pager.TotalPages}} class="btns_disad"{{end}}>尾页</a></li>
+  </ul>
+  <div class="page_tips">第 {{.Pager.Page}} / 共 {{.Pager.TotalPages}} 页</div>
+</nav>
+{{end}}
+</body>
+</html>
