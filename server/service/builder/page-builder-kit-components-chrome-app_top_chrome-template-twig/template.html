@@ -1,0 +1,108 @@
+<header class="np2-top{{if .WithChips}} np2-top--with-chips{{end}}" data-component="app_top_chrome">
+  <a class="np2-top__logo" href="{{.HomeHref}}" aria-label="{{.Brand}}">
+    <img class="np2-top__logo-img" src="{{.Logo}}" alt="{{.Brand}}" width="100" height="46" decoding="async">
+  </a>
+
+  <nav class="np2-top__channels" aria-label="频道" data-lang-aria-label="string_type_channel">
+    <a href="{{.HomeHref}}" class="{{if .IsTabHome}}is-on{{end}}"{{if .IsTabHome}} aria-current="page"{{end}} data-lang="string_home">首页</a>
+    <a href="{{.ShortURL}}" class="{{if .IsTabShort}}is-on{{end}}"{{if .IsTabShort}} aria-current="page"{{end}} data-lang="string_short_video">短视频</a>
+    <a href="{{.ArtURL}}" class="{{if .IsTabArt}}is-on{{end}}"{{if .IsTabArt}} aria-current="page"{{end}}{{if .ArtLabel.Lang}} data-lang="{{.ArtLabel.Lang}}"{{end}}>{{.ArtLabel.Name}}</a>
+    <a href="{{.MangaURL}}" class="{{if .IsTabManga}}is-on{{end}}"{{if .IsTabManga}} aria-current="page"{{end}}{{if .MangaLabel.Lang}} data-lang="{{.MangaLabel.Lang}}"{{end}}>{{.MangaLabel.Name}}</a>
+    <a href="{{.RankURL}}" class="{{if .IsTabRank}}is-on{{end}}"{{if .IsTabRank}} aria-current="page"{{end}} data-lang="site_map_rank">排行</a>
+  </nav>
+
+  {{if .WithChips}}
+  <nav class="np2-chips np2-top__chips" aria-label="分类" data-lang-aria-label="string_show_zfl">
+    <a href="{{.ChipHome}}"{{if .IsRecommendChipOn}} class="is-on"{{end}} data-lang="string_vod_recommend">推荐</a>
+    {{if or .IsTabHome .IsTabRank}}
+    <a href="{{.RankURL}}" class="np2-top__chip-rank{{if .IsRankChipOn}} is-on{{end}}" data-lang="site_map_rank">排行</a>
+    {{end}}
+    {{range .Chips}}
+    <a href="{{.TypeURL}}"{{if $.IsChipOn .TypeID}} class="is-on"{{end}}>{{.TypeName}}</a>
+    {{end}}
+  </nav>
+  {{end}}
+
+  {{if .EmbedSearch}}
+  <form class="np2-top__search-form" method="get" action="{{.SearchURL}}" role="search">
+    <span class="np2-top__search-ico-wrap" aria-hidden="true">
+      <img class="np2-top__search-ico" src="{{.SearchIconSrc}}" alt="" width="16" height="16" decoding="async">
+    </span>
+    <input
+      class="np2-top__search-input"
+      type="search"
+      name="wd"
+      value="{{.SearchWD}}"
+      placeholder="搜影片、演员、导演"
+      data-lang-placeholder="string_search_full_hint"
+      enterkeyhint="search"
+      autocomplete="off"
+      aria-label="搜索关键词"
+      data-lang-aria-label="string_search_kw_label"
+      {{if not .SearchWD}}autofocus{{end}}
+    >
+    {{if .SearchWD}}
+    <a class="np2-top__search-clear" href="{{.SearchURL}}" aria-label="清除" data-lang-aria-label="string_clear" data-lang="string_clear">清除</a>
+    {{end}}
+    <button class="np2-top__search-go" type="submit" data-lang="string_search">搜索</button>
+  </form>
+  {{else}}
+  <a class="np2-top__search" href="{{.SearchURL}}">
+    <img class="np2-top__search-ico" src="{{.SearchIconSrc}}" alt="" width="16" height="16" decoding="async">
+    <span data-lang="string_search">搜索</span>
+  </a>
+  {{end}}
+
+  <div class="np2-top__actions">
+    <a class="np2-top__gift" href="{{.BuyURL}}" aria-label="福利" title="福利" data-lang-aria-label="string_welfare" data-lang-title="string_welfare">
+      <img src="{{.GiftIconSrc}}" alt="" width="22" height="22" decoding="async">
+    </a>
+    {{if .User}}
+    <div class="np2-top__user-dd user-dd" data-user-dd>
+      <button type="button" class="np2-top__user user-dd__btn" aria-haspopup="menu" aria-expanded="false" aria-label="用户菜单 {{.User.NickName}}" data-aria-label="pb_user_menu_named" data-lang-vars='{"name": {{jsonEncode .User.NickName}}}'>
+        <svg class="np2-top__user-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M5.8 19c1.4-3 3.6-4.4 6.2-4.4s4.8 1.4 6.2 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div class="user-dd__menu np2-user-dd__menu" role="menu" hidden>
+        <div class="user-dd__head">
+          {{if .User.AvatarSrc}}<img class="user-dd__head-avatar" src="{{.User.AvatarSrc}}" alt="{{.User.NickName}}" width="32" height="32" decoding="async">{{else}}<span class="user-dd__head-avatar pb-avatar-fallback" style="width:32px;height:32px;" role="img" aria-label="{{.User.NickName}}" data-pb-avatar-fallback="1"><svg viewBox="0 0 96 96" width="32" height="32" aria-hidden="true" focusable="false"><circle cx="48" cy="48" r="48" fill="color-mix(in srgb, var(--c-accent) 55%, #ffffff)"/><circle cx="48" cy="36" r="16" fill="#ffffff"/><path d="M16 84c6-18 20-28 32-28s26 10 32 28" fill="#ffffff"/></svg></span>{{end}}
+          <div class="user-dd__head-text">
+            <span class="user-dd__head-name">{{.User.NickName}}</span>
+            {{if .User.GroupName}}
+            <span class="user-dd__head-meta">{{.User.GroupName}}</span>
+            {{end}}
+          </div>
+        </div>
+        <div class="user-dd__menu-group">
+          <a role="menuitem" class="user-dd__item" href="{{.User.UserURL}}">
+            <span class="user-dd__label" data-lang="string_mac_hyzx">会员中心</span>
+          </a>
+          <a role="menuitem" class="user-dd__item" href="{{.User.FavsURL}}">
+            <span class="user-dd__label" data-lang="string_user_fav">我的收藏</span>
+          </a>
+          <a role="menuitem" class="user-dd__item" href="{{.User.PlaysURL}}">
+            <span class="user-dd__label" data-lang="string_play_history">播放记录</span>
+          </a>
+          <a role="menuitem" class="user-dd__item" href="{{.User.InfoURL}}">
+            <span class="user-dd__label" data-lang="user_zlxg">资料修改</span>
+          </a>
+        </div>
+        <div class="user-dd__menu-foot">
+          <a role="menuitem" class="user-dd__item user-dd__item--logout" href="{{.User.LogoutURL}}">
+            <span class="user-dd__label" data-lang="string_user_logout">退出登录</span>
+          </a>
+        </div>
+      </div>
+    </div>
+    {{else}}
+    <a class="np2-top__user" href="#login" data-auth-open="login" aria-label="登录" title="登录" data-lang-aria-label="user_btn_dl" data-lang-title="user_btn_dl">
+      <svg class="np2-top__user-ico" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+        <circle cx="12" cy="9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M5.8 19c1.4-3 3.6-4.4 6.2-4.4s4.8 1.4 6.2 4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </a>
+    {{end}}
+  </div>
+</header>
