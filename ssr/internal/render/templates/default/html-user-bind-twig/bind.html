@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="user-info-page-wrap user-bind-page-wrap">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title">
+          <span data-lang="user_binding">绑定</span>
+          <span data-lang="{{.ChannelLangKey}}">{{.ChannelLabel}}</span>
+        </span>
+      </div>
+      <div class="co-right co-right-bg">
+        <h2 class="bind-page-title-pc">
+          <span data-lang="user_binding">绑定</span>
+          <span data-lang="{{.ChannelLangKey}}">{{.ChannelLabel}}</span>
+        </h2>
+        <div id="tab">
+          <div id="listCon">
+            <div class="cur bind-page-card" id="userBindRoot"
+              data-url-bindmsg="/api/user/bind/send-code"
+              data-url-bind="/api/user/bind"
+              data-url-info="/user/info"
+              data-readonly="{{if .Readonly}}1{{else}}0{{end}}">
+              {{if .Readonly}}
+              <p class="bind-tip"><span data-lang="{{.AlreadyBoundLangKey}}">{{.AlreadyBoundTip}}</span></p>
+              <div class="bind-row">
+                <span class="xiang"><span data-lang="{{.ChannelLangKey}}">{{.ChannelLabel}}</span></span>
+                <div class="bind-row-main">
+                  <input type="text" class="member-input wt-input" readonly="readonly" aria-readonly="true" value="{{.ChannelValue}}">
+                </div>
+              </div>
+              <div class="bind-submit-wrap">
+                <a href="/user/info" class="bind-back-btn" data-lang="user_bind_go_info">返回我的资料</a>
+              </div>
+              {{else}}
+              <p class="bind-page-desc"><span data-lang="user_bind_intro">请填写需要绑定的账号并完成验证</span></p>
+              <form id="fm" name="fm" method="post" action="">
+                <input type="hidden" name="ac" value="{{.ACValue}}">
+                <div class="bind-row bind-row--to">
+                  <span class="xiang"><span data-lang="{{.ChannelLangKey}}">{{.ChannelLabel}}</span></span>
+                  <div class="bind-row-main">
+                    <input type="text" name="to" class="member-input wt-input" autocomplete="off" data-placeholder="{{.ChannelPlaceholderKey}}" placeholder="{{.ChannelPlaceholder}}" value="">
+                    <input type="button" class="bind-send" id="btn_bind_send" data-value="string_login_yzm" value="获取验证码">
+                  </div>
+                </div>
+                <div class="bind-row">
+                  <span class="xiang" data-lang="user_yanzhengma">验证码</span>
+                  <div class="bind-row-main">
+                    <input type="text" name="code" class="member-input" data-placeholder="user_place_yanzm" autocomplete="one-time-code" placeholder="请输入您的验证码" value="">
+                  </div>
+                </div>
+                <div class="bind-row">
+                  <span class="xiang" data-lang="user_current_pwd">当前密码</span>
+                  <div class="bind-row-main">
+                    <input type="password" name="user_pwd" class="member-input" autocomplete="current-password" data-placeholder="user_place_current_pwd" placeholder="请输入当前密码" value="">
+                  </div>
+                </div>
+                <div class="bind-submit-wrap">
+                  <input type="button" id="btn_submit" class="search-button" data-value="confirm_binding" value="确认绑定">
+                </div>
+              </form>
+              {{end}}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
