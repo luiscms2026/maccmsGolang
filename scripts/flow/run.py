@@ -595,7 +595,10 @@ def schedule():
                     roles.add('survey')
             dev_fn = develop_pool if POOL_SIZE else develop
             dev_limit = POOL_SIZE if POOL_SIZE else (55 if 'survey' in roles else 56)
+            drain = (out/'drain').exists()
             for phase,limit,fn in [('review',14,review),('dev',dev_limit,dev_fn)]:
+                if drain and phase=='dev':
+                    continue  # 收口模式：只跑 review+整合，不派新 dev
                 while (k:=pool.choose(jobs,phase,limit)) is not None:
                     j=jobs[k]
                     if phase=='dev':j.update(status='developing',base=state['head'],attempt=j['attempt']+1)
