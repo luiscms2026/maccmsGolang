@@ -1,0 +1,13 @@
+<nav class="member-hub-menu" data-component="member_hub_menu" data-lang-aria-label="member_hub_nav_aria" aria-label="会员中心导航">
+  <ul class="member-hub-menu__list">
+{{- range .Items }}
+    <li>
+      <a class="member-hub-menu__link{{ if .On }} is-on{{ end }}" href="{{ .Href }}"{{ if .On }} aria-current="page"{{ end }}>
+        <span class="member-hub-menu__ico member-hub-menu__ico--{{ .Ico }}"><span class="ts-icon ts-icon--inline ts-icon--{{ .IconName }} member-hub-menu__svg" aria-hidden="true">{{ .IconSVG }}</span></span>
+        <span class="member-hub-menu__label" data-lang="{{ .Lang }}">{{ .Label }}</span>
+        <span class="ts-icon ts-icon--inline ts-icon--chevron-right member-hub-menu__arrow" aria-hidden="true">{{ $.Arrow }}</span>
+      </a>
+    </li>
+{{- end }}
+  </ul>
+</nav>
