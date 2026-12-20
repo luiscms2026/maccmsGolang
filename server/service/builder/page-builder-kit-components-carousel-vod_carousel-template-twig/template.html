@@ -1,0 +1,32 @@
+{{- if .Slides -}}
+<div class="bili-feed__carousel pb-cf__carousel"{{ if .DataCoverKind }} data-cover-kind="{{ .DataCoverKind }}"{{ end }} data-pb-vc-root data-bili-banner aria-label="轮播" data-lang-aria-label="vod_carousel_aria">
+  <div class="bili-feed__slides">
+    {{- range .Slides -}}
+    {{- if eq .Kind "ad" -}}
+    <a class="bili-feed__slide bili-feed__slide--ad{{ if .First }} is-on{{ end }}" href="{{ .URL }}" target="_blank" rel="nofollow noopener" data-i="{{ .Index }}" title="{{ .Title }}"{{ if not .HasNote }} data-title="ui_d7ed40ba4a"{{ end }}>
+      <span class="bili-feed__ad-pic">{{ .PicHTML }}</span>
+      <span class="bili-feed__ad-badge" data-lang="string_ads_gg">广告</span>
+      <span class="bili-feed__cap">{{ if .HasNote }}{{ .Note }}{{ else }}<span data-lang="ui_d7ed40ba4a">轮播广告</span>{{ end }}</span>
+    </a>
+    {{- else -}}
+    <a class="bili-feed__slide{{ if .First }} is-on{{ end }}" href="{{ .URL }}" data-i="{{ .Index }}" data-cover-auto="full"{{ if .Orient }} data-cover-orient="{{ .Orient }}"{{ end }}>
+      <span class="bili-feed__backdrop" data-cover-backdrop aria-hidden="true"></span>
+      <img data-cover src="{{ .Pic }}" alt="{{ .Name }}"{{ if .First }} fetchpriority="high"{{ end }}>
+      <span class="bili-feed__cap">{{ .Name }}</span>
+    </a>
+    {{- end -}}
+    {{- end -}}
+  </div>
+  <div class="bili-feed__tools">
+    <div class="bili-feed__dots" role="tablist" aria-label="轮播指示" data-lang-aria-label="carousel_indicator_aria">
+      {{- range .Slides -}}
+      <button type="button" class="bili-feed__dot{{ if .First }} is-on{{ end }}" data-i="{{ .Index }}" aria-label="第{{ .N }}张" data-aria-label="pb_dot_slide" data-lang-vars='{"n": {{ .N }}}'></button>
+      {{- end -}}
+    </div>
+    <div class="bili-feed__btns">
+      <button type="button" class="bili-feed__btn" data-dir="-1" aria-label="上一张" data-lang-aria-label="carousel_prev_slide_aria">‹</button>
+      <button type="button" class="bili-feed__btn" data-dir="1" aria-label="下一张" data-lang-aria-label="carousel_next_slide_aria">›</button>
+    </div>
+  </div>
+</div>
+{{- end -}}
