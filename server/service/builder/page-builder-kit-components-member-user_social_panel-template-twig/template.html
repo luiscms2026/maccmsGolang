@@ -1,0 +1,67 @@
+<div class="mac-social" data-component="user_social_panel" data-mac-social data-page="dynamics"
+     data-api-base="{{.ApiBase}}"
+     data-current-uid="{{.UserID}}">
+  <header class="member-card__head mac-social__head">
+    <h2 class="member-card__title" data-lang="social_circle">我的圈子</h2>
+    <p class="mac-social__lead" data-lang="social_circle_lead">分享近况，发现朋友的新动态</p>
+  </header>
+  <nav class="mac-social__tabs" data-lang-aria-label="social_features_aria" aria-label="社交功能">
+    <button type="button" class="is-active" data-social-view="dynamics" data-lang="social_circle">我的圈子</button>
+    <button type="button" data-social-view="following" data-lang="social_relationships">关系</button>
+    <button type="button" data-social-view="messages" data-lang="social_messages">私信</button>
+  </nav>
+  <section class="mac-social__workspace">
+    <header class="mac-social__section-head">
+      <div>
+        <span class="mac-social__section-kicker" data-social-section-kicker data-lang="social_circle">我的圈子</span>
+        <h3 data-social-section-title data-lang="social_friend_dynamics">好友动态</h3>
+      </div>
+      <nav class="mac-social__subtabs" data-social-subtabs data-lang-aria-label="social_content_filter_aria" aria-label="内容筛选"></nav>
+    </header>
+    <div class="mac-social__content" data-social-content>
+      <ul class="mac-social__list" data-social-list></ul>
+      <p class="mac-social__loading" data-social-loading data-lang="string_topic_feed_loading">加载中…</p>
+      <div class="mac-social__empty member-empty member-empty--social" data-social-empty hidden role="status">
+        <div class="member-empty__art pb-empty-state__art mac-social__empty-art" aria-hidden="true">
+          <svg class="pb-empty-state__svg status-page__art-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="160" height="160" role="img" aria-hidden="true" focusable="false">
+  <ellipse fill="var(--c-accent-soft)" cx="100" cy="168" rx="62" ry="14"/>
+  <circle fill="var(--c-link-soft)" cx="42" cy="48" r="8" opacity=".85"/>
+  <circle fill="var(--c-accent-soft)" cx="168" cy="56" r="10"/>
+  <path fill="var(--c-accent)" d="M34 72l10-16 10 16z" opacity=".55"/>
+  <rect fill="var(--c-accent-tint)" x="156" y="110" width="14" height="14" rx="3" transform="rotate(20 163 117)" opacity=".7"/>
+  <rect fill="var(--c-accent-soft)" x="48" y="52" width="104" height="86" rx="16"/>
+  <rect fill="var(--c-accent)" x="52" y="56" width="96" height="78" rx="13"/>
+  <rect fill="var(--c-text)" x="62" y="66" width="76" height="50" rx="8" opacity=".88"/>
+  <circle fill="var(--c-text)" cx="78" cy="46" r="4"/>
+  <circle fill="var(--c-text)" cx="122" cy="46" r="4"/>
+  <path d="M78 46c8-18 36-18 44 0" stroke="var(--c-text)" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <rect fill="var(--c-accent)" x="88" y="138" width="24" height="8" rx="3"/>
+  <rect fill="var(--c-accent-soft)" x="78" y="146" width="44" height="8" rx="4"/>
+  <path fill="var(--c-link-soft)" d="M28 148c18-4 28 10 24 22-16 2-28-8-24-22z" opacity=".9"/>
+  <path fill="var(--c-accent-soft)" d="M172 148c-18-4-28 10-24 22 16 2 28-8 24-22z"/>
+</svg>
+        </div>
+        <p class="member-empty__title mac-social__empty-title" data-social-empty-title data-lang="social_empty_dynamics">暂时没有新动态</p>
+        <p class="member-empty__hint mac-social__empty-copy" data-social-empty-copy data-lang="social_empty_dynamics_copy">关注的人分享内容后，会出现在这里</p>
+      </div>
+      <nav class="mac-social__pager" data-social-pager hidden data-lang-aria-label="social_paging_aria" aria-label="分页"></nav>
+    </div>
+    <section class="mac-social__conversation" data-social-conversation hidden>
+      <header class="mac-social__conversation-head">
+        <button type="button" class="mac-social__back" data-social-chat-back data-lang="auth_back">返回</button>
+        <button type="button" class="mac-social__profile-trigger mac-social__peer-avatar" data-social-peer-avatar data-lang-aria-label="social_view_profile_aria" aria-label="查看个人主页">
+          <span class="mac-social__avatar-letter" aria-hidden="true">友</span>
+        </button>
+        <div class="mac-social__peer-copy">
+          <button type="button" class="mac-social__profile-trigger mac-social__peer-name" data-social-peer-name data-lang="social_conversation">私信会话</button>
+          <button type="button" class="mac-social__profile-trigger mac-social__peer-hint" data-social-peer-hint data-lang="social_mutual_follow_btn">互相关注 · 点击查看个人主页</button>
+        </div>
+      </header>
+      <div class="mac-social__messages" data-social-messages></div>
+      <div class="mac-social__composer">
+        <textarea maxlength="500" data-social-message-input data-lang-placeholder="social_message_placeholder" placeholder="输入私信内容"></textarea>
+        <button type="button" class="mac-social__send" data-social-send data-lang="social_send">发送</button>
+      </div>
+    </section>
+  </section>
+</div>
