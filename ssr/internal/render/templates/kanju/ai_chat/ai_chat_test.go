@@ -45,6 +45,8 @@ func extractBoot(t *testing.T, html string) string {
 func populated() ChatPage {
 	return ChatPage{
 		SiteName:    "看剧站",
+		Description: "合成描述",
+		Keywords:    "AI,对话",
 		Lang:        "zh-Hans",
 		DefaultLang: "zh-Hans",
 		Canonical:   "https://example.test/ai-chat",
@@ -228,6 +230,38 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	}
 }
 
+// TestRenderMetadata asserts the kanju document-shell SEO metadata: title,
+// description, keywords, canonical and robots directives, plus the kanju
+// referrer/theme-color constants (v11 base.twig: referrer no-referrer,
+// theme-color #111214).
+func TestRenderMetadata(t *testing.T) {
+	p := populated()
+	p.Robots = "noindex,nofollow"
+	got := render(t, p)
+
+	if !strings.Contains(got, `<meta name="description" content="合成描述">`) {
+		t.Errorf("description meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="AI,对话">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="noindex,nofollow">`) {
+		t.Errorf("robots meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("kanju referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("kanju theme-color meta missing:\n%s", got)
+	}
+
+	// A normal page must not auto-emit bare noindex.
+	normal := render(t, populated())
+	if strings.Contains(normal, `<meta name="robots" content="noindex">`) {
+		t.Errorf("normal page must not auto-emit bare noindex:\n%s", normal)
+	}
+}
+
 // TestRenderBootJSON asserts the #aiChatBoot island carries the interface URL,
 // max_question_chars and the ai_chat.ui_* copy as parseable JSON, with the same
 // values as the server-rendered shell.
@@ -322,6 +356,19 @@ func TestRenderEscapesContent(t *testing.T) {
 	}
 }
 
+// TestRenderEscapesError asserts the error state text is escaped and cannot
+// inject markup.
+func TestRenderEscapesError(t *testing.T) {
+	got := render(t, ChatPage{SiteName: "看剧站", Error: `<b>维护</b><script>alert(1)</script>`})
+
+	if strings.Contains(got, "<script>alert(1)</script>") {
+		t.Errorf("error text markup was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `&lt;b&gt;维护&lt;/b&gt;&lt;script&gt;alert(1)&lt;/script&gt;`) {
+		t.Errorf("escaped error text missing:\n%s", got)
+	}
+}
+
 // TestRenderLinkEscaping asserts URLs are context-escaped and unsafe schemes are
 // neutralized by html/template (never emitted as executable javascript:).
 func TestRenderLinkEscaping(t *testing.T) {
@@ -376,11 +423,47 @@ func TestRenderEmptyState(t *testing.T) {
 	if len(zboot.I18n) != 22 {
 		t.Errorf("empty-model boot i18n key count = %d, want 22: %v", len(zboot.I18n), zboot.I18n)
 	}
-	if strings.Contains(got, "rel=\"canonical\"") || strings.Contains(got, "rel=\"alternate\"") {
+	if strings.Contains(got, `rel="canonical"`) || strings.Contains(got, `rel="alternate"`) {
 		t.Errorf("empty model must not emit canonical/alternate:\n%s", got)
+	}
+	if strings.Contains(got, `meta name="description"`) || strings.Contains(got, `meta name="keywords"`) {
+		t.Errorf("empty model must not emit description/keywords meta:\n%s", got)
 	}
 	if strings.Contains(got, "k-chips") {
 		t.Errorf("empty model must not render the suggest chip rail:\n%s", got)
+	}
+	if strings.Contains(got, "k-ses") {
+		t.Errorf("empty model must not render the error state:\n%s", got)
+	}
+}
+
+// TestRenderErrorState asserts the server-side error state (Error non-empty)
+// renders a role="alert" fallback with noindex and no boot island/composer, and
+// that IsError() reports it.
+func TestRenderErrorState(t *testing.T) {
+	p := ChatPage{SiteName: "看剧站", Error: "系统维护中，请稍后再试"}
+	got := render(t, p)
+
+	if !p.IsError() {
+		t.Errorf("IsError() = false, want true for Error set")
+	}
+	if !strings.Contains(got, `<meta name="robots" content="noindex">`) {
+		t.Errorf("error state must emit noindex:\n%s", got)
+	}
+	if !strings.Contains(got, `role="alert"`) {
+		t.Errorf("error state must be a role=alert region:\n%s", got)
+	}
+	if !strings.Contains(got, `<h2 class="k-ses__title">AI 对话暂不可用</h2>`) {
+		t.Errorf("error state heading missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<p class="k-ses__desc">系统维护中，请稍后再试</p>`) {
+		t.Errorf("error state desc missing:\n%s", got)
+	}
+	if strings.Contains(got, "aiChatBoot") || strings.Contains(got, "<script") {
+		t.Errorf("error state must not emit a boot island or script:\n%s", got)
+	}
+	if strings.Contains(got, "k-composer") {
+		t.Errorf("error state must not render the composer:\n%s", got)
 	}
 }
 
@@ -526,13 +609,17 @@ func TestChatPageJSONContract(t *testing.T) {
 	p := ChatPage{
 		SiteName:    "看剧站",
 		Title:       "AI 对话",
+		Description: "合成描述",
+		Keywords:    "AI,对话",
 		Lang:        "zh-Hans",
 		DefaultLang: "zh-Hans",
 		Canonical:   "/ai-chat",
+		Robots:      "noindex,nofollow",
 		Alternates:  []Alternate{{Lang: "zh-Hans", Href: "/ai-chat"}},
 		APIURL:      "/api/ai/chat",
 		MaxChars:    8000,
 		I18n:        I18n{NavBrand: "AI找片"},
+		Error:       "维护中",
 	}
 
 	b, err := json.Marshal(p)
@@ -540,7 +627,7 @@ func TestChatPageJSONContract(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	// Top-level field names and declaration order, up to the i18n object.
-	wantPrefix := `{"site_name":"看剧站","title":"AI 对话","lang":"zh-Hans","default_lang":"zh-Hans","canonical":"/ai-chat","alternates":[{"lang":"zh-Hans","href":"/ai-chat"}],"api_url":"/api/ai/chat","max_chars":8000,"i18n":`
+	wantPrefix := `{"site_name":"看剧站","title":"AI 对话","description":"合成描述","keywords":"AI,对话","lang":"zh-Hans","default_lang":"zh-Hans","canonical":"/ai-chat","robots":"noindex,nofollow","alternates":[{"lang":"zh-Hans","href":"/ai-chat"}],"api_url":"/api/ai/chat","max_chars":8000,"i18n":`
 	if !strings.HasPrefix(string(b), wantPrefix) {
 		t.Errorf("page marshal prefix mismatch:\n got: %s\nwant prefix: %s", b, wantPrefix)
 	}
