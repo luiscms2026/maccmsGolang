@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{with .Vod}}{{if .Name}}
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="{{.Name}}">
+<meta property="og:description" content="{{or $.Description .Name}}">
+{{if $.Canonical}}<meta property="og:url" content="{{$.Canonical}}">{{end}}
+{{if .Pic}}<meta property="og:image" content="{{.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Name}}">
+<meta name="twitter:description" content="{{or $.Description .Name}}">
+{{if .Pic}}<meta name="twitter:image" content="{{.Pic}}">{{end}}
+{{end}}{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" data-k-safe-back aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover">
+      {{if .Role.Poster}}<img src="{{.Role.Poster}}" alt="{{.Role.Title}}" loading="lazy" decoding="async">
+      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Role.Title}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.Role.Title}}</h1>
+      {{if .Role.Remarks}}<span class="k-lcard__tag">{{.Role.Remarks}}</span>{{end}}
+      {{if .Role.Content}}<div class="k-detail__content">{{.Role.Content}}</div>{{end}}
+    </div>
+  </div>
+</div>
+</body>
+</html>
