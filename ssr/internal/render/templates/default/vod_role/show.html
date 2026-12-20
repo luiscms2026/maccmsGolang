@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="vod-role-body">
+<div class="member-wrap">
+  <div class="container">
+    <div class="row">
+      <div class="pannel clearfix">
+        <div class="pannel_head clearfix">
+          <h2 class="title"><a href="{{.Vod.Href}}" title="{{.Vod.Name}}">{{.Vod.Name}}</a> <span>角色（</span>{{.Total}}）</h2>
+        </div>
+        <ul class="vodlist mac-poster--v">
+          {{range .Roles}}
+          <li class="vodlist_item">
+            <a class="vodlist_thumb" href="{{.URL}}" title="{{.Name}}">
+              {{if .Pic}}<img src="{{.Pic}}" alt="{{.Name}}" loading="lazy">{{end}}
+            </a>
+            <div class="vodlist_titbox">
+              <a href="{{.URL}}" title="{{.Name}}">{{.Name}}</a>{{if .ActorName}}<span> <span>饰</span> {{.ActorName}}</span>{{end}}
+            </div>
+          </li>
+          {{else}}
+          <li class="no-data">暂无角色~~</li>
+          {{end}}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
