@@ -1,0 +1,64 @@
+<link rel="stylesheet" href="/theme/default/asset/css/user-info.css">
+<div class="user-info-sheet user-ajax-info" data-user-ajax-info>
+  <h3 class="user-info-sheet__title" data-lang="user_base_info">基本资料</h3>
+  <div class="user-info-sheet__body">
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_name">用户名</span>
+      <span class="user-info-row__value member-field-text">{{.Member.Name}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_nickname">昵称</span>
+      <span class="user-info-row__value member-field-text"{{if not .Member.NickName}} data-lang="string_type_no_data"{{end}}>{{.Member.NickNameOr}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_huiyuanzu">所属会员组</span>
+      <span class="user-info-row__value member-field-text">{{if .Member.IsVIP}}<i class="iconfont user_vip" aria-hidden="true">&#xe638;</i>{{end}}{{.Member.GroupName}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_zhanghaojifen">账户金币</span>
+      <span class="user-info-row__value member-field-text">{{.Member.Points}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="ui_8e51e48da9">会员期限</span>
+      <span class="user-info-row__value member-field-text">{{if .Member.GroupIsFree}}<span data-lang="user_valid">永久有效</span>{{else}}{{.Member.EndTime}}{{end}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_qq">QQ号码</span>
+      <span class="user-info-row__value member-field-text"{{if not .Member.QQ}} data-lang="string_type_no_data"{{end}}>{{.Member.QQOr}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_email">Email地址</span>
+      <span class="user-info-row__value member-field-text"{{if not .Member.Email}} data-lang="string_type_no_data"{{end}}>{{.Member.EmailOr}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_zctime">注册时间</span>
+      <span class="user-info-row__value member-field-text">{{.Member.RegTime}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_scdl">上次登录</span>
+      <span class="user-info-row__value member-field-text">{{.Member.LastLoginAt}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_dlcs">登录次数</span>
+      <span class="user-info-row__value member-field-text">{{.Member.LoginCount}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_dlIp">登录IP</span>
+      <span class="user-info-row__value member-field-text">{{.Member.LoginIP}}</span>
+    </p>
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_dlshijian">登录时间</span>
+      <span class="user-info-row__value member-field-text">{{.Member.LoginAt}}</span>
+    </p>
+    {{if .VisitLink}}
+    <p class="user-info-row user-info-row--static">
+      <span class="user-info-row__label xiang" data-lang="user_fwlink">访问链接</span>
+      <span class="user-info-row__value member-field-text">{{.VisitLink}}</span>
+    </p>
+    {{end}}
+    <a class="user-info-row user-info-row--nav" href="/user/info">
+      <span class="user-info-row__label" data-lang="user_change_info">修改资料</span>
+      <span class="user-info-row__trail"><i class="iconfont user-info-row__chev" aria-hidden="true">&#xe625;</i></span>
+    </a>
+  </div>
+</div>
