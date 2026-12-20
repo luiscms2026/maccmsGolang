@@ -1,0 +1,102 @@
+{{- if .Guest}}
+<div class="pb-member-hub pb-member-hub--guest" data-component="user_member_hub">
+  <p class="pb-member-hub__guest" data-lang="member_guest_redirect_text">请先登录后查看会员中心</p>
+  <a class="pb-member-hub__login" href="{{.LoginURL}}" data-lang="string_login">登录</a>
+</div>
+{{- else}}
+<div class="pb-member-hub" data-component="user_member_hub">
+  <div class="pb-member-hub__hero">
+    <span class="pb-member-hub__deco pb-member-hub__deco--wave" aria-hidden="true"></span>
+    <span class="pb-member-hub__deco pb-member-hub__deco--crystal" aria-hidden="true"></span>
+    <a class="pb-member-hub__profile-link" href="{{.InfoURL}}" data-lang-aria-label="string_actor_grzl" aria-label="个人资料">
+      {{.AvatarHTML}}
+      <span class="pb-member-hub__meta">
+        <strong class="pb-member-hub__name">{{.HubName}}</strong>
+        {{- if .HasGroup}}
+        <span class="pb-member-hub__group">
+          <span class="pb-member-hub__group-ico" aria-hidden="true">
+            <span class="ts-icon ts-icon--inline ts-icon--vip pb-member-hub__group-svg" aria-hidden="true">{{.GroupIconHTML}}</span>
+          </span>
+          <span class="pb-member-hub__group-text">{{.GroupName}}</span>
+        </span>
+        {{- end}}
+      </span>
+      <span class="pb-member-hub__profile-go" aria-hidden="true">
+        <span class="ts-icon ts-icon--inline ts-icon--chevron-right pb-member-hub__profile-go-ico" aria-hidden="true">{{.ProfileGoHTML}}</span>
+      </span>
+    </a>
+
+    <a class="pb-member-hub__vip" href="{{.BuyURL}}">
+      <span class="pb-member-hub__deco pb-member-hub__deco--crown" aria-hidden="true"></span>
+      <span class="pb-member-hub__vip-copy">
+        <strong class="pb-member-hub__vip-title" data-lang="play_mssj">马上升级</strong>
+        <span class="pb-member-hub__vip-desc" data-lang="member_vip_promo_desc">解锁高清播放与专属权益</span>
+      </span>
+      <span class="pb-member-hub__vip-cta" data-lang="user_recharge">充值中心</span>
+    </a>
+
+    <div class="pb-member-hub__stats" role="list">
+      <div class="pb-member-hub__stat" role="listitem">
+        <span class="pb-member-hub__stat-ico" aria-hidden="true">
+          <span class="ts-icon ts-icon--inline ts-icon--coins pb-member-hub__stat-svg" aria-hidden="true">{{.CoinsIconHTML}}</span>
+        </span>
+        <span class="pb-member-hub__stat-body">
+          <span class="pb-member-hub__stat-val">{{.Points}}</span>
+          <span class="pb-member-hub__stat-label" data-lang="user_jf">金币</span>
+        </span>
+      </div>
+      <div class="pb-member-hub__stat" role="listitem">
+        <span class="pb-member-hub__stat-ico" aria-hidden="true">
+          <span class="ts-icon ts-icon--inline ts-icon--vip pb-member-hub__stat-svg" aria-hidden="true">{{.VipIconHTML}}</span>
+        </span>
+        <span class="pb-member-hub__stat-body">
+          <span class="pb-member-hub__stat-val pb-member-hub__stat-val--text">{{.GroupDisplay}}</span>
+          <span class="pb-member-hub__stat-label" data-lang="string_group">用户组</span>
+        </span>
+      </div>
+      <div class="pb-member-hub__stat" role="listitem">
+        <span class="pb-member-hub__stat-ico" aria-hidden="true">
+          <span class="ts-icon ts-icon--inline ts-icon--checkin pb-member-hub__stat-svg" aria-hidden="true">{{.CheckinIconHTML}}</span>
+        </span>
+        <span class="pb-member-hub__stat-body">
+          {{- if .HasExpiry}}
+          <span class="pb-member-hub__stat-val pb-member-hub__stat-val--text">{{.ExpiryDate}}</span>
+          <span class="pb-member-hub__stat-label" data-lang="user_dqsj">到期时间</span>
+          {{- else}}
+          <span class="pb-member-hub__stat-val pb-member-hub__stat-val--text" data-lang="user_vip_not_open">未开通会员</span>
+          <span class="pb-member-hub__stat-label" data-lang="user_vip_state">会员状态</span>
+          {{- end}}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <nav class="pb-member-hub__quick" data-lang-aria-label="member_hub_quick_entry_aria" aria-label="快捷入口">
+    {{- range .Quick}}
+    <a class="pb-member-hub__quick-item" href="{{.Href}}">
+      <span class="pb-member-hub__quick-ico" aria-hidden="true">
+        <span class="ts-icon ts-icon--inline ts-icon--{{.IconName}} {{.IconClass}}" aria-hidden="true">{{.IconSVG}}</span>
+      </span>
+      <span class="pb-member-hub__quick-label" data-lang="{{.Lang}}">{{.Label}}</span>
+    </a>
+    {{- end}}
+  </nav>
+
+  <section class="pb-member-hub__section" aria-labelledby="pb-member-hub-services">
+    <h2 class="pb-member-hub__heading" id="pb-member-hub-services" data-lang="string_member_hub_more_services">更多服务</h2>
+    <nav class="pb-member-hub__menu" data-lang-aria-label="string_member_hub_more_services" aria-label="更多服务">
+      {{- range .Tiles}}
+      <a class="pb-member-hub__menu-item" href="{{.Href}}">
+        <span class="pb-member-hub__menu-ico" aria-hidden="true">
+          <span class="ts-icon ts-icon--inline ts-icon--{{.IconName}} {{.IconClass}}" aria-hidden="true">{{.IconSVG}}</span>
+        </span>
+        <span class="pb-member-hub__menu-label" data-lang="{{.Lang}}">{{.Label}}</span>
+        <span class="pb-member-hub__menu-arrow" aria-hidden="true">
+          <span class="ts-icon ts-icon--inline ts-icon--chevron-right pb-member-hub__menu-arrow-ico" aria-hidden="true">{{$.ArrowHTML}}</span>
+        </span>
+      </a>
+      {{- end}}
+    </nav>
+  </section>
+</div>
+{{- end}}
