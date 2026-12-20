@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .MetaKeywords}}<meta name="keywords" content="{{.MetaKeywords}}">{{end}}
+<meta name="description" content="{{.MetaDescription}}">
+<link rel="stylesheet" href="{{.NovelCSS}}">
+</head>
+<body>
+<div class="novel-reader-page" data-lulu-reader-theme="paper" data-k-novel-css="{{.NovelCSS}}">
+  <header class="lulu-novel-compact lulu-novel-compact--reader" data-mode="reader" role="banner">
+    <div class="lulu-novel-compact__inner">
+      <div class="lulu-novel-compact__bar">
+        <a class="lulu-novel-compact__btn is-back" href="{{.Art.DetailURL}}" data-lulu-reader-back aria-label="返回" title="返回">{{svgIcon "chevronL" 22}}</a>
+        <div class="lulu-novel-compact__titles">
+          <span class="lulu-novel-compact__book">{{.Art.Name}}</span>
+          <strong class="lulu-novel-compact__chapter">{{.ChapterLabel}}</strong>
+        </div>
+        <span class="lulu-novel-compact__progress" data-lulu-reader-progress>0%</span>
+      </div>
+    </div>
+  </header>
+
+  <article class="novel-reader-page__body">
+    <h1 class="novel-reader-page__title">{{.ChapterLabel}}</h1>
+    {{if .Read.Restricted}}
+    <div class="lulu-gate k-unlock" data-k-unlock-gate data-mid="art" data-dimension="view" data-id="{{.Art.ID}}" data-sid="{{.Read.Page}}" data-nid="0" data-k-fail="解锁失败，请稍后重试" data-k-pwd-fail="密码错误，请重试">
+      <span class="lulu-gate__icon{{if .HasPoints}} lulu-gate__icon--points{{else}} lulu-gate__icon--vip{{end}}" aria-hidden="true">{{svgIcon .GateIcon .GateIconSize}}</span>
+      <p class="lulu-gate__title k-unlock__title">这部分内容需要解锁后才能阅读</p>
+      <p class="lulu-gate__hint k-unlock__hint">{{.GateHint}}</p>
+      <div class="lulu-gate__acts k-unlock__acts">
+        {{if .HasPoints}}
+        <button type="button" class="k-btn k-btn--primary" data-k-unlock>积分购买</button>
+        <a class="k-btn k-btn--outline" href="/user/buy">去充值</a>
+        <a class="k-btn k-btn--outline" href="/user/upgrade">升级会员</a>
+        {{else}}
+        <a class="k-btn k-btn--primary" href="/user/upgrade">升级会员</a>
+        <a class="k-btn k-btn--outline" href="/user/buy">去充值</a>
+        {{end}}
+      </div>
+    </div>
+    {{else}}
+    <div class="novel-reader-page__content">{{.Read.ContentHTML}}</div>
+    {{if .Read.Note}}<p class="novel-reader-page__note">{{.Read.Note}}</p>{{end}}
+    {{end}}
+  </article>
+
+  <nav class="lulu-novel-reader__bar" aria-label="阅读操作">
+    {{if .Read.HasPrev}}<a class="lulu-novel-reader__bar-item" href="{{.Art.ChapterURL .Read.Prev}}">上一章</a>{{else}}<span class="lulu-novel-reader__bar-item is-disabled" aria-disabled="true">上一章</span>{{end}}
+    {{if .Read.HasNext}}<a class="lulu-novel-reader__bar-item" href="{{.Art.ChapterURL .Read.Next}}">下一章</a>{{else}}<span class="lulu-novel-reader__bar-item is-disabled" aria-disabled="true">下一章</span>{{end}}
+  </nav>
+
+  {{if .HasCatalog}}
+  <nav class="lulu-reader-toc" id="lulu-reader-toc" aria-label="章节目录">
+    <div class="lulu-reader-toc__head">
+      <div class="lulu-reader-toc__heading">
+        <p class="lulu-reader-toc__eyebrow">目录</p>
+        <h2 class="lulu-reader-toc__title">章节目录</h2>
+        <p class="lulu-reader-toc__meta">
+          <span class="lulu-reader-toc__work" title="{{.Art.Name}}">{{.Art.Name}}</span>
+          <span class="lulu-reader-toc__sub">全部章节</span>
+          <span class="lulu-reader-toc__count">{{.TocTotal}} / {{.TocTotal}} 章</span>
+        </p>
+      </div>
+    </div>
+    <div class="lulu-reader-toc__list">
+      {{range $i, $ch := .Art.Pages}}
+      {{$n := $ch.Number (add $i 1)}}
+      {{if eq $n $.Read.Page}}
+      <span class="lulu-reader-toc__item is-current" aria-current="page">
+        <span class="lulu-reader-toc__index">{{pad $n}}</span>
+        <strong class="lulu-reader-toc__name" title="{{$ch.Label $n}}">{{$ch.Label $n}}</strong>
+      </span>
+      {{else}}
+      <a class="lulu-reader-toc__item" href="{{$.Art.ChapterURL $n}}">
+        <span class="lulu-reader-toc__index">{{pad $n}}</span>
+        <strong class="lulu-reader-toc__name" title="{{$ch.Label $n}}">{{$ch.Label $n}}</strong>
+      </a>
+      {{end}}
+      {{else}}
+      <p class="lulu-reader-toc__empty" role="status">暂无章节</p>
+      {{end}}
+    </div>
+  </nav>
+  {{end}}
+
+  {{if .Art.ID}}<span class="mac_hits hits" hidden data-mid="2" data-id="{{.Art.ID}}" data-type="hits"></span>
+  <span class="mac_hits hits_day" hidden data-mid="2" data-id="{{.Art.ID}}" data-type="hits_day"></span>
+  <span class="mac_hits hits_week" hidden data-mid="2" data-id="{{.Art.ID}}" data-type="hits_week"></span>
+  <span class="mac_hits hits_month" hidden data-mid="2" data-id="{{.Art.ID}}" data-type="hits_month"></span>{{end}}
+</div>
+</body>
+</html>
