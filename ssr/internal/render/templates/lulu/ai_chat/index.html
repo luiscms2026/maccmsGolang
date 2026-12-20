@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.TitleOr}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{else if .IsError}}<meta name="robots" content="noindex">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
+{{end}}
+<link rel="stylesheet" href="/theme/kanju/asset/css/ai-chat.css">
+</head>
+<body class="lulu-ai-chat">
+{{if .IsError}}
+<div class="k-page k-ais k-ais--chat k-chat k-ais--session">
+  <header class="k-page__bar k-ais__bar">
+    <div class="k-ais__bar-left">
+      <a class="k-ais__ctrl k-page__back k-ais__back" href="/" aria-label="返回首页" title="返回首页"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    </div>
+    <h1 class="k-page__bar-title k-chat__brand">{{.BrandOr}}</h1>
+  </header>
+  <section class="k-ais__page-body k-ais__page-body--center">
+    <div class="k-ses" role="alert">
+      <span class="k-ses__icon" aria-hidden="true">⚠</span>
+      <h2 class="k-ses__title">AI 对话暂不可用</h2>
+      <p class="k-ses__desc">{{.Error}}</p>
+      <a class="k-btn k-btn--ghost k-ses__back" href="/">返回首页</a>
+    </div>
+  </section>
+</div>
+{{else}}
+<div class="k-page k-ais k-ais--chat k-chat k-ais--session" data-k-chat data-k-chat-endpoint="{{.APIURL}}">
+  <header class="k-page__bar k-ais__bar">
+    <div class="k-ais__bar-left">
+      <a class="k-ais__ctrl k-page__back k-ais__back" href="/" aria-label="返回首页" title="返回首页"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    </div>
+    <h1 class="k-page__bar-title k-chat__brand">{{.BrandOr}}</h1>
+    <button type="button" class="k-ais__ctrl k-ais__edit" data-k-chat-new aria-label="新对话" title="新对话"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+  </header>
+
+  <div class="k-ais__chat-scroll" data-k-chat-scroll>
+    <section class="k-ais__page-body k-ais__page-body--center">
+      <div class="k-ais__thread k-chat__log" data-k-chat-log role="log" aria-live="polite">
+        <div class="k-chat__empty" data-k-chat-empty>
+          <p class="k-chat__empty-title">{{.I18n.PromptEmpty}}</p>
+          {{if .SuggestChips}}<div class="k-chips k-chips--center">{{range .SuggestChips}}<a href="#" data-k-chat-suggest>{{.}}</a>{{end}}</div>{{end}}
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="k-ais__dock">
+    <form class="k-composer k-ais__composer k-chat__form" data-k-composer data-k-chat-form autocomplete="off">
+      <div class="k-composer__field">
+        <textarea class="k-composer__input k-chat__input" rows="1" name="question" maxlength="{{.MaxCharsOr}}" placeholder="{{.I18n.InputPlaceholder}}" aria-label="AI 对话"></textarea>
+      </div>
+      <div class="k-composer__toolbar k-chat__row">
+        <div class="k-composer__toolbar-end">
+          <button type="submit" class="k-composer__send" aria-label="发送">{{.I18n.Send}}</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="application/json" id="aiChatBoot">{{.BootJSON}}</script>
+{{end}}
+</body>
+</html>
