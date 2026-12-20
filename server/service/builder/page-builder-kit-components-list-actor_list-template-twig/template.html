@@ -1,0 +1,6 @@
+{{if .HasItems -}}
+<div class="bili-grid pb-actor-list{{if .CoverClasses}} {{.CoverClasses}}{{end}}" data-component="actor_list"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>
+{{- range .Cards}}{{.}}{{end -}}
+</div>
+{{- end -}}
+{{.Footer}}
