@@ -1,0 +1,59 @@
+<div class="upgrade-page upgrade-page--embed user-buy-upgrade-panel--upgrade" data-mine-upgrade data-logged="{{.Logged}}" data-points="{{.Points}}">
+  <div class="upgrade-page__embed-head">
+    <strong>{{.UnlockUpgradeText}}</strong>
+    <p>选择时长后使用金币开通</p>
+  </div>
+  <div data-k-upgrade-plans>
+{{if .HasGroups}}
+{{range $gi, $g := .Groups}}
+    <section class="upgrade-plan-group" data-group-id="{{$g.GID}}">
+      <header class="upgrade-plan-group__head">
+        <span class="upgrade-plan-group__badge" aria-hidden="true">{{svgIcon "crownSolid" 14 "0"}}</span>
+        <h2 class="upgrade-plan-group__title">{{$g.GName}}</h2>
+      </header>
+      <div class="upgrade-plan-grid" role="listbox" aria-label="{{$g.GName}}">
+{{range $pl := $g.Plans (eq $gi 0)}}
+        <button type="button" class="upgrade-plan-card{{if $pl.Featured}} is-default{{end}}"
+                role="option"
+                aria-selected="false"
+                data-upgrade-plan
+                data-id="{{$g.GID}}"
+                data-name="{{$g.GName}}"
+                data-long="{{$pl.Long}}"
+                data-tag="{{$pl.Tag}}"
+                data-points="{{$pl.Points}}">
+          <span class="upgrade-plan-card__head">
+            <span class="upgrade-plan-card__tag">{{$pl.Tag}}</span>
+{{if $pl.Featured}}
+            <span class="upgrade-plan-card__chip">推荐</span>
+{{else if $pl.Badge}}
+            <span class="upgrade-plan-card__chip upgrade-plan-card__chip--alt">{{$pl.Badge}}</span>
+{{end}}
+          </span>
+          <span class="upgrade-plan-card__price">
+{{if eq $pl.Points 0}}
+            <strong>免费</strong>
+{{else}}
+            <strong>{{$pl.Points}}</strong>
+            <span class="upgrade-plan-card__unit">{{$.MemberPointsText}}</span>
+{{end}}
+          </span>
+          <span class="upgrade-plan-card__meta">{{$pl.Span}}</span>
+          <span class="upgrade-plan-card__check" aria-hidden="true">{{svgIcon "check" 12 ""}}</span>
+        </button>
+{{end}}
+      </div>
+    </section>
+{{end}}
+{{else}}
+    <div class="vv-page-state vv-page-state--neutral">
+      <p class="vv-page-state__title">暂无可购买的会员套餐</p>
+      <p class="vv-page-state__description">请联系管理员在后台启用付费会员组并设置价格</p>
+    </div>
+{{end}}
+  </div>
+{{if .HasGroups}}
+  <button type="button" class="upgrade-page__submit k-btn k-btn--primary" data-mine-upgrade-submit>{{.UnlockUpgradeText}}</button>
+  <p class="upgrade-page__validation" data-mine-upgrade-msg hidden></p>
+{{end}}
+</div>
