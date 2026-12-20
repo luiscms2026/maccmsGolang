@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+<link rel="stylesheet" href="{{.MineCSS}}">
+<link rel="stylesheet" href="{{.UserPayCSS}}">
+</head>
+<body>
+<header class="mine-shell-header" data-mine-compact-bar>
+  <div class="mine-shell-header__inner">
+    <div class="site-header__compact-bar">
+      <a class="site-header__compact-button is-back is-previous" href="/user/buy" aria-label="返回上一层" title="返回上一层">{{svgIcon "chevronL" 20}}</a>
+      <strong class="site-header__compact-title">确认支付</strong>
+      <div class="site-header__compact-actions">
+        <button class="site-header__compact-button" type="button" data-k-theme-toggle aria-label="切换主题" title="切换主题">{{svgIcon "moon" 20}}</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="vv-page-layout recharge-page pay-page" data-size="content"
+     data-mine-pay
+     data-order-id="{{.Order.ID}}"
+     data-order-code="{{.Order.Code}}"
+     data-has-pay="{{if .HasPay}}1{{else}}0{{end}}"
+     data-paid="{{if .Order.IsPaid}}1{{else}}0{{end}}">
+  <header class="recharge-page__header">
+    <div>
+      <h1>确认支付</h1>
+      <p>核对订单并选择支付方式</p>
+    </div>
+    <a href="/user/buy" class="recharge-page__wallet-link">返回充值</a>
+  </header>
+
+  <div class="recharge-page__shell">
+  <div class="recharge-page__layout">
+    <section class="recharge-page__card" aria-label="确认订单">
+      <div class="pay-page__summary">
+        <div class="pay-page__row">
+          <span>订单编号</span>
+          <strong>{{.Order.Code}}</strong>
+        </div>
+        <div class="pay-page__row">
+          <span>订单金额</span>
+          <strong class="is-price">{{.Order.Price}} 元</strong>
+        </div>
+        {{if .Order.HasPoints}}
+        <div class="pay-page__row">
+          <span>到账金币</span>
+          <strong>{{.Order.Points}}</strong>
+        </div>
+        {{end}}
+      </div>
+
+      {{if .Order.IsPaid}}
+      <p class="pay-page__status" data-order-paid>该订单已支付完成</p>
+      <a class="recharge-page__primary" href="/user/orders">查看充值记录</a>
+      {{else}}
+      <form method="post" action="/user/gopay" id="payForm" data-mine-pay-form>
+        <input type="hidden" name="order_id" value="{{.Order.ID}}">
+        <input type="hidden" name="order_code" value="{{.Order.Code}}">
+        <h2 class="recharge-page__section-title">支付方式</h2>
+        <div class="recharge-page__choices recharge-page__channels" role="group" aria-label="支付方式" data-mine-channels>
+          {{range $i, $m := .Methods}}
+          <button type="button" data-payment="{{$m.Code}}" aria-pressed="{{if eq $i 0}}true{{else}}false{{end}}">
+            <span class="recharge-page__channel-label">
+              {{if $m.Icon}}
+              <span class="vv-image vv-image--loaded recharge-page__channel-icon" data-state="loaded">
+                <img class="vv-image__element" src="{{$m.Icon}}" alt="" loading="eager" style="object-fit:contain" width="28" height="28">
+              </span>
+              {{else if eq $m.Code "alipay"}}
+              <span class="vv-image vv-image--loaded recharge-page__channel-icon" data-state="loaded">
+                <img class="vv-image__element" src="{{$.AlipayIcon}}" alt="" loading="eager" style="object-fit:contain" width="28" height="28">
+              </span>
+              {{else if eq $m.Code "weixin"}}
+              <span class="vv-image vv-image--loaded recharge-page__channel-icon" data-state="loaded">
+                <img class="vv-image__element" src="{{$.WechatIcon}}" alt="" loading="eager" style="object-fit:contain" width="28" height="28">
+              </span>
+              {{end}}
+              <span>{{$m.Name}}</span>
+            </span>
+            <span class="recharge-page__selection" aria-hidden="true">{{if eq $i 0}}{{svgIcon "check" 18}}{{end}}</span>
+          </button>
+          {{if $m.SubTypes}}
+          <div class="pay-page__subtypes{{if eq $i 0}} is-on{{end}}" role="group" aria-label="{{$m.Name}}子渠道" data-paytype-group="{{$m.Code}}"{{if ne $i 0}} hidden{{end}}>
+            {{range $j, $t := $m.SubTypes}}
+            <button class="pay-page__subtype{{if eq $j 0}} is-on{{end}}" type="button" data-paytype="{{$t.Value}}" aria-pressed="{{if eq $j 0}}true{{else}}false{{end}}">
+              <span class="recharge-page__channel-label">
+                {{if $.IsAlipayLabel $t.Label}}
+                <span class="pay-page__subtype-icon"><img src="{{$.AlipayIcon}}" alt="" width="20" height="20" loading="eager"></span>
+                {{else if $.IsWechatLabel $t.Label}}
+                <span class="pay-page__subtype-icon"><img src="{{$.WechatIcon}}" alt="" width="20" height="20" loading="eager"></span>
+                {{end}}
+                <span>{{$t.Label}}</span>
+              </span>
+              <span class="recharge-page__selection" aria-hidden="true">{{if eq $j 0}}{{svgIcon "check" 14}}{{end}}</span>
+            </button>
+            {{end}}
+          </div>
+          {{end}}
+          {{else}}
+          <p class="recharge-page__empty" data-payment-none>暂无可用的支付方式</p>
+          {{end}}
+        </div>
+        <input type="hidden" name="payment" value="{{.FirstMethodCode}}" data-mine-payment>
+        <input type="hidden" name="paytype" value="" data-mine-paytype>
+        <p class="pay-page__tip" id="pay_tip" data-mine-pay-tip></p>
+        <button class="recharge-page__primary" type="submit" id="btn_submit" data-mine-pay-submit{{if not .HasPay}} disabled aria-disabled="true" title="暂无可用的支付方式"{{end}}>
+          确认支付
+        </button>
+      </form>
+      {{end}}
+    </section>
+  </div>
+  </div>
+</div>
+</body>
+</html>
