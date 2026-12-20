@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+</head>
+<body id="upgrade" class="body-recharge-buy">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav recharge-mnav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title">在线充值</span>
+      </div>
+      <div class="co-right co-right-bg" data-mac-user-buy data-min="{{.Min}}" data-scale="{{.Scale}}">
+        <h2>在线充值</h2>
+        <form id="fm" class="recharge-card">
+          <label class="recharge-amount-label" for="price_input">充值的金额</label>
+          <input type="text" maxlength="8" name="price" id="price_input" value="" class="reg-control" placeholder="最低 {{.Min}} 元">
+          <p class="tips-box recharge-tips"><span>1 元 =</span> {{.Scale}} <span>金币</span></p>
+          <ul class="pm-grid" id="payment_grid">
+            {{range .PayTypes}}
+            <li class="pm-item" data-payment="{{.Code}}">{{.Name}}</li>
+            {{else}}
+            <li class="pm-empty" data-payment-none>暂无可用的支付方式</li>
+            {{end}}
+          </ul>
+          <p class="error-tip" id="buy_tip"></p>
+          <input type="button" id="btn_buy" class="btn-brand btn-sub" value="立即充值">
+        </form>
+        <form id="fm_card" class="recharge-card">
+          <h3>充值卡充值</h3>
+          <input type="text" name="card_no" id="card_no" class="reg-control" placeholder="充值卡号">
+          <input type="password" name="card_pwd" id="card_pwd" class="reg-control" placeholder="充值卡密码">
+          {{if .Card.Enabled}}<a href="{{.Card.URL}}" target="_blank" rel="noopener">购买充值卡</a>{{end}}
+          <p class="error-tip" id="card_tip"></p>
+          <input type="button" id="btn_card" class="btn-brand btn-sub" value="使用充值卡">
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
