@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Vod.Name}}
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="{{.Vod.Name}}">
+<meta property="og:description" content="{{or .Description .Vod.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Poster}}<meta property="og:image" content="{{.Vod.Poster}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Vod.Name}}">
+<meta name="twitter:description" content="{{or .Description .Vod.Name}}">
+{{if .Vod.Poster}}<meta name="twitter:image" content="{{.Vod.Poster}}">{{end}}
+{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" data-k-safe-back aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover"{{if .CoverStyleAttr}} style="{{.CoverStyleAttr}}"{{end}}>
+      {{if .Vod.Poster}}<img src="{{.Vod.Poster}}" alt="{{.Vod.Title}}" loading="lazy" decoding="async">
+      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Vod.Title}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.Vod.Title}}</h1>
+      {{if .Vod.Remarks}}<span class="k-lcard__tag">{{.Vod.Remarks}}</span>{{end}}
+      {{if .Vod.TagList}}
+      <p class="k-detail__tags">
+        {{range .Vod.TagList}}<span>{{.}}</span>{{end}}
+      </p>
+      {{end}}
+      {{if .Vod.Meta}}<p class="k-detail__sub">{{.Vod.Meta}}</p>{{end}}
+      {{if .Vod.Subtext}}<p class="k-detail__sub">{{.Vod.Subtext}}</p>{{end}}
+      {{if .Vod.Content}}<div class="k-detail__content">{{.Vod.Content}}</div>{{end}}
+    </div>
+  </div>
+</div>
+</body>
+</html>
