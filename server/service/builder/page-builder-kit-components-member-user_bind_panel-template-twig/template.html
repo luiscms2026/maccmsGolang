@@ -1,0 +1,51 @@
+<header class="member-card__head">
+  <h2 class="member-card__title" data-lang="user_zhbd">账号绑定</h2>
+</header>
+<div class="bind-page-card" data-component="user_bind_panel" id="userBindRoot"
+     data-url-info="{{ .DataURLInfo }}"
+     data-readonly="{{ .DataReadonly }}">
+{{- if .ChannelOff }}
+  <p class="bind-page-desc" data-lang="user_bind_channel_off">该验证方式暂未开放</p>
+{{- else if .Readonly }}
+  <p class="bind-tip">
+{{- if .IsPhone }}
+    <span data-lang="user_bind_already_phone">当前账号已绑定手机。如需更换，请先在「我的资料」中解绑后再绑定新手机号。</span>
+{{- else }}
+    <span data-lang="user_bind_already_email">当前账号已绑定邮箱。如需更换，请先在「我的资料」中解绑后再绑定新邮箱。</span>
+{{- end }}
+  </p>
+  <div class="bind-readonly-row">
+    <span class="bind-readonly-row__label">{{if .IsPhone}}<span data-lang="user_phone">手机</span>{{else}}<span data-lang="user_place_email1">邮箱</span>{{end}}</span>
+    <div class="bind-readonly-row__value">
+      <input type="text" class="member-form__static" readonly aria-readonly="true" value="{{ .BoundValue }}">
+    </div>
+  </div>
+  <div class="member-form__actions bind-readonly-actions">
+    <a href="{{ .DataURLInfo }}" class="member-form__submit bind-back-btn" data-lang="user_bind_go_info">返回我的资料</a>
+  </div>
+{{- else }}
+  <p class="bind-page-desc" data-lang="user_bind_intro">请填写需要绑定的账号并完成验证</p>
+  <form class="member-form member-form--bind" id="fm" method="post" action="{{ .FormAction }}">
+    <input type="hidden" name="__token__" value="{{ .CSRFToken }}">
+    <input type="hidden" name="ac" value="{{ .ACValue }}">
+    <label class="member-form__field member-form__field--bind-to">
+      <span class="member-form__label">{{if .IsPhone}}<span data-lang="user_phone">手机</span>{{else}}<span data-lang="user_place_email1">邮箱</span>{{end}}</span>
+      <div class="bind-inline">
+        <input type="text" name="to" autocomplete="off"{{if .IsPhone}} placeholder="请输入手机号码" data-lang-placeholder="user_place_shouji"{{else}} placeholder="请输入邮箱" data-lang-placeholder="user_place_email"{{end}}>
+        <button type="button" class="bind-send" id="btn_bind_send" data-lang="string_login_yzm">获取验证码</button>
+      </div>
+    </label>
+    <label class="member-form__field">
+      <span class="member-form__label" data-lang="user_yanzhengma">验证码</span>
+      <input type="text" name="code" placeholder="请输入您的验证码" data-placeholder="user_place_yanzm" autocomplete="one-time-code">
+    </label>
+    <label class="member-form__field">
+      <span class="member-form__label" data-lang="user_current_pwd">当前密码</span>
+      <input type="password" name="user_pwd" placeholder="请输入当前密码" data-placeholder="user_place_current_pwd" autocomplete="current-password">
+    </label>
+    <div class="member-form__actions">
+      <button type="button" id="btn_submit" class="member-form__submit" data-lang="confirm_binding">确认绑定</button>
+    </div>
+  </form>
+{{- end }}
+</div>
