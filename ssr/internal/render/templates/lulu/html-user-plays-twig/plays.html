@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+<link rel="stylesheet" href="{{.MineCSS}}">
+</head>
+<body>
+<header class="mine-shell-header" data-mine-compact-bar>
+  <div class="mine-shell-header__inner">
+    <div class="site-header__compact-bar">
+      <a class="site-header__compact-button is-back is-previous" href="/user/index" aria-label="返回上一层" title="返回上一层">{{svgIcon "chevronL" 20}}</a>
+      <strong class="site-header__compact-title">观看记录</strong>
+      <div class="site-header__compact-actions">
+        <button class="site-header__compact-button" type="button" data-k-theme-toggle aria-label="切换主题" title="切换主题">{{svgIcon "moon" 20}}</button>
+      </div>
+    </div>
+  </div>
+</header>
+<div class="vv-page-layout video-history-page" data-size="content">
+  <header class="video-history-page__header">
+    <span>HISTORY</span>
+    <h1>观看记录</h1>
+    <p>当前设备账号的服务端视频播放记录</p>
+  </header>
+
+  {{if .HasList}}
+  <div class="video-history-page__tools">
+    <button type="button" data-k-hist-clear="4">清空</button>
+  </div>
+  <ul class="video-history-page__list" aria-label="账号观看记录">
+    {{range .List}}
+    <li>
+      <a href="{{.Href}}">
+        <span class="video-history-page__icon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="22" height="22"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+        </span>
+        <span class="video-history-page__copy">
+          <strong>{{.Name}}</strong>
+          <small>{{.TimeLabel}}</small>
+        </span>
+        <span class="video-history-page__action">
+          <small>继续观看</small>
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
+        </span>
+      </a>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <section class="vv-page-state vv-page-state--neutral vv-data-state">
+    <h2 class="vv-page-state__title">暂无观看记录</h2>
+    <p class="vv-page-state__description">播放视频后，记录会自动同步到当前账号。</p>
+  </section>
+  {{end}}
+</div>
+
+<section class="vv-ad-slot" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="弹窗广告"></section>
+</body>
+</html>
