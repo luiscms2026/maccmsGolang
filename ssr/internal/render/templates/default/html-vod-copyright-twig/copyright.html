@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="canonical" href="{{.CanonicalOr}}">
+</head>
+<body>
+<main class="site-main">
+<div class="container">
+  <div class="mac_msg_jump pannel" id="copyright_page">
+    <div class="msg_jump_tit"><span data-lang="string_xitonts">系统提示...</span></div>
+    <div class="title"><span data-lang="string_qinaidyh">亲爱的用户：</span></div>
+    <div class="text">【{{.Vod.Name}}】{{.Copyright.Notice}}</div>
+    {{if .HasJump}}
+    <div class="jump">
+      <span data-lang="string_yemianzid">页面自动</span>
+      <a data-lang="string_jump" id="copyright-jump" href="{{.SafeJumpURL}}" data-wait="{{.WaitValue}}" rel="noopener nofollow">跳转</a>
+      <span data-lang="string_dengdai">等待时间：</span> <b id="copyright-wait">{{.WaitValue}}</b>
+    </div>
+    {{end}}
+  </div>
+</div>
+</main>
+</body>
+</html>
