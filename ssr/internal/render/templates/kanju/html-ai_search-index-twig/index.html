@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.TitleOr}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
+{{end}}
+<link rel="stylesheet" href="{{.Stylesheet}}">
+</head>
+<body>
+<div class="k-page k-ais k-ais--chat" data-k-ais-page data-k-ais-scope="{{.ScopeOr}}" data-k-ais-mode="{{.ModeOr}}">
+<header class="k-page__bar k-ais__bar">
+    <div class="k-ais__bar-left">
+        <a class="k-ais__ctrl k-page__back k-ais__back" href="/" aria-label="返回" title="返回">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </a>
+    </div>
+    <span class="k-page__bar-title">{{.SiteName}}</span>
+    <a class="k-ais__home-link" href="/" aria-label="返回首页" title="返回首页">返回首页</a>
+</header>
+
+{{if not .HasWD}}
+    <section class="k-ais__card k-ais__empty">
+        <p class="k-rail-empty">输入想看的内容，AI 会整理可看结果</p>
+        <p class="k-srch__hint">这是智能搜落地页；关键词行式结果请走「搜索」
+            · <a href="/search">搜索</a>
+        </p>
+    </section>
+{{else if not .HasRows}}
+    <div class="k-ais__thread" role="log" aria-live="polite">
+        <div class="k-msg k-msg--user">
+            <div class="k-msg__bubble" data-k-msg-text>{{.WD}}</div>
+        </div>
+        <div class="k-msg k-msg--ai k-ais__turn">
+            <div class="k-msg__avatar k-msg__avatar--tv" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/></svg></div>
+            <div class="k-msg__body">
+                <p class="k-ais__sum">未找到与「{{.WD}}」相关的影片，换个词试试。</p>
+                <p class="k-srch__hint">
+                    <a href="/search?wd={{.WD | urlencode}}">搜索</a>
+                </p>
+            </div>
+        </div>
+    </div>
+{{else}}
+    <div class="k-ais__thread" role="log" aria-live="polite">
+        <div class="k-msg k-msg--user">
+            <div class="k-msg__bubble" data-k-msg-text>{{.WD}}</div>
+        </div>
+
+        <div class="k-msg k-msg--ai k-ais__turn">
+            <div class="k-msg__avatar k-msg__avatar--tv" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 2-5 5-5-5"/><rect width="20" height="15" x="2" y="7" rx="2"/></svg></div>
+            <div class="k-msg__body">
+                <p class="k-ais__status">
+
+                    <span class="k-ais__state-phrase">
+                        <span class="k-ais__state">挑好了</span><span class="k-ais__state-sub">这组已挑好</span>
+                    </span>
+                </p>
+                <p class="k-ais__sum">
+                    {{if .Fallback}}
+                    <span class="k-ais__mode">{{.ScopeKey}} · {{.ModeKey}}</span>未精确匹配「{{.WD}}」，为你推荐热门 <b>{{.TotalCount}}</b> 部。
+                    {{else}}
+                    <span class="k-ais__mode">{{.ScopeKey}} · {{.ModeKey}}</span>找到 <b>{{.TotalCount}}</b> 个与「{{.WD}}」相关的可看结果
+                    {{end}}
+                </p>
+
+                <details class="k-ais__card" data-k-ais-card open>
+                    <summary class="k-ais__cardhead">
+                        <h2>相关结果<small>(约{{.RowCount}})</small></h2>
+                        <span class="k-ais__sync">
+                            <span class="k-ais__sync-tokens">结果来自站内影片</span>
+                            <span class="k-ais__sync-toggle" data-k-ais-collapse-label data-k-label-collapse="点击收起" data-k-label-expand="点击展开">点击收起</span>
+                        </span>
+                    </summary>
+
+                    <nav class="k-ais__chips" aria-label="筛选" data-k-ais-filters>
+                        {{range .Filters}}<button type="button"
+                            class="k-ais__chip{{if .On}} is-active{{end}}"
+                            data-k-ais-filter="{{.FilterKey}}"
+                            {{if .On}}aria-current="true"{{end}}>{{.Label}}<i>{{.N}}</i></button>
+                        {{end}}<button type="button" class="k-ais__chip k-ais__chip--more" data-k-ais-fmore-open>查看更多</button>
+                    </nav>
+
+                    <p class="k-ais__sub"><span data-k-ais-sub-label>推荐</span><em data-k-ais-sub-count>已整理 {{.TotalCount}}  个相关版本</em></p>
+
+                    <div class="k-ais__rows" data-k-ais-rows>
+                        {{range $i, $r := .Rows}}
+                        <article class="k-ais__row"
+                            data-k-ais-row
+                            data-k-type-root="{{$r.TypeRoot}}"
+                            data-k-year="{{$r.Year}}"
+                            data-k-hits="{{$r.Hits}}"
+                            data-k-updated="{{$r.UpdatedAt}}"
+                            data-k-ord="{{$i}}"
+                            data-id="{{$r.ID}}"
+                            data-title="{{$r.Title}}"
+                            data-pic="{{$r.Poster}}"
+                            data-href="{{$r.ResolvedHref}}"
+                            data-meta="{{$r.Meta}}"
+                            data-badge="{{$r.Badge}}"
+                            data-remarks="{{$r.Remarks}}"
+                            data-area="{{$r.Area}}"
+                            data-tags="{{$r.TagsJoined}}">
+                            <a class="k-ais__poster" href="{{$r.ResolvedHref}}" data-k-ais-pip hx-boost="false">
+                                <img src="{{$r.Poster}}" alt="{{$r.Title}}" loading="lazy" decoding="async">
+                                {{if $r.Badge}}<span class="k-ais__badge">{{$r.Badge}}</span>{{end}}
+                            </a>
+                            <div class="k-ais__info">
+                                <button type="button" class="k-ais__more" data-k-ais-info aria-label="查看更多">i</button>
+                                <h3><a href="{{$r.ResolvedHref}}" data-k-ais-pip hx-boost="false">{{$r.Title}}</a></h3>
+                                <p class="k-ais__meta">{{$r.Meta}}</p>
+                                <div class="k-ais__vers" aria-label="版本">
+                                    <span class="k-ais__ver is-active">{{$r.BadgeOr}}</span>
+                                    {{if $r.TypeRoot}}
+                                    <span class="k-ais__ver">{{$r.TypeRoot}}</span>
+                                    {{end}}
+                                </div>
+                                <p class="k-ais__tags">
+                                    {{range $r.Tags}}<span>{{.}}</span>{{end}}
+                                    {{if $.WD}}<span class="k-ais__tag-query">{{$.WD}}</span>{{end}}
+                                </p>
+                                <div class="k-ais__ops">
+                                    <button type="button" class="k-ais__fav" data-k-toggle="playlist" data-k-open="playlist-picker" data-k-vod-id="{{$r.ID}}" data-k-vod-title="{{$r.Title}}" aria-pressed="false" aria-label="片单" title="片单">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5H3"/><path d="M16 12H3"/><path d="M11 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/></svg> 片单
+                                    </button>
+                                    <a class="k-ais__play" href="{{$r.ResolvedHref}}">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.4v15.2L19 12z" fill="currentColor" stroke="none"/></svg> 播放
+                                    </a>
+                                </div>
+                            </div>
+                        </article>
+                        {{end}}
+                    </div>
+
+                    <section class="k-ais-alt" data-k-ais-alt aria-label="换个方式查找">
+                        <h3 class="k-ais-alt__title">结果不满意？试试换个方式。</h3>
+                        <div class="k-ais-alt__grid">
+                            <a class="k-ais-alt__card" href="/search?wd={{.WD | urlencode}}" data-k-ais-alt-card="title">
+                                <strong>按片名/别名查找</strong>
+                                <span>适合输入准确片名或别名</span>
+                            </a>
+                            <a class="k-ais-alt__card" href="/ai-search?wd={{.WD | urlencode}}&amp;scope=cast" data-k-ais-alt-card="cast">
+                                <strong>按演员/导演查找</strong>
+                                <span>适合人名和拼音首字母</span>
+                            </a>
+                            <button type="button" class="k-ais-alt__card" data-k-ais-alt-card="ai" data-k-ais-alt-ai>
+                                <strong>AI 智能搜索</strong>
+                                <span>沿用当前范围，继续用 AI 搜</span>
+                            </button>
+                        </div>
+                        <div class="k-ais-rate" data-k-ais-rate>
+                            <span class="k-ais-rate__q">这次结果怎么样？</span>
+                            <div class="k-ais-rate__acts">
+                                <button type="button" class="k-ais-rate__btn" data-k-ais-rate="helpful">有帮助</button>
+                                <button type="button" class="k-ais-rate__btn" data-k-ais-rate="feedback" data-k-open="feedback">问题反馈</button>
+                                <button type="button" class="k-ais-rate__btn" data-k-ais-rate="share" data-k-open="share">分享</button>
+                            </div>
+                        </div>
+                    </section>
+                </details>
+            </div>
+        </div>
+    </div>
+{{end}}
+
+    <div class="k-ais__dock">
+        <div class="k-composer k-ais__composer" data-k-composer>
+            <span class="k-composer__chip" data-k-chip hidden>
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+                <span data-k-chip-label>综合 · 快速</span>
+            </span>
+
+            <div class="k-composer__field">
+                <textarea class="k-composer__input"
+                          rows="1"
+                          placeholder="今天你想看什么？"
+                          aria-label="AI 搜索">{{if .HasWD}}{{.WD}}{{end}}</textarea>
+            </div>
+
+            <div class="k-composer__toolbar">
+                <div class="k-composer__toolbar-start">
+                    <button type="button" class="k-composer__plus" aria-label="更多选项" aria-expanded="false" data-k-composer-plus>
+                        <span class="k-composer__plus-ico" data-k-plus-ico aria-hidden="true">+</span>
+                        <span class="k-composer__close-ico" data-k-close-ico hidden aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></span>
+                    </button>
+                    <div class="k-composer__modes" role="group" aria-label="搜索模式" data-k-mode="quick">
+                        <span class="k-composer__mode-thumb" aria-hidden="true"></span>
+                        <button type="button" class="k-composer__mode" data-k-mode-opt="quick" aria-checked="true" role="radio">
+                            <span class="k-composer__mode-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/></svg></span>
+                            <span>快速</span>
+                        </button>
+                        <button type="button" class="k-composer__mode" data-k-mode-opt="smart" aria-checked="false" role="radio">
+                            <span class="k-composer__mode-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m5.6 5.6 2.8 2.8"/><path d="m15.6 15.6 2.8 2.8"/><path d="m18.4 5.6-2.8 2.8"/><path d="m8.4 15.6-2.8 2.8"/></svg></span>
+                            <span>智能</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="k-composer__toolbar-end">
+                    <button type="button" class="k-composer__mic" data-k-voice-toggle aria-label="语音输入" title="语音输入">
+                        <span class="k-composer__mic-ico" data-k-voice-mic-ico><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="6" height="11" x="9" y="2" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></span>
+                        <span class="k-composer__kbd-ico" data-k-voice-kbd-ico hidden><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M6 12h.01"/><path d="M10 12h.01"/><path d="M14 12h.01"/><path d="M18 12h.01"/><path d="M7 16h10"/></svg></span>
+                    </button>
+                    <button type="button" class="k-composer__send" aria-label="搜索"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/></svg></button>
+                </div>
+            </div>
+
+            <div class="k-composer__panel" data-k-composer-panel aria-hidden="true">
+                <div class="k-composer__panel-inner">
+                    <div class="k-composer__footer">
+                        <button type="button" class="k-composer__foot-btn" data-k-cmenu-img tabindex="-1">
+                            <span class="k-composer__foot-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></span>
+                            <span>AI 生图</span>
+                        </button>
+                        <a class="k-composer__foot-btn" href="/midnight-theater" data-k-cmenu-midnight tabindex="-1">
+                            <span class="k-composer__foot-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>
+                            <span>午夜剧场</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="k-ais-drawer" data-k-ais-drawer hidden>
+        <div class="k-ais-drawer__mask" data-k-ais-drawer-close tabindex="-1"></div>
+        <aside class="k-ais-drawer__panel" role="dialog" aria-modal="true" aria-label="详情">
+            <div class="k-ais-drawer__atmosphere" aria-hidden="true">
+                <img class="k-ais-drawer__atmosphere-img" data-k-ais-d-atmosphere alt="">
+                <div class="k-ais-drawer__atmosphere-shield"></div>
+                <div class="k-ais-drawer__atmosphere-glow"></div>
+            </div>
+            <header class="k-ais-drawer__head">
+                <div class="k-ais-drawer__titles">
+                    <h2 class="k-ais-drawer__title" data-k-ais-d-title>—</h2>
+                    <p class="k-ais-drawer__meta" data-k-ais-d-meta></p>
+                </div>
+                <button type="button" class="k-ais-drawer__close" data-k-ais-drawer-close aria-label="关闭"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+            </header>
+            <div class="k-ais-drawer__body">
+                <div class="k-ais-drawer__hero">
+                    <div class="k-ais-drawer__poster"><img data-k-ais-d-pic alt="" loading="lazy"></div>
+                    <div class="k-ais-drawer__hero-main">
+                        <div class="k-ais-drawer__seasons" data-k-ais-d-seasons>
+                            <button type="button" class="is-active">正片</button>
+                            <button type="button" disabled title="暂无">特别篇</button>
+                        </div>
+                        <div class="k-ais-drawer__tags" data-k-ais-d-tags></div>
+                        <p class="k-ais-drawer__lead" data-k-ais-d-lead></p>
+                    </div>
+                </div>
+                <section class="k-ais-drawer__sec k-ais-drawer__sec--blurb">
+                    <h3>简介</h3>
+                    <p data-k-ais-d-blurb class="k-ais-drawer__empty">暂无简介</p>
+                </section>
+                <section class="k-ais-drawer__sec">
+                    <h3>导演</h3>
+                    <p data-k-ais-d-dir class="k-ais-drawer__empty">暂无</p>
+                </section>
+                <section class="k-ais-drawer__sec">
+                    <h3>主演</h3>
+                    <p data-k-ais-d-actor class="k-ais-drawer__empty">暂无</p>
+                </section>
+                <section class="k-ais-drawer__sec">
+                    <h3>信息</h3>
+                    <p data-k-ais-d-info class="k-ais-drawer__empty">—</p>
+                </section>
+                <section class="k-ais-drawer__sec k-ais-drawer__sec--eps">
+                    <div class="k-ais-drawer__sechead">
+                        <h3>剧集列表</h3>
+                        <span class="k-ais-drawer__eps-count" data-k-ais-d-eps-count>1 集</span>
+                    </div>
+                    <div class="k-ais-drawer__eps" data-k-ais-d-eps>
+                        <a class="is-active" data-k-ais-d-ep href="#">第1集</a>
+                    </div>
+                </section>
+            </div>
+            <footer class="k-ais-drawer__foot">
+                <a class="k-ais-drawer__play" data-k-ais-d-play href="#">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.4v15.2L19 12z" fill="currentColor" stroke="none"/></svg> 立即播放
+                </a>
+            </footer>
+        </aside>
+    </div>
+
+    <div class="k-ais-fmore" data-k-ais-fmore-root hidden>
+        <div class="k-ais-fmore__mask" data-k-ais-fmore-close tabindex="-1"></div>
+        <div class="k-ais-fmore__panel" role="dialog" aria-modal="true" aria-label="筛选">
+            <header class="k-ais-fmore__head">
+                <h2 class="k-ais-fmore__title">筛选</h2>
+                <button type="button" class="k-ais-fmore__x" data-k-ais-fmore-close aria-label="关闭"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+            </header>
+            <div class="k-ais-fmore__dims" role="tablist" aria-label="维度" data-k-ais-fmore-dims>
+                <button type="button" class="k-ais-fmore__chip is-active" role="tab" aria-selected="true" data-k-ais-fmore-dim="all">全部</button>
+                <button type="button" class="k-ais-fmore__chip" role="tab" aria-selected="false" data-k-ais-fmore-dim="recommend">推荐</button>
+                <button type="button" class="k-ais-fmore__chip" role="tab" aria-selected="false" data-k-ais-fmore-dim="type">类型</button>
+                <button type="button" class="k-ais-fmore__chip" role="tab" aria-selected="false" data-k-ais-fmore-dim="year">年份</button>
+                <button type="button" class="k-ais-fmore__chip" role="tab" aria-selected="false" data-k-ais-fmore-dim="area">地区</button>
+            </div>
+            <div class="k-ais-fmore__vals" role="tablist" aria-label="选项" data-k-ais-fmore-vals></div>
+        </div>
+    </div>
+
+    <div class="k-ais-pip" data-k-ais-pip-root hidden>
+        <div class="k-ais-pip__mask" data-k-ais-pip-close tabindex="-1"></div>
+        <div class="k-ais-pip__panel" role="dialog" aria-modal="true" aria-label="小窗播放">
+            <header class="k-ais-pip__head">
+                <div class="k-ais-pip__titles">
+                    <h2 class="k-ais-pip__title" data-k-ais-pip-title>—</h2>
+                    <p class="k-ais-pip__meta" data-k-ais-pip-meta></p>
+                </div>
+                <div class="k-ais-pip__actions">
+                    <button type="button" class="k-ais-pip__close" data-k-ais-pip-close aria-label="关闭"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> 关闭</button>
+                    <a class="k-ais-pip__detail" data-k-ais-pip-detail href="#">播放详情</a>
+                </div>
+            </header>
+            <div class="k-ais-pip__skip" data-k-ais-pip-skip>已为您自动跳过片头</div>
+            <div class="k-ais-pip__stage" data-k-ais-pip-stage>
+                <div class="k-ais-pip__loading" data-k-ais-pip-loading>正在加载播放器…</div>
+                <div class="k-apt k-ais-pip__apt" data-k-ais-pip-apt hidden>
+                    <div class="k-apt__mount" data-k-ais-pip-mount></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
