@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-art-read">
+<div id="novel_read_page" data-art-id="{{.Art.ID}}" data-cur-page="{{.Read.Page}}" data-cur-title="{{.Read.Title}}" data-page-total="{{.Read.PageCount}}">
+<header class="novel-reader-top">
+  <a class="back-btn" href="{{.Art.DetailURL}}" title="返回详情">
+    <i class="iconfont" aria-hidden="true">&#xe625;</i>
+  </a>
+  <div class="title-wrap">
+    <div class="book-title">{{.Art.Name}}</div>
+    <div class="chapter-title">{{.ChapterLabel}} · {{.Read.Page}}/{{.Read.PageCount}}</div>
+  </div>
+</header>
+
+{{if .HasCatalog}}
+<nav class="novel-catalog" id="novelCatalog" aria-label="目录">
+  <div class="novel-catalog-header">
+    <div class="novel-catalog-title">
+      <span class="t1">目录</span>
+      <span class="t2">共 {{.Read.PageCount}} 章</span>
+    </div>
+  </div>
+  <div class="novel-catalog-list" id="novelCatalogList">
+    {{range .Art.Pages}}<a class="novel-catalog-item{{if eq .Page $.Read.Page}} active{{end}}" data-page="{{.Page}}" href="{{$.Art.ChapterURL .Page}}">
+      <span class="c-no">{{.Page}}</span>
+      <span class="c-title">{{.Label}}</span>
+      {{if eq .Page $.Read.Page}}<span class="c-now">正在读</span>{{end}}
+    </a>
+    {{end}}
+  </div>
+</nav>
+{{end}}
+
+<main class="novel-reader-body">
+  <div class="novel-reader-inner">
+    <div class="novel-meta-line">
+      <span>{{.Art.SourceNameOr}}</span>
+      <span>阅读 {{.Art.Hits}}</span>
+      <span>{{.Art.UpdatedAt}}</span>
+    </div>
+    <article class="novel-content" id="novelContent">
+      {{if .Read.Restricted}}
+      <div class="novel-popedom-gate" role="alert">
+        <p class="lock_tips__title">这部分内容需要会员才能观看哦～</p>
+        <p class="lock_tips__subtitle">开通会员即可畅享全部精彩内容，感谢您的支持</p>
+        {{if .HasPoints}}
+        <p class="lock_tips__points">可选选择金币单次购买（{{.Art.Purchase.Points}}金币）</p>
+        <p class="lock_tips__points-alt">或升级会员畅看全站内容</p>
+        <div class="lock_tips__actions">
+          <a class="lock-buy" href="/user/index">确认购买</a>
+          <a class="lock-upgrade" href="/user/upgrade">升级会员</a>
+        </div>
+        {{else}}
+        <p class="lock_tips__upgrade">本内容需会员观看，请升级会员后即可观看</p>
+        <div class="lock_tips__actions">
+          <a class="lock-upgrade" href="/user/upgrade">升级会员</a>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <div>{{.Read.ContentHTML}}</div>
+      {{if .Read.Note}}<div class="content-note">{{.Read.Note}}</div>{{end}}
+      {{end}}
+    </article>
+  </div>
+</main>
+
+<nav class="novel-reader-bar">
+  <a class="bar-item" href="{{.Art.DetailURL}}"><span>详情</span></a>
+  {{if .Read.HasPrev}}<a class="bar-item" href="{{.Art.ChapterURL .Read.Prev}}"><span>上一章</span></a>{{else}}<span class="bar-item disabled"><span>上一章</span></span>{{end}}
+  {{if .Read.HasNext}}<a class="bar-item" href="{{.Art.ChapterURL .Read.Next}}"><span>下一章</span></a>{{else}}<span class="bar-item disabled"><span>下一章</span></span>{{end}}
+</nav>
+</div>
+</body>
+</html>
