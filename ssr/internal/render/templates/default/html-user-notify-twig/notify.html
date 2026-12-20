@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-user-notify">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left" class="dl-bl">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right" class="dr-no">
+      <div class="m-nav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title" data-lang="notify_title">消息中心</span>
+      </div>
+      <div class="co-right co-right-bg" data-mac-notify-page>
+        <div class="mac-notify-toolbar">
+          <div class="mac-notify-tabs" role="tablist">
+            {{range .Tabs}}<a href="{{.Href}}" class="{{if eq .Key $.NotifyType}}is-active{{end}}" data-notify-type="{{.Key}}" role="tab" aria-selected="{{if eq .Key $.NotifyType}}true{{else}}false{{end}}" data-lang="{{.Lang}}">{{.Label}}</a>
+            {{end}}
+          </div>
+          <button type="button" id="js-notify-mark-all" class="mac-notify-mark-all" data-lang="notify_mark_all_read">全部已读</button>
+        </div>
+
+        {{if .Items}}
+        <ul id="js-notify-list" class="mac-notify-list" role="list">
+          {{range .Items}}
+          <li class="mac-notify-item{{if not .IsRead}} is-unread{{end}}" data-id="{{.ID}}" data-link="{{.Link}}" role="button" tabindex="0">
+            <div class="mac-notify-item__meta">
+              <span class="mac-notify-item__type" data-lang="{{.TypeLang}}">{{.TypeLabel}}</span>
+              <span class="mac-notify-item__time">{{.CreatedAt}}</span>
+            </div>
+            <div class="mac-notify-item__title">{{.Title}}{{if not .IsRead}}<span class="mac-notify-item__dot" data-lang="notify_unread">未读</span>{{end}}</div>
+            {{if .HasBody}}
+            {{if .HasLongBody}}
+            <div class="mac-notify-item__body is-collapsed" data-notify-body>
+              <p class="mac-notify-item__body-text" data-preview="{{.Body}}" data-full="{{.Content}}">{{.Body}}</p>
+              <button type="button" class="mac-notify-item__toggle" data-notify-expand aria-expanded="false">
+                <span class="mac-notify-item__toggle-label" data-lang="notify_expand">展开</span>
+                <i class="mac-notify-item__toggle-ico" aria-hidden="true"></i>
+              </button>
+            </div>
+            {{else}}
+            <div class="mac-notify-item__body"><p class="mac-notify-item__body-text">{{.Content}}</p></div>
+            {{end}}
+            {{end}}
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <p id="js-notify-empty" class="mac-notify-empty" data-lang="notify_empty" data-hint="公告、订单和系统提醒都会出现在这里">暂无消息</p>
+        {{end}}
+
+        <nav id="js-notify-pager" class="mac-notify-pager" aria-label="消息分页" data-aria-label="ui_0bb311363a"{{if not .HasPager}} hidden{{end}} data-page="{{.CurrentPage}}" data-pagecount="{{.TotalPages}}">
+          {{if .HasPrev}}<a href="{{.PrevHref}}" data-notify-page="prev" data-lang="string_prev">上一页</a>{{else}}<button type="button" data-notify-page="prev" disabled data-lang="string_prev">上一页</button>{{end}}
+          <span data-notify-page-label>{{.CurrentPage}} / {{.TotalPages}}</span>
+          {{if .HasNext}}<a href="{{.NextHref}}" data-notify-page="next" data-lang="string_next">下一页</a>{{else}}<button type="button" data-notify-page="next" disabled data-lang="string_next">下一页</button>{{end}}
+        </nav>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
