@@ -266,35 +266,52 @@ def inspect_card(card,head,cycle,label):
     return [(int(m[2]),data['tasks'][int(m[2])]) for m in choices if m and m[1]=='READY' and re.search(r':\d+',m[3])]
 
 
-def build_vet(tree):
-    # Build + vet all five modules in an offline container with the shared Go
-    # build cache. This is the fast per-snapshot gate; the full go test suite
-    # runs once at batch end via full_verify. Returns (ok, output_lines).
-    inner = ('mkdir -p /tmp/tree && cp -a /src/. /tmp/tree/ && cd /tmp/tree && '
-             'for m in server ssr scripts/checkgojson docker/precheck docker/e2e; '
-             'do echo MODULE $m; (cd $m && go build ./...) || exit 1; done')
+def _go_build_cmd(paths):
+    # Map task write-scope paths (e.g. "server/service/jobs/x") to the changed
+    # Go packages, grouped by module, and build only those (incremental).
+    pkgs = {}
+    for p in paths:
+        parts = p.split('/')
+        if len(parts) < 2 or parts[0] not in ('server', 'ssr', 'scripts', 'docker'):
+            continue
+        pkgs.setdefault(parts[0], set()).add('./' + '/'.join(parts[1:]))
+    script = ['set -e', 'mkdir -p /tmp/tree && cp -a /src/. /tmp/tree/ && cd /tmp/tree']
+    if pkgs:
+        for m, s in sorted(pkgs.items()):
+            args = ' '.join(p + '/...' for p in sorted(s))
+            script.append('(cd %s && go build %s) || exit 1' % (m, args))
+    else:
+        # no Go write scope (rare): build the whole tree
+        script.append('for m in server ssr scripts/checkgojson docker/precheck docker/e2e; do (cd $m && go build ./...) || exit 1; done')
+    return '\n'.join(script)
+
+
+def build_changed(tree, paths):
+    # Build only the packages this snapshot touched (incremental), not the whole
+    # module tree. Dependencies stay in the shared build cache. The full go vet
+    # and test suite run once at batch end via full_verify.
     cmd = ['docker', 'run', '--rm', '--pull', 'never', '--network', 'none', '--cpus=8',
            '-e', 'GOMAXPROCS=8', '-e', 'GOPROXY=off', '-e', 'GOTOOLCHAIN=local',
            '-e', 'GOFLAGS=-mod=readonly', '-e', 'GOCACHE=/gocache',
            '-v', 'cmsgo-gocache:/gocache',
            '-v', os.path.expanduser('~/go/pkg/mod') + ':/go/pkg/mod:ro',
-           '-v', str(tree) + ':/src:ro', 'golang:1.26.12', 'sh', '-ec', inner]
+           '-v', str(tree) + ':/src:ro', 'golang:1.26.12', 'sh', '-ec', _go_build_cmd(paths)]
     r = sp.run(cmd, capture_output=True, text=True, timeout=1800)
     return r.returncode == 0, r.stdout.splitlines()
 
 
-def light_verify(folder, tree, head, label):
-    # Fast per-snapshot gate: build+vet + a final independent review. The full
-    # go test suite is deferred to full_verify (batch end), per the "全量一批一次"
-    # policy, so a batch of snapshots does not each re-run the whole server suite.
+def light_verify(folder, tree, head, label, paths):
+    # Fast per-snapshot gate: incremental build (changed packages only) + a final
+    # independent review. The full go test suite + web build run once at batch
+    # end (full_verify), per the 全量一批一次 policy.
     h = d.git(tree, 'rev-parse', 'HEAD')
     require(d.clean(tree), 'dirty integration tree')
-    ok, lines = build_vet(tree)
+    ok, lines = build_changed(tree, paths)
     if not ok:
-        raise RuntimeError('light verify failed (build/vet):\n' + '\n'.join(lines[-30:]))
-    (folder/'verify.log').write_text('HEAD ' + h + '\n' + '\n'.join(lines) + '\nAll module checks passed. (light: build+vet only; full go test deferred)\n')
+        raise RuntimeError('light verify failed (incremental build):\n' + '\n'.join(lines[-30:]))
+    (folder/'verify.log').write_text('HEAD ' + h + '\n' + '\n'.join(lines) + '\nAll module checks passed. (light: incremental build only; full go test deferred)\n')
     v = d.tree('flow-checks', label + '-final-review', h)
-    prompt = (f'对 {h} 相对 {head} 做最终只读独立复核（轻量快照）。证据在 {folder}。本快照只跑了 build+vet，未跑全量 go test；全量由批次结束后的 full_verify 统一验证。逐项给出 P0/P1/P2 与未覆盖项，核实 tasks.json 每个提交、独立复核记录与 web.log；禁止用独立组件冒充整站通过。无未解决 P0/P1 末行 REVIEW_PASS，否则 HOLD。')
+    prompt = (f'对 {h} 相对 {head} 做最终只读独立复核（轻量快照）。证据在 {folder}。本快照只跑了增量 build（改动包），未跑全量 go test 与 web 构建；全量由批次结束后的 full_verify 统一验证。逐项给出 P0/P1/P2 与未覆盖项，核实 tasks.json 每个提交、独立复核记录；禁止用独立组件冒充整站通过。无未解决 P0/P1 末行 REVIEW_PASS，否则 HOLD。')
     ok = d.agent(folder, v, 'final-review', prompt, True)
     if not ok or not d.clean(v) or not d.clean(tree) or d.git(tree, 'rev-parse', 'HEAD') != h:
         raise RuntimeError('final review not passed')
@@ -334,7 +351,7 @@ def integrate(batch,head,label):
     # Per-snapshot gate is light (Go build+vet + final review); the full go test
     # suite AND the web build/test run once at batch end (see full_verify), per
     # the 全量一批一次 policy.
-    approved = light_verify(folder, tree, head, label)
+    approved = light_verify(folder, tree, head, label, [j['path'] for j in batch.values()])
     return approved, str(tree)
 
 
