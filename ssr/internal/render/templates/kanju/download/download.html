@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-page k-dl" data-k-page="download">
+  <header class="k-page__bar k-page__bar--lib">
+    <a class="k-ais__ctrl k-page__back k-ais__back k-lib__bar-back" href="/" aria-label="返回" title="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+  </header>
+
+  {{if .HasError}}
+  <div class="k-rail-empty k-dl__error" role="alert">{{.ErrorOr}}</div>
+  {{else}}
+  <h1 class="k-dl__title">{{.HeadingOr}}</h1>
+
+  {{$ads := .AdList}}
+  {{if $ads}}
+  <aside class="k-ads-banner1" data-k-theme-ads="banner1" aria-label="广告">
+    {{range $ads}}
+    <a class="k-ads-banner1__item" href="{{or .URL "#"}}"{{if .URL}} target="_blank" rel="nofollow noopener"{{end}} title="{{or .Label "广告"}}">
+      {{if .Image}}<img src="{{.Image}}" alt="{{or .Label "广告"}}" loading="lazy" decoding="async">{{end}}
+    </a>
+    {{end}}
+  </aside>
+  {{end}}
+
+  <p class="k-dl__sub">{{.SubtitleOr}}</p>
+
+  {{if .HasDownload}}
+  <div class="k-dl__grid{{if .HasBoth}} k-dl__grid--two{{else}} k-dl__grid--one{{end}}">
+    {{if .HasAndroid}}
+    <section class="k-dl__card">
+      <div class="k-dl__cardhead">
+        <span class="k-dl__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M18.44 5.559q-1.015 1.748-2.028 3.498q-.055-.023-.111-.043a12.1 12.1 0 0 0-8.68.033C7.537 8.897 5.868 6.026 5.6 5.56a1 1 0 0 0-.141-.19a1.104 1.104 0 0 0-1.768 1.298c1.947 3.37-.096-.216 1.948 3.36c.017.03-.495.263-1.393 1.017C2.9 12.176.452 14.772 0 18.99h24a11.7 11.7 0 0 0-.746-3.068a12.1 12.1 0 0 0-2.74-4.184a12 12 0 0 0-2.131-1.687c.66-1.122 1.312-2.256 1.965-3.385a1.11 1.11 0 0 0-.008-1.12a1.1 1.1 0 0 0-.852-.532c-.522-.054-.939.313-1.049.545m-.04 8.46c.395.593.324 1.331-.156 1.65c-.48.32-1.188.1-1.582-.493s-.324-1.33.156-1.65c.473-.316 1.182-.11 1.582.494m-11.193-.492c.48.32.55 1.058.156 1.65c-.394.593-1.103.815-1.584.495c-.48-.32-.55-1.058-.156-1.65c.4-.603 1.109-.811 1.584-.495"/></svg></span>
+        <span class="k-dl__plat">安卓手机</span>
+        <span class="k-dl__ok">可下载</span>
+      </div>
+      <p class="k-dl__desc">适用于 Android 8 及以上手机，安装包格式 APK。</p>
+      <a class="k-btn k-btn--primary k-dl__btn" href="{{.AndroidURL}}" rel="nofollow noopener" data-external-browser-link>
+        <svg class="k-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg> {{$.ButtonOr}}
+      </a>
+    </section>
+    {{end}}
+    {{if .HasIOS}}
+    <section class="k-dl__card">
+      <div class="k-dl__cardhead">
+        <span class="k-dl__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04c-2.04.027-3.91 1.183-4.961 3.014c-2.117 3.675-.546 9.103 1.519 12.09c1.013 1.454 2.208 3.09 3.792 3.039c1.52-.065 2.09-.987 3.935-.987c1.831 0 2.35.987 3.96.948c1.637-.026 2.676-1.48 3.676-2.948c1.156-1.688 1.636-3.325 1.662-3.415c-.039-.013-3.182-1.221-3.22-4.857c-.026-3.04 2.48-4.494 2.597-4.559c-1.429-2.09-3.623-2.324-4.39-2.376c-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83c-1.207.052-2.662.805-3.532 1.818c-.78.896-1.454 2.338-1.273 3.714c1.338.104 2.715-.688 3.559-1.701"/></svg></span>
+        <span class="k-dl__plat">iOS</span>
+        <span class="k-dl__ok">可下载</span>
+      </div>
+      <p class="k-dl__desc">iOS 全新自签版本，按页面指引安装。</p>
+      <a class="k-btn k-btn--primary k-dl__btn" href="{{.IOSURL}}" rel="nofollow noopener" data-external-browser-link>
+        <svg class="k-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg> {{$.ButtonOr}}
+      </a>
+    </section>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="k-dl__grid k-dl__grid--two" aria-hidden="true">
+    <section class="k-dl__card k-dl__card--muted">
+      <div class="k-dl__cardhead">
+        <span class="k-dl__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M18.44 5.559q-1.015 1.748-2.028 3.498q-.055-.023-.111-.043a12.1 12.1 0 0 0-8.68.033C7.537 8.897 5.868 6.026 5.6 5.56a1 1 0 0 0-.141-.19a1.104 1.104 0 0 0-1.768 1.298c1.947 3.37-.096-.216 1.948 3.36c.017.03-.495.263-1.393 1.017C2.9 12.176.452 14.772 0 18.99h24a11.7 11.7 0 0 0-.746-3.068a12.1 12.1 0 0 0-2.74-4.184a12 12 0 0 0-2.131-1.687c.66-1.122 1.312-2.256 1.965-3.385a1.11 1.11 0 0 0-.008-1.12a1.1 1.1 0 0 0-.852-.532c-.522-.054-.939.313-1.049.545m-.04 8.46c.395.593.324 1.331-.156 1.65c-.48.32-1.188.1-1.582-.493s-.324-1.33.156-1.65c.473-.316 1.182-.11 1.582.494m-11.193-.492c.48.32.55 1.058.156 1.65c-.394.593-1.103.815-1.584.495c-.48-.32-.55-1.058-.156-1.65c.4-.603 1.109-.811 1.584-.495"/></svg></span>
+        <span class="k-dl__plat">安卓手机</span>
+        <span class="k-dl__na">未配置</span>
+      </div>
+      <p class="k-dl__desc">适用于 Android 8 及以上手机，安装包格式 APK。</p>
+    </section>
+    <section class="k-dl__card k-dl__card--muted">
+      <div class="k-dl__cardhead">
+        <span class="k-dl__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04c-2.04.027-3.91 1.183-4.961 3.014c-2.117 3.675-.546 9.103 1.519 12.09c1.013 1.454 2.208 3.09 3.792 3.039c1.52-.065 2.09-.987 3.935-.987c1.831 0 2.35.987 3.96.948c1.637-.026 2.676-1.48 3.676-2.948c1.156-1.688 1.636-3.325 1.662-3.415c-.039-.013-3.182-1.221-3.22-4.857c-.026-3.04 2.48-4.494 2.597-4.559c-1.429-2.09-3.623-2.324-4.39-2.376c-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83c-1.207.052-2.662.805-3.532 1.818c-.78.896-1.454 2.338-1.273 3.714c1.338.104 2.715-.688 3.559-1.701"/></svg></span>
+        <span class="k-dl__plat">iOS</span>
+        <span class="k-dl__na">未配置</span>
+      </div>
+      <p class="k-dl__desc">iOS 全新自签版本，按页面指引安装。</p>
+    </section>
+  </div>
+  {{end}}
+
+  <section class="k-dl__tips">
+    <h2 class="k-dl__tips-title">安装说明</h2>
+    <ol class="k-dl__tips-list">
+      <li>从本站下载页获取安装包。</li>
+      <li>打开安装包并按系统提示完成安装。</li>
+      <li>若系统拦截，请允许当前浏览器或文件管理器安装未知应用。</li>
+      <li>安装完成后打开应用即可使用。</li>
+    </ol>
+  </section>
+  {{end}}
+</div>
+</body>
+</html>
