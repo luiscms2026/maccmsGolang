@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+{{if .HasError}}
+<div class="vv-page-layout ai-page ai-page--error">
+  <div class="ai-page__state" role="alert">
+    {{template "offline"}}
+    <h2>页面加载失败</h2>
+    <p class="ai-page__state-desc">{{.Error}}</p>
+    <a class="ai-page__back" href="/ai">返回 AI 中心</a>
+  </div>
+</div>
+{{else}}
+<div class="vv-page-layout ai-page" data-lulu-ai="center" data-tool-id="{{.ResolvedToolID}}" data-online="{{if .IsOnline}}1{{else}}0{{end}}" data-view="{{.ResolvedView}}">
+
+  <header class="ai-page__intro">
+    <span class="ai-page__intro-kicker">{{template "sparkle"}} AI CREATIVE CENTER</span>
+    <div class="ai-page__intro-row">
+      <h1>AI 中心</h1>
+      <div class="ai-page__tool-menu" x-data="{ open: false }">
+        <button class="ai-page__resource-tool is-active" type="button" aria-label="当前工具 {{.ResolvedToolName}}" aria-haspopup="menu" :aria-expanded="open ? 'true' : 'false'" @click="open = !open" @click.outside="open = false">
+          {{template "aiBadge"}}
+          <span class="ai-page__resource-tool-label" title="{{.ResolvedToolName}}">{{.ResolvedToolName}}</span>
+          {{template "chevronDown"}}
+        </button>
+        {{if .HasToolMenu}}
+        <div class="ai-page__tool-list" role="menu" x-show="open" x-cloak @click.outside="open = false">
+          {{range .Tools}}
+          <button type="button" role="menuitem" data-tool-id="{{.ID}}">{{.Name}}</button>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </header>
+
+  <section class="ai-page__workspace">
+    {{if .IsOffline}}
+    <div class="ai-page__state" role="status">
+      {{template "offline"}}
+      <h2>这个 AI 工具不存在或已下线</h2>
+      <a class="ai-page__back" href="/ai">返回 AI 中心</a>
+    </div>
+    {{else}}
+    <section class="ai-page__cases" data-lulu-ai-panel="cases" aria-labelledby="ai-cases-title">
+      <header class="ai-page__cases-head">
+        <div>
+          <span>CASES</span>
+          <h2 id="ai-cases-title">{{.ResolvedToolName}}案例</h2>
+        </div>
+        <a class="ai-page__case-create" href="{{.CreateHref}}" data-lulu-ai-same data-lulu-ai-same-active{{if .FirstPrompt}} data-lulu-ai-prompt="{{.FirstPrompt}}"{{end}}>{{template "plus"}}同款创作</a>
+      </header>
+
+      {{if .Cases}}
+      <div class="ai-page__carousel" role="region" aria-label="案例轮播"
+           x-data="{ i: 0, n: {{len .Cases}}, timer: null, go(k) { var track = this.$refs.track; var cards = track ? track.querySelectorAll('.ai-page__case-card') : []; this.i = ((k % this.n) + this.n) % this.n; if (track && cards[this.i]) { var c = cards[this.i]; try { track.scrollTo({ left: c.offsetLeft, behavior: 'smooth' }); } catch (e) { track.scrollLeft = c.offsetLeft; } } if (this.timer) clearInterval(this.timer); var self = this; this.timer = setInterval(function() { self.go(self.i + 1); }, 4200); } }"
+           x-init="go(0)">
+        <div class="ai-page__case-list">
+          <div class="ai-page__case-track" x-ref="track">
+            {{range $idx, $c := .Cases}}
+            <article class="ai-page__case-card" role="group" aria-label="案例 {{$.CaseNo $idx}} / {{len $.Cases}}" data-case-index="{{$idx}}" data-case-id="{{$.CaseID $c $idx}}" data-create-href="{{$c.Href $.CreateHref}}"{{if $c.Prompt}} data-lulu-ai-prompt="{{$c.Prompt}}"{{end}}>
+              <div class="ai-page__case-media{{if and $c.OriginalImage $c.ResultImage}} is-comparison{{end}}">
+                {{if $c.OriginalImage}}
+                <div class="ai-page__case-media-slot" aria-label="参考图片">
+                  <span class="vv-image" data-lulu-ai-img>
+                    <img class="vv-image__element" src="{{$c.OriginalImage}}" alt="" loading="lazy" data-lulu-ai-img-el>
+                  </span>
+                  <button class="ai-page__case-preview-trigger" type="button" data-lulu-ai-preview data-preview-src="{{$c.OriginalImage}}" data-preview-title="{{$c.ResolvedTitle}}">{{template "zoom"}}</button>
+                  <span class="ai-page__case-badge ai-page__case-badge--original">原图</span>
+                </div>
+                {{end}}
+                <div class="ai-page__case-media-slot" aria-label="生成结果">
+                  {{if $c.ResultImage}}
+                  <span class="vv-image" data-lulu-ai-img>
+                    <img class="vv-image__element" src="{{$c.ResultImage}}" alt="" loading="lazy" data-lulu-ai-img-el>
+                  </span>
+                  <button class="ai-page__case-preview-trigger" type="button" data-lulu-ai-preview data-preview-src="{{$c.ResultImage}}" data-preview-title="{{$c.ResolvedTitle}}">{{template "zoom"}}</button>
+                  {{else}}
+                  <div class="ai-page__case-media-placeholder" aria-hidden="true"></div>
+                  {{end}}
+                  <span class="ai-page__case-badge ai-page__case-badge--result">{{$.ResolvedToolName}}</span>
+                </div>
+              </div>
+              <div class="ai-page__case-copy">
+                <h3>{{$c.ResolvedTitle}}</h3>
+                {{if $c.Prompt}}<p>{{$c.Prompt}}</p>{{end}}
+              </div>
+            </article>
+            {{end}}
+          </div>
+        </div>
+        {{if gt (len .Cases) 1}}
+        <div class="ai-page__carousel-controls">
+          <div class="ai-page__carousel-dots" aria-label="选择案例">
+            {{range $idx, $c := .Cases}}
+            <button type="button" :class="{ 'is-active': i === {{$idx}} }" @click.prevent="go({{$idx}})" aria-label="查看第 {{$.CaseNo $idx}} 个案例"><span></span></button>
+            {{end}}
+          </div>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="ai-page__cases-empty" role="status">
+        <div class="ai-page__case-media">
+          <div class="ai-page__case-media-slot">
+            <div class="ai-page__case-media-placeholder" aria-hidden="true"></div>
+            <span class="ai-page__case-badge ai-page__case-badge--result">{{.ResolvedToolName}}</span>
+          </div>
+        </div>
+        <h3>还没有案例</h3>
+        <p>文生图可直接写提示词创作；有案例后会在这里轮播展示。</p>
+      </div>
+      {{end}}
+
+      <footer class="ai-page__cases-footer">
+        <a class="ai-page__create ai-page__create--secondary" href="{{.CasesHref}}">全部案例</a>
+        <a class="ai-page__create" href="{{.CreateHref}}">进入创作 {{template "plus"}}</a>
+      </footer>
+    </section>
+    {{end}}
+  </section>
+
+  <dialog class="case-preview" aria-label="案例媒体预览" data-lulu-ai-case-preview>
+    <button class="case-preview__close" type="button" aria-label="关闭预览" data-lulu-ai-preview-close>&times;</button>
+    <div class="case-preview__content">
+      <div class="case-preview__media">
+        <div class="case-preview__image">
+          <img src="" alt="" data-lulu-ai-preview-img>
+        </div>
+      </div>
+      <p class="case-preview__title" data-lulu-ai-preview-title></p>
+    </div>
+  </dialog>
+
+  <section class="vv-ad-slot" aria-label="弹窗广告" data-aspect-ratio="0.75" data-size-preset="popup" data-slot-code="弹窗广告"></section>
+</div>
+{{end}}
+<script defer src="/theme/lulu/js/alpine.min.js"></script>
+</body>
+</html>
+
+{{define "sparkle"}}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M9 4.5a.75.75 0 0 1 .721.544l.813 2.846a3.75 3.75 0 0 0 2.576 2.576l2.846.813a.75.75 0 0 1 0 1.442l-2.846.813a3.75 3.75 0 0 0-2.576 2.576l-.813 2.846a.75.75 0 0 1-1.442 0l-.813-2.846a3.75 3.75 0 0 0-2.576-2.576l-2.846-.813a.75.75 0 0 1 0-1.442l2.846-.813A3.75 3.75 0 0 0 7.466 7.89l.813-2.846A.75.75 0 0 1 9 4.5ZM18 1.5a.75.75 0 0 1 .728.568l.258 1.036c.236.94.97 1.674 1.91 1.91l1.036.258a.75.75 0 0 1 0 1.456l-1.036.258c-.94.236-1.674.97-1.91 1.91l-.258 1.036a.75.75 0 0 1-1.456 0l-.258-1.036a2.625 2.625 0 0 0-1.91-1.91l-1.036-.258a.75.75 0 0 1 0-1.456l1.036-.258a2.625 2.625 0 0 0 1.91-1.91l.258-1.036A.75.75 0 0 1 18 1.5ZM16.5 15a.75.75 0 0 1 .712.513l.394 1.183c.1.1.4.948.949l1.183.395a.75.75 0 0 1 0 1.422l-1.183.394c-.41.137-.734.46-.949.949l-.395 1.183a.75.75 0 0 1-1.422 0l-.394-1.183a1.5 1.5 0 0 0-.949-.949l-1.183-.394a.75.75 0 0 1 0-1.422l1.183-.395a1.5 1.5 0 0 0 .949-.948l.394-1.183A.75.75 0 0 1 16.5 15Z" clip-rule="evenodd"/></svg>{{end}}
+
+{{define "aiBadge"}}<svg class="ai-page__ai-badge" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true" focusable="false"><path d="M511.863021 0.005118a41.645312 41.645312 0 0 1 20.214929 4.925789l404.554456 211.936894a42.668852 42.668852 0 0 1 22.965694 37.934976v513.945367a43.692393 43.692393 0 0 1-23.029665 37.998948l-404.490485 211.872922a44.140192 44.140192 0 0 1-40.365886 0L87.029665 806.683121A42.604881 42.604881 0 0 1 64 768.748144V254.610863a43.180623 43.180623 0 0 1 23.093637-37.934976L491.712064 4.994879A44.140192 44.140192 0 0 1 511.79905 0.005118z m168.564357 311.796081a40.046029 40.046029 0 0 0-29.170909 11.962632 39.406316 39.406316 0 0 0-12.154546 28.915024v286.783306c0 11.258948 4.094163 20.918613 12.154546 28.915025a40.046029 40.046029 0 0 0 29.170909 12.026603 40.046029 40.046029 0 0 0 29.106938-12.026603 39.406316 39.406316 0 0 0 12.154546-28.978996V352.614884a39.406316 39.406316 0 0 0-12.154546-28.787082 40.046029 40.046029 0 0 0-29.106938-12.026603z m-250.575554-0.063971c-30.322393 0-50.47335 14.137656-60.708757 42.348996L271.139046 626.412018a37.934977 37.934977 0 0 0 5.117704 36.783493 38.638661 38.638661 0 0 0 33.265072 17.080335c19.447273 0 32.241532-9.211866 38.446747-27.507656l15.992823-47.0189h129.541868l14.393541 45.419618c6.205215 19.31933 19.383302 28.978996 39.918087 28.978996a39.790144 39.790144 0 0 0 34.16067-17.592106 39.08646 39.08646 0 0 0 5.309618-37.743063L490.688524 354.022253c-10.299378-28.083398-30.514307-42.285025-60.772729-42.285025z m-0.767656 96.98048l41.069571 128.262442H386.735173l42.348995-128.262442z"/></svg>{{end}}
+
+{{define "chevronDown"}}<svg class="ai-page__resource-tool-arrow" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12.53 16.28a.75.75 0 0 1-1.06 0l-7.5-7.5a.75.75 0 0 1 1.06-1.06L12 14.69l6.97-6.97a.75.75 0 1 1 1.06 1.06l-7.5 7.5Z" clip-rule="evenodd"/></svg>{{end}}
+
+{{define "plus"}}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M12 3.75a.75.75 0 0 1 .75.75v6.75h6.75a.75.75 0 0 1 0 1.5h-6.75v6.75a.75.75 0 0 1-1.5 0v-6.75H4.5a.75.75 0 0 1 0-1.5h6.75V4.5a.75.75 0 0 1 .75-.75Z" clip-rule="evenodd"/></svg>{{end}}
+
+{{define "offline"}}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm8.706-1.442 1.06-1.06L9.97 7.39l-1.06 1.06 2.046 2.047Zm2.088 5.274-1.06 1.06-4.5-4.5 1.06-1.06 4.5 4.5Zm2.176-7.45-1.06-1.06-7.5 7.5 1.06 1.06 7.5-7.5Z" clip-rule="evenodd"/></svg>{{end}}
+
+{{define "zoom"}}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"/><path d="M10.5 6.75a.75.75 0 0 1 .75.75v2.25H13.5a.75.75 0 0 1 0 1.5h-2.25V13.5a.75.75 0 0 1-1.5 0v-2.25H7.5a.75.75 0 0 1 0-1.5h2.25V7.5a.75.75 0 0 1 .75-.75Z"/></svg>{{end}}
