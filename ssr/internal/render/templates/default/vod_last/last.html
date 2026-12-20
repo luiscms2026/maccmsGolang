@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body class="last-vod-body">
+<main class="site-main">
+<div class="member-wrap last-bg">
+  <div class="container last-vod-page">
+    <div class="vod_row tit_up">
+      <div class="pannel last-vod-pannel clearfix">
+        {{if .HasError}}
+        <div class="mac-catalog-show__error">
+          <div class="no-data">
+            <div class="nodata-img"></div>
+            <p class="nodata-txt">{{.ErrorOr}}</p>
+          </div>
+        </div>
+        {{else if .HasGroups}}
+        <div class="last-vod-grouped mac-vod-grouped-sections">
+          {{range .Groups}}<section class="mac-vod-type-group box latest-tab-box {{.PosterClassOr}}"{{if .PosterStyle}} style="{{.PosterStyle}}"{{end}}>
+            <div class="title home-unified-section-head hu-section-head mac-vod-type-group__head">
+              <h2><span>最新</span><span>{{.Type.Name}}</span></h2>
+              {{if gt .Type.ID 0}}<a class="pc_more" href="{{.TypeHref}}" title="{{.Type.Name}}"><span>更多</span><i class="iconfont more_i">&#xe623;</i></a>{{end}}
+            </div>
+            <ul class="vodlist vodlist_wi last-vod-grid mac-vod-type-group__grid">
+              {{range .Items}}<li class="vodlist_item">
+                <a class="vodlist_thumb lazyload" href="{{.CardHref}}" title="{{.Title}}">
+                  {{if .Poster}}<img class="vodlist_thumb_img" src="{{.Poster}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+                  {{if .Remarks}}<span class="pic_text">{{.Remarks}}</span>{{end}}
+                  <span class="mac_badge_top_right"></span>
+                  <span class="mac_badge_bottom_right"><span class="mac_badge_serial {{if .IsEnded}}mac_badge_end{{else}}mac_badge_ongoing{{end}}"><span>{{if .IsEnded}}已完结{{else}}连载中{{end}}</span></span></span>
+                </a>
+                <div class="vodlist_titbox">
+                  <p class="vodlist_title"><a href="{{.CardHref}}" title="{{.Title}}">{{.Title}}</a></p>
+                  <p class="vodlist_sub">{{.Subtitle}}</p>
+                </div>
+              </li>{{end}}
+            </ul>
+          </section>{{end}}
+        </div>
+        {{else}}
+        <div class="mac-catalog-show__empty">
+          <div class="no-data">
+            <div class="nodata-img"></div>
+            <p class="nodata-txt">{{.EmptyTextOr}}</p>
+          </div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+</body>
+</html>
