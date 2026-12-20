@@ -12,10 +12,19 @@
 // Faithful to v11 (theme/default/html/vod/index.twig + widget/vod_box.twig +
 // widget/type_paging.twig): the first screen — document shell, SEO metadata
 // (maccms.seo.vod.name/key/des resolved into the title/keywords/description),
-// the video grid and the server-side pager — is fully server-rendered. The
-// v11 filter drawer, tag wall, lazy-loaded poster and pager jump box are
-// progressive enhancement driven by JavaScript and are intentionally absent
-// here so the first screen stays readable and navigable without JS.
+// the video grid and the server-side pager — is fully server-rendered and does
+// not need JavaScript to be readable or navigable.
+//
+// Progressive enhancement (the v11 jQuery filter-collapse toggle and the
+// lazy-load loading/error/empty state machine) is reproduced as Alpine.js: the
+// root catalog carries an x-data state ({collapsed, loading, error}), the
+// filter toggle flips collapsed with @click and the loading/error panels are
+// x-cloak-hidden server-rendered elements that Alpine reveals via x-show. The
+// filter form itself (v11 widget/type_filter_head.twig + type_filter.twig +
+// tagwall.twig) and the lazy-loaded poster are separate widgets and are
+// deliberately out of scope here — only the drawer container is reserved.
+// Alpine is loaded as a deferred external script ("defer src"), so a raw HTTP
+// or script-disabled browser still gets the full server-rendered first screen.
 //
 // The v11 title rule is `seo.vod.name [+ " - 第{page}页"] - site.name`; the
 // internal page API resolves it into Title. When Title is empty the template
