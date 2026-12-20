@@ -1,0 +1,134 @@
+<div class="pb-manga-detail cinema-stage {{.CoverClass}}" data-component="manga_detail" data-mac-manga-detail data-mac-manga-id="{{.MangaID}}"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>
+  <header class="media-hero">
+    <div class="media-hero__bg" style="background-image:url('{{.CoverURL}}')" aria-hidden="true"></div>
+    <div class="media-hero__shade" aria-hidden="true"></div>
+    <div class="media-hero__wrap">
+      <nav class="media-hero__crumb" aria-label="breadcrumb">
+        <a href="{{.HomePath}}" data-lang="string_home">首页</a>
+        <span aria-hidden="true">›</span>
+        <a href="{{.MangaIndexURL}}"{{if .ModuleLang}} data-lang="{{.ModuleLang}}"{{end}}>{{.ModuleName}}</a>
+        <span aria-hidden="true">›</span>
+        {{if .HasTypeCrumb}}
+        <a href="{{.TypeURL}}">{{.TypeCrumbName}}</a>
+        <span aria-hidden="true">›</span>
+        {{end}}
+        <span class="media-hero__crumb-cur">{{.Title}}</span>
+      </nav>
+
+      <div class="media-hero__inner">
+        <div class="media-hero__poster-box">
+          <a class="media-hero__poster{{if .HasFirst}} is-playable{{end}}"
+             data-cover-auto="fit" data-cover-fit="contain"
+             {{if .HasFirst}}href="{{.FirstURL}}" data-lang-aria-label="manga_read_now"{{else}}href="javascript:;" tabindex="-1"{{end}}>
+            <span class="media-hero__poster-backdrop" data-cover-backdrop aria-hidden="true" style="background-image:url('{{.CoverURL}}')"></span>
+            <img data-cover src="{{.CoverURL}}" alt="{{.Title}}" decoding="async" fetchpriority="high">
+            {{if .HasFirst}}<span class="media-hero__poster-play media-hero__poster-play--read" aria-hidden="true"></span>{{end}}
+          </a>
+        </div>
+
+        <div class="media-hero__body">
+          <div class="media-hero__title-row">
+            <h1 class="media-hero__title">{{.Title}}</h1>
+            <div class="media-hero__tags">
+              {{if .TypeName}}
+              <a class="media-hero__tag media-hero__tag--type" href="{{.TypeURL}}">{{.TypeName}}</a>
+              {{end}}
+              {{range .Tags}}
+              <span class="media-hero__tag media-hero__tag--keyword">{{.}}</span>
+              {{end}}
+            </div>
+          </div>
+
+          {{if .Stats}}
+          <ul class="media-hero__stats">
+            {{range .Stats}}
+            <li class="media-hero__stat media-hero__stat--{{.Key}}">
+              <span class="media-hero__stat-body"><em>{{.Value}}</em><span class="media-hero__stat-label"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</span></span>
+            </li>
+            {{end}}
+          </ul>
+          {{end}}
+
+          {{if .HasMetaSection}}
+          <p class="media-hero__meta">
+            {{if .UpdatedDate}}
+            <span><span data-lang="string_updated_prefix">更新</span> {{.UpdatedDate}}</span>
+            {{end}}
+            {{range .Meta}}
+            <span>{{if .Lang}}<span data-lang="{{.Lang}}" data-lang-arg="{{.Arg}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}</span>
+            {{end}}
+          </p>
+          {{end}}
+
+          {{if .IntroDesc}}
+          <p class="media-hero__desc">{{.IntroDesc}}</p>
+          {{end}}
+
+          {{if .HasFirst}}
+          <p class="media-hero__read-progress" data-mac-manga-read-progress hidden>
+            <span data-lang="string_recent_read">最近阅读</span>：
+            <span data-mac-manga-read-progress-text></span>
+          </p>
+          {{end}}
+
+          <div class="media-hero__actions">
+            {{if .HasFirst}}
+            <a class="media-hero__play" href="{{.FirstURL}}" data-mac-manga-read-btn>
+              <img class="ts-icon ts-icon--img ts-icon--play media-hero__play-ico" src="{{.PlayIconSrc}}" alt="" aria-hidden="true" decoding="async">
+              <span data-lang="manga_read_now" data-mac-manga-read-btn-label>开始阅读</span>
+            </a>
+            {{end}}
+            <div class="media-hero__follow mac_ulog{{if .FavID}} is_fav{{end}}"
+                 data-type="2" data-mid="12" data-id="{{.MangaID}}"
+                 data-uid="{{.FavIDStr}}" role="button" tabindex="0">
+              {{if .FavID}}<span data-lang="string_isfav">已收藏</span>
+              {{else}}<span data-lang="string_fav">收藏</span>{{end}}
+            </div>
+            <div class="media-hero__follow media-hero__like mac_ulog{{if .LikeID}} is_fav{{end}}"
+                 data-type="6" data-mid="12" data-id="{{.MangaID}}"
+                 data-uid="{{.LikeIDStr}}"
+                 data-lang-on="string_detail_up_done" data-lang-off="string_stat_likes"
+                 role="button" tabindex="0">
+              {{if .LikeID}}<span data-lang="string_detail_up_done">已赞</span>
+              {{else}}<span data-lang="string_stat_likes">点赞</span>{{end}}
+              <em class="mac_ulog_count">{{.LikeCount}}</em>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  {{.AdsIcon1}}
+  {{.AdsAll}}
+  {{.AdsBanner1}}
+
+  {{if .HasChapters}}
+  <section class="media-panel media-panel--cinema pb-manga-detail__eps" id="media-eps">
+    <h2 class="media-panel__title" data-lang="string_manga_chapter">章节</h2>
+    <div class="eps eps--media">
+      {{range .Groups}}
+      <div class="eps-g" data-mac-manga-eps-group data-sid="{{.SID}}">
+        {{if .HasFrom}}
+        <div class="pb-manga-detail__eps-from">{{.FromName}}</div>
+        {{end}}
+        <ul class="pb-manga-detail__eps-list">
+          {{range .Eps}}
+          <li class="pb-manga-detail__eps-item" data-mac-manga-eps-item data-nid="{{.NID}}">
+            <a href="{{.URL}}">{{.Name}}</a>
+          </li>
+          {{end}}
+        </ul>
+      </div>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  {{if .HasIntro}}
+  <section class="media-panel media-panel--cinema pb-manga-detail__intro" id="media-intro">
+    <h2 class="media-panel__title" data-lang="string_play_jj">简介</h2>
+    <div class="media-panel__body prose">{{.IntroHTML}}</div>
+  </section>
+  {{end}}
+</div>
