@@ -1,0 +1,64 @@
+<div class="pb-topic-detail" data-component="topic_detail">
+  <nav class="pb-topic-detail__crumb" aria-label="breadcrumb">
+    <a href="{{ .Path }}" data-lang="string_home">首页</a>
+    <span aria-hidden="true">›</span>
+    <a href="{{ .TopicIndexURL }}" data-lang="string_topic">专题</a>
+    <span aria-hidden="true">›</span>
+    <span class="pb-topic-detail__crumb-cur">{{ .Title }}</span>
+  </nav>
+
+  <header class="pb-topic-detail__head">
+    <div class="pb-topic-detail__pic">
+      <img data-cover src="{{ .Cover }}" alt="{{ .Title }}" width="320" height="180" decoding="async" fetchpriority="high">
+    </div>
+    <div class="pb-topic-detail__body">
+      <h1 class="pb-topic-detail__title">{{ .Title }}</h1>
+      {{ if .HasSub }}<p class="pb-topic-detail__sub">{{ .Subtitle }}</p>{{ end }}
+      <ul class="pb-topic-detail__stats">
+        {{ if .HasHits }}<li><em>{{ .Hits }}</em><span data-lang="string_hits">人气</span></li>{{ end }}
+        {{ if .HasUp }}<li><em>{{ .Up }}</em><span data-lang="string_up">顶</span></li>{{ end }}
+        {{ if .HasDown }}<li><em>{{ .Down }}</em><span data-lang="string_hate">踩</span></li>{{ end }}
+        {{ if .HasCount }}<li><em>{{ .Count }}</em><span data-lang="admin/topic/count">收录</span></li>{{ end }}
+      </ul>
+      <div class="pb-topic-detail__actions">
+        <div class="pb-topic-detail__follow mac_ulog{{ if .FollowIsFav }} is_fav{{ end }}" data-type="2" data-mid="3" data-id="{{ .FollowDataID }}" data-uid="{{ .FollowDataUID }}" role="button" tabindex="0">
+          {{ if .FollowIsFav }}<span data-lang="string_isfav">已收藏</span>{{ else }}<span data-lang="string_fav">收藏</span>{{ end }}
+        </div>
+      </div>
+    </div>
+  </header>
+
+  {{ .AdsHTML }}
+
+  {{ if .ShowIntro }}
+  <section class="pb-topic-detail__panel" id="topic-intro">
+    <h2 class="pb-topic-detail__panel-title" data-lang="string_topic_introduction">专题介绍</h2>
+    <div class="pb-topic-detail__panel-body prose">{{ .IntroHTML }}</div>
+  </section>
+  {{ end }}
+
+  {{ if .HasVod }}
+  <section class="pb-topic-detail__panel pb-topic-detail__vod pb-cover pb-cover--poster-h pb-cover--landscape" id="topic-vod"{{ if .VodSortEnabled }} data-vod-sort-default="{{ .VodSortDefault }}"{{ end }}>
+    <div class="pb-topic-detail__vod-head">
+      <h2 class="pb-topic-detail__panel-title"{{ if .VodTitleLang }} data-lang="{{ .VodTitleLang }}"{{ end }}>{{ .VodTitle }}</h2>
+      {{ if .VodSortEnabled }}
+      <div class="pb-topic-detail__vod-sort" role="tablist" data-lang-aria-label="string_vod_sort" aria-label="排序">
+        {{ range .SortTabs }}<button type="button" class="pb-topic-detail__vod-sort-tab{{ if .IsOn }} is-on{{ end }}" data-vod-sort="{{ .Key }}" role="tab" aria-selected="{{ .Selected }}" data-lang="{{ .Lang }}">{{ .Text }}</button>{{ end }}
+      </div>
+      {{ end }}
+    </div>
+    {{ if .VodSortEnabled }}
+    {{ range .SortPanels }}<div class="bili-grid pb-topic-detail__grid" data-vod-sort-panel="{{ .Key }}"{{ if .Hidden }} hidden{{ end }}>{{ range .Cards }}{{ . }}{{ end }}</div>{{ end }}
+    {{ else }}
+    <div class="bili-grid pb-topic-detail__grid">{{ range .Cards }}{{ . }}{{ end }}</div>
+    {{ end }}
+  </section>
+  {{ end }}
+
+  {{ if .HasArt }}
+  <section class="pb-topic-detail__panel pb-topic-detail__art" id="topic-art">
+    <h2 class="pb-topic-detail__panel-title"{{ if .ArtTitleLang }} data-lang="{{ .ArtTitleLang }}"{{ end }}>{{ .ArtTitle }}</h2>
+    <div class="rows rows--art-text pb-topic-detail__art-rows">{{ range .ArtRows }}{{ . }}{{ end }}</div>
+  </section>
+  {{ end }}
+</div>
