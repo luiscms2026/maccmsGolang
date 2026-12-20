@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+{{if .HasError}}
+<div class="lulu-recommended browse-page lulu-recommended--error" data-lulu-page="recommended">
+  <div class="lulu-rec__empty" role="alert">
+    <p class="lulu-rec__empty-title">页面加载失败</p>
+    <p class="lulu-rec__empty-desc">{{.Error}}</p>
+  </div>
+</div>
+{{else}}
+<div class="lulu-recommended browse-page" data-lulu-page="recommended">
+
+  <header class="lulu-rec__compact site-header__compact-bar" role="banner">
+    <a class="lulu-rec__compact-btn is-back" href="/" aria-label="返回" title="返回">
+      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <strong class="lulu-rec__compact-title">{{.PageTitle}}</strong>
+    <div class="lulu-rec__compact-actions">
+      <a class="lulu-rec__compact-btn" href="/search" aria-label="搜索" title="搜索">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 1 0 0 13.5 6.75 6.75 0 0 0 0-13.5ZM2.25 10.5a8.25 8.25 0 1 1 14.59 5.28l4.69 4.69a.75.75 0 1 1-1.06 1.06l-4.69-4.69A8.25 8.25 0 0 1 2.25 10.5Z" clip-rule="evenodd"/></svg>
+      </a>
+      <button type="button" class="lulu-rec__compact-btn" data-k-theme-toggle aria-label="切换暗色主题" title="切换暗色主题">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M9.528 1.718a.75.75 0 0 1 .162.819A8.97 8.97 0 0 0 9 6a9 9 0 0 0 9 9 8.97 8.97 0 0 0 3.463-.69.75.75 0 0 1 .981.98 10.503 10.503 0 0 1-9.694 6.46c-5.799 0-10.5-4.7-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 0 1 .818.162Z" clip-rule="evenodd"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="lulu-rec__body vv-page-layout" data-size="wide">
+    <section class="vv-section-layout" data-divided="false">
+      <div class="vv-section-layout__content">
+
+        <section class="vv-ad-slot browse-page__top-slideshow lulu-rec__slideshow" data-aspect-ratio="4" aria-label="广告">
+          {{if .TopSlides}}
+          <div class="vv-ad-carousel" aria-roledescription="carousel">
+            <div class="vv-ad-carousel__viewport">
+              <div class="vv-ad-carousel__track">
+                {{range $idx, $ad := .TopSlides}}
+                <div class="vv-ad-carousel__slide" data-carousel-physical-index="{{$idx}}">
+                  <article class="vv-ad-card vv-ad-card--ratio" data-aspect-ratio="4">
+                    <a class="vv-ad-card__action" href="{{$ad.Href}}"{{if $ad.URL}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{$ad.Note}}">
+                      <span class="vv-ad-card__media" style="aspect-ratio: 4 / 1;">
+                        {{if $ad.Image}}
+                        <span class="vv-image vv-image--loaded vv-ad-card__image"><img class="vv-image__element" src="{{$ad.Image}}" alt="{{$ad.Note}}" loading="{{if eq $idx 0}}eager{{else}}lazy{{end}}" style="object-fit: cover;"></span>
+                        {{else}}
+                        <span class="vv-image vv-image--empty vv-ad-card__image"><img class="vv-image__element" src="{{$.PosterPlaceholder}}" alt="" loading="lazy" style="object-fit: cover;"></span>
+                        {{end}}
+                        <span class="vv-ad-card__badge">广告</span>
+                      </span>
+                      <strong class="vv-ad-card__title">{{$ad.Note}}</strong>
+                    </a>
+                  </article>
+                </div>
+                {{end}}
+              </div>
+            </div>
+          </div>
+          {{else}}
+          <div class="lulu-rec__slideshow-ph" aria-hidden="true">
+            <span class="vv-ad-card__badge">广告</span>
+          </div>
+          {{end}}
+        </section>
+
+        <section class="vv-video-list vv-video-list--grid lulu-rec__list">
+          {{if .Items}}
+          <div class="vv-collection-layout vv-collection-layout--grid vv-video-list__items" data-layout="grid" role="list" aria-label="视频网格列表">
+            {{range $idx, $it := .Items}}
+            <div class="vv-collection-layout__item vv-video-list__item" role="listitem" data-layout-index="{{$.LayoutIndex $idx}}">
+              <a class="vv-video-card" href="{{$.CardHref $it}}" aria-label="{{$it.DisplayName}}" style="--vv-video-card-aspect-ratio: 1.7777777777777777; --vv-video-card-title-lines: 2;">
+                <span class="vv-video-card__cover">
+                  <span class="vv-image vv-image--loaded">
+                    {{if $it.Poster}}<img class="vv-image__element" src="{{$it.Poster}}" alt="{{$it.DisplayName}}" loading="{{if lt $idx 4}}eager{{else}}lazy{{end}}" decoding="async" style="object-fit: cover;">{{else}}<img class="vv-image__element" src="{{$.PosterPlaceholder}}" alt="{{$it.DisplayName}}" loading="{{if lt $idx 4}}eager{{else}}lazy{{end}}" decoding="async" style="object-fit: cover;">{{end}}
+                  </span>
+                  {{if $it.Category}}<span class="vv-video-card__category">{{$it.Category}}</span>{{end}}
+                </span>
+                <span class="vv-video-card__body">
+                  <span class="vv-video-card__title">{{$it.DisplayName}}</span>
+                  <span class="vv-video-card__meta">
+                    {{$tags := $it.TagChips}}{{if $tags}}
+                    <span class="vv-video-card__tags">
+                      {{range $tags}}<span class="vv-video-card__tag">{{.}}</span>{{end}}
+                    </span>
+                    {{end}}
+                  </span>
+                </span>
+              </a>
+            </div>
+            {{if $.IsAdSlot $idx}}
+            <div class="vv-collection-layout__item vv-video-list__item" role="listitem" data-layout-index="{{$.LayoutAdIndex $idx}}">
+              <article class="vv-ad-card vv-ad-card--ratio browse-page__inserted-ad" data-aspect-ratio="1.7777777777777777">
+                {{if $.HasInsertAd}}
+                {{$ad := $.AdPick $idx}}
+                <a class="vv-ad-card__action" href="{{$ad.Href}}"{{if $ad.URL}} target="_blank" rel="noopener noreferrer sponsored"{{end}} aria-label="{{$ad.Note}}">
+                  <span class="vv-ad-card__media" style="aspect-ratio: 16 / 9;">
+                    <span class="vv-image vv-image--loaded vv-ad-card__image">
+                      <img class="vv-image__element" src="{{$ad.ImageURL}}" alt="{{$ad.Note}}" loading="lazy" style="object-fit: cover;">
+                    </span>
+                    <span class="vv-ad-card__badge">广告</span>
+                  </span>
+                  <strong class="vv-ad-card__title">{{$ad.Note}}</strong>
+                </a>
+                {{else}}
+                <div class="vv-ad-card__action lulu-rec__ad-ph" aria-label="广告">
+                  <span class="vv-ad-card__media" style="aspect-ratio: 16 / 9;">
+                    <span class="vv-ad-card__badge">广告</span>
+                  </span>
+                  <strong class="vv-ad-card__title">广告</strong>
+                </div>
+                {{end}}
+              </article>
+            </div>
+            {{end}}
+            {{end}}
+          </div>
+          {{if .HasPager}}
+          {{template "pager" .}}
+          {{end}}
+          {{else}}
+          <div class="lulu-rec__empty">{{.EmptyText}}</div>
+          {{end}}
+        </section>
+
+      </div>
+    </section>
+  </div>
+</div>
+
+<section class="vv-ad-slot" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="弹窗广告"></section>
+{{end}}
+</body>
+</html>
+
+{{define "pager"}}
+{{$p := .}}
+<nav class="lulu-browse__pager lulu-rec__pager" aria-label="分页导航" data-lulu-pager data-page="{{$p.CurPage}}" data-total="{{$p.TotalPage}}" data-page-url="{{$p.PageURLTemplate}}" data-page-sp="-">
+  {{if $p.HasPrev}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$p.PrevHref}}" aria-label="上一页">上一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+  {{end}}
+  <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+    {{if $p.PagerShowFirst}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{$p.PageLink 1}}">1</a>
+    {{if $p.PagerFirstEllipsis}}<span class="lulu-browse__pager-ellipsis" aria-hidden="true">…</span>{{end}}
+    {{end}}
+    {{range $p.PagerNums}}
+    {{if eq . $p.CurPage}}
+    <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.}}</span>
+    {{else}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{$p.PageLink .}}">{{.}}</a>
+    {{end}}
+    {{end}}
+    {{if $p.PagerShowLast}}
+    {{if $p.PagerLastEllipsis}}<span class="lulu-browse__pager-ellipsis" aria-hidden="true">…</span>{{end}}
+    <a class="lulu-browse__pager-num" role="listitem" href="{{$p.PageLink $p.TotalPage}}">{{$p.TotalPage}}</a>
+    {{end}}
+  </div>
+  <p class="lulu-browse__pager-summary" aria-live="polite">
+    <span class="lulu-browse__pager-summary-cur">{{$p.CurPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{$p.TotalPage}}</span>
+  </p>
+  {{if $p.HasNext}}
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$p.NextHref}}" aria-label="下一页">下一页</a>
+  {{else}}
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+  {{end}}
+  <div class="lulu-browse__pager-jump">
+    <label class="lulu-browse__pager-jump-label" for="{{$p.PagerUID}}">跳至</label>
+    <div class="lulu-browse__pager-jump-field">
+      <input type="number" class="lulu-browse__pager-input" id="{{$p.PagerUID}}" min="1" max="{{$p.TotalPage}}" value="{{$p.CurPage}}" inputmode="numeric" pattern="[0-9]*" aria-label="页码" data-lulu-pager-input>
+      <span class="lulu-browse__pager-total" aria-hidden="true">/ {{$p.TotalPage}}</span>
+      <button type="button" class="lulu-browse__pager-btn lulu-browse__pager-btn--jump" data-lulu-pager-jump>跳转</button>
+    </div>
+  </div>
+</nav>
+{{end}}
