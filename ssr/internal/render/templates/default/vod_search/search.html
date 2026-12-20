@@ -8,6 +8,7 @@
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 </head>
 <body class="vod-search-body">
 <div id="vodSearchPage">
@@ -58,13 +59,30 @@
             <div id="vodSearchPagination">
               <div class="mac-paging">
                 <ul class="page text_center clearfix">
-                  <li>{{if .Prev}}<a href="{{.Prev}}" rel="prev"{{if le .Page 1}} class="btns_disad"{{end}}>上一页</a>{{end}}</li>
+                  <li>{{if .Prev}}<a href="{{.Prev}}" rel="prev" data-page-nav="-1"{{if le .Page 1}} class="btns_disad"{{end}}>上一页</a>{{end}}</li>
                   <li class="page_info">第 {{.Page}} / {{.TotalPages}} 页</li>
-                  <li>{{if .Next}}<a href="{{.Next}}" rel="next"{{if ge .Page .TotalPages}} class="btns_disad"{{end}}>下一页</a>{{end}}</li>
+                  <li>{{if .Next}}<a href="{{.Next}}" rel="next" data-page-nav="1"{{if ge .Page .TotalPages}} class="btns_disad"{{end}}>下一页</a>{{end}}</li>
                 </ul>
               </div>
             </div>
             {{end}}
+          </div>
+
+          <div class="pannel clearfix" id="vodSearchFallbackPanel" hidden>
+            <div class="pannel_head clearfix">
+              <a class="text_muted pull_right" href="/map">更多</a>
+              <h3 class="title">最新</h3>
+            </div>
+            <ul class="vodlist clearfix" data-vod-latest="6"></ul>
+          </div>
+        </div>
+
+        <div class="right_row fr pa_left hidden_xs hidden_mi">
+          <div class="pannel clearfix">
+            <div class="pannel_head clearfix">
+              <h3 class="title">热播影视</h3>
+            </div>
+            <ul class="ranklist_r clearfix" data-vod-rank="10"></ul>
           </div>
         </div>
       </div>
