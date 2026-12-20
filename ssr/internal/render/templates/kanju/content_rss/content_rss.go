@@ -4,9 +4,9 @@
 // owns the typed page model, the embedded template and the render entrypoint.
 //
 // Faithful to v11 (app/web/controller/ContentRss.php + app/common/service/rss/
-// ContentRssService.php + theme/kanju/html/plot/rss.twig, which is byte-identical
-// to theme/default/html/{vod,art,actor,role,topic,website,plot}/rss.twig): the
-// document is
+// ContentRssService.php + theme/kanju/html/plot/rss.twig, whose channel block
+// matches theme/default/html/*/rss.twig — the kanju file only omits the Twig
+// comment the default theme places after the XML declaration): the document is
 //
 //	<?xml version="1.0" encoding="UTF-8" ?>
 //	<rss version="2.0"><channel>
@@ -27,15 +27,18 @@
 // ContentRssService::xmlText + Twig auto-escaping).
 //
 // v11 theme discrepancy (recorded, not silently rewritten — B02): in the kanju
-// theme the non-plot `rss.twig` files (vod/art/actor/role/topic/website) extend
-// `_generic/detail.twig` instead of emitting RSS, but that detail template's
-// `_it` fallback chain never reads the `vod` key the controller passes, so
-// those files render an empty stub while still being served as `text/xml`.
-// Only `plot/rss.twig` (and the whole default theme) emit the real RSS channel.
-// The test-verified, contract-level behaviour (tests/Feature/Rss/
-// ContentRssIssue650HttpTest.php, PlotRssIssue696HttpTest.php) is the XML feed,
-// so this package reproduces that channel shape. The kanju stub is not
-// reproduced because it is not a usable page.
+// theme only `plot/rss.twig` emits the RSS channel; the other six
+// (vod/art/actor/role/topic/website) `rss.twig` files extend
+// `_generic/detail.twig` and render an HTML detail shell served as
+// `text/xml` instead. That detail template's `_it` fallback chain is
+// `item|detail|art|manga|topic|actor|role|live|website`, so
+// art/actor/role/topic/website resolve their item and render HTML detail
+// content, while `vod` (whose key the controller passes) has no entry in the
+// chain and renders an HTML shell with empty content. None of them is a usable
+// RSS feed. The test-verified, contract-level behaviour (tests/Feature/Rss/
+// ContentRssIssue650HttpTest.php, PlotRssIssue696HttpTest.php) is the XML
+// channel, so this package reproduces that channel shape and does not
+// reproduce the kanju HTML-stub behaviour (B02, recorded above).
 //
 // 待联调（pending wiring，未改动公共文件，需整合人串行接线）：
 //  1. render.Render 的 embed 通配（internal/render/render.go 中
@@ -132,15 +135,19 @@ func (p RssPage) Generator() string { return xmlText(p.RSS.Generator) }
 func (p RssPage) Webmaster() string { return xmlText(p.RSS.Webmaster) }
 
 // Language returns the channel language: RSS.Language, then Lang, then the
-// fixed zh-Hans default (v11 rss.language = active lang).
+// fixed zh-Hans default (v11 rss.language = active lang). The resolved value
+// is passed through xmlText so the <language> element stays well-formed even
+// if a caller supplies a language tag containing XML 1.0-invalid code points
+// (defence-in-depth; v11 itself only ever passes whitelisted language tags).
 func (p RssPage) Language() string {
-	if p.RSS.Language != "" {
-		return p.RSS.Language
+	s := p.RSS.Language
+	if s == "" {
+		s = p.Lang
 	}
-	if p.Lang != "" {
-		return p.Lang
+	if s == "" {
+		s = defaultLanguage
 	}
-	return defaultLanguage
+	return xmlText(s)
 }
 
 // Missing reports whether the feed has no content identity: both the channel
