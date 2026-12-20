@@ -1,0 +1,41 @@
+<div id="mac-user-buy-root"
+  class="member-pay-root member-pay-root--{{.Variant}} member-wrap member-wrap--recharge member-wrap--user-upgrade"
+  data-component="pay_shell"
+  data-default-tab="{{.DefaultTab}}"
+  data-url-login="{{.URLLogin}}"
+  data-url-user-upgrade="{{.URLUpgrade}}"
+  data-is-login="{{.IsLogin}}"
+  data-url-recharge-config="{{.APIBase}}/payment/get_config"
+  data-url-buy="{{.APIBase}}/order/create"
+  data-url-order-detail="{{.APIBase}}/order/get_detail"
+  data-url-gopay="{{.APIBase}}/payment/gopay"
+  data-url-order-query="{{.APIBase}}/order/check_status"
+  data-url-upgrade-data="{{.APIBase}}/user/ajax_upgrade_data"
+  data-url-benefits="{{.URLBenefits}}"
+  data-path-tpl="{{.PathTpl}}"
+  data-upgrade-img-base="{{.SharedImgBase}}upgrade/"
+  data-recharge-img-base="{{.SharedImgBase}}recharge/">
+{{- .PayTabs}}
+  <nav class="member-pay-links" data-lang-aria-label="pay_shell_recharge_aria" aria-label="充值相关">
+    <a href="{{.URLOrders}}" data-lang="user_recharge_record">充值记录</a>
+    <a href="{{.URLCards}}" data-lang="string_user_card">卡密充值</a>
+    <a href="{{.URLBenefits}}" data-lang="user_my_benefits">我的权益</a>
+  </nav>
+  <div class="member-pay-panels user-buy-upgrade-panels">
+{{- .Recharge}}
+{{- .Vip}}
+  </div>
+{{- .PayOverlay}}
+{{- if .ContactURL}}
+  <div class="member-pay-service">
+    <a class="member-pay-service__link" href="{{.ContactURL}}" target="_blank" rel="noopener noreferrer">
+      <img class="member-pay-service__ico" src="{{.SharedImgBase}}contact-service.png" width="22" height="22" alt="" decoding="async">
+      <span data-lang="string_user_contact_service">联系客服</span>
+    </a>
+  </div>
+{{- end}}
+</div>
+{{- .PayIconsTpl}}
+{{- range .Scripts}}
+<script src="{{.Src}}" defer></script>
+{{- end}}
