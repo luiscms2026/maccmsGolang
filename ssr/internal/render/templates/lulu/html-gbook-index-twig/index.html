@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page k-gbook">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" aria-label="返回"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    <span class="k-page__bar-title">{{.GbookTitleOr}}</span>
+  </header>
+
+  {{if .HasError}}
+  <div class="k-errbox" role="alert">
+    <p class="k-errbox__desc">{{.Error}}</p>
+  </div>
+  {{else}}
+
+  <section class="k-formcard k-gbook__compose">
+    <header class="k-formcard__head">
+      <h1 class="k-formcard__title">{{.GbookTitleOr}}</h1>
+      <p class="k-formcard__desc">欢迎反馈建议与问题，我们会尽快回复。</p>
+    </header>
+    <form class="k-form gbook_form" data-k-gbook-form
+          data-max-len="{{.MaxLen}}"
+          data-need-login="{{if .Config.Login}}1{{else}}0{{end}}"
+          data-verify="{{if .Config.Verify}}1{{else}}0{{end}}"
+          data-rid="{{.RID}}">
+      <label class="k-field">
+        <span>留言内容</span>
+        <textarea class="gbook_content" name="gbook_content" rows="4" maxlength="{{.MaxLen}}"
+                  placeholder="写下你的留言…" required></textarea>
+      </label>
+      <div class="k-form__actions" style="justify-content:space-between;align-items:center">
+        <span class="k-gbook__remain">还可输入 <em class="gbook_remaining">{{.MaxLen}}</em></span>
+        {{if .Config.Verify}}
+        <div class="k-gbook__captcha">
+          <input type="text" name="verify" class="k-ov__input" placeholder="验证码" autocomplete="off">
+          <img data-gbook-captcha alt="" title="看不清楚？换一张">
+          <input type="hidden" name="captcha_id" value="">
+        </div>
+        {{end}}
+        <button type="button" class="k-btn k-btn--primary gbook_submit" data-k-gbook-submit>提交留言</button>
+      </div>
+      <p class="k-form__err" data-k-gbook-err hidden></p>
+    </form>
+  </section>
+
+  <div class="k-gbook__meta">
+    <h2>最近留言</h2>
+    <em>共 {{.TotalOr}}</em>
+  </div>
+
+  {{if .Items}}
+  <ul class="k-gbook__list">
+    {{range .Items}}
+    <li class="k-gbook__item" id="gbook-{{.ID}}">
+      <div class="k-gbook__item-head">
+        <strong>{{if .IsMember}}{{.UserName}}{{else}}{{.NameHTML}}{{end}}</strong>
+        <time datetime="{{.CreatedAt}}">{{.CreatedAt}}</time>
+      </div>
+      <p class="k-gbook__item-body">{{.ContentHTML}}</p>
+      {{if .HasReply}}
+      <div class="k-gbook__reply">
+        <strong>管理员回复</strong>
+        <p>{{.ReplyHTML}}</p>
+      </div>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="k-rail-empty">还没有人留言</div>
+  {{end}}
+  {{end}}
+</div>
+</body>
+</html>
