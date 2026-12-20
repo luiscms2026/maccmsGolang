@@ -14,9 +14,10 @@
 // The full v11 channel page also ships a JS-driven filter drawer, tag wall,
 // lazy-loaded posters and paging-jump scripts. Those are progressive
 // enhancement and are intentionally absent here: the first screen (title, SEO
-// metadata, the movie name/heading, the server-rendered item grid and the
-// no-JS pager) stays readable without any <script>, and every model field is
-// escaped contextually by html/template.
+// metadata, the movie name/heading, the server-rendered item grid, the empty
+// state, the load-failure error state and the no-JS pager) stays readable
+// without any <script>, and every model field is escaped contextually by
+// html/template.
 //
 // The directory is named "default/vod_show" (mirroring the theme id and page
 // id), but "default" is a Go reserved keyword, so the package is named vodshow
@@ -64,6 +65,11 @@ type ShowPage struct {
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
+	// Error is the server-rendered load-failure message (v11 string_load_err,
+	// "加载失败，请稍后重试"). When non-empty the template renders the error
+	// state instead of the item grid or the empty placeholder; the message is
+	// escaped contextually by html/template.
+	Error string `json:"error,omitempty"`
 
 	// TypeName is the SEO name of the 影片 (movie) virtual channel
 	// (v11 maccms.seo.vod.name), rendered as the visible page heading.
