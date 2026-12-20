@@ -1,8 +1,9 @@
 // Package usersub renders the kanju (看剧) theme member sub-page shells — the
 // JavaScript-free first screens of the GET /user/* member sub-pages (the
-// "user_sub" page-matrix group). This task slice implements only
-// GET /user/findpass (UserAuthPage/findpass, the page-matrix row
-// kanju GET /user/findpass → template user/findpass), as an independent Go
+// "user_sub" page-matrix group). This package implements the two find-password
+// shells: GET /user/findpass (UserAuthPage/findpass, template user/findpass)
+// in findpass.go and GET /user/findpass-msg (UserAuthPage/findpassMsg,
+// template user/findpass_msg) in findpass_msg.go, each as an independent Go
 // html/template page with a same-package callable render entrypoint.
 //
 // It is a self-contained feature slice, like the sibling kanju user package:
@@ -10,9 +11,9 @@
 // entrypoint. It is not wired into the shared render package (render.Render
 // drives the minimal page.Model against templates/*.html and its embed glob
 // does not recurse into templates/kanju/user_sub/*), so the internal page API
-// must render this page through this package directly — that wiring is pending
-// integration (待联调). It does not touch any public template, registry,
-// route, menu or shared model.
+// must render these pages through this package directly — that wiring is
+// pending integration (待联调). It does not touch any public template,
+// registry, route, menu or shared model.
 //
 // Faithful to v11 (theme/kanju/html/user/findpass.twig + widget/i18n.twig,
 // driven by app/web/controller/UserAuthPage.php:144): the document shell, the
