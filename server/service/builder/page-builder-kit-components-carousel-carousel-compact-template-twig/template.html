@@ -1,0 +1,22 @@
+{{- if .Slides -}}
+<section class="pb-ccc"{{ if .DataCoverKind }} data-cover-kind="{{ .DataCoverKind }}"{{ end }} aria-label="今日推荐" data-lang-aria-label="carousel_today_pick_aria" data-pb-carousel-compact>
+  <div class="pb-ccc__root" data-pb-ccc-root>
+    <div class="pb-ccc__track">
+      {{- range .Slides -}}
+      <a class="pb-ccc__item{{ if .First }} is-on{{ end }}" href="{{ .URL }}" data-i="{{ .Index }}" data-cover-auto="fit"{{ if .Orient }} data-cover-orient="{{ .Orient }}"{{ end }}>
+        <span class="pb-ccc__backdrop" data-cover-backdrop aria-hidden="true"></span>
+        <img data-cover src="{{ .Pic }}" alt="{{ .Name }}"{{ if .First }} fetchpriority="high"{{ end }}>
+      </a>
+      {{- end -}}
+    </div>
+    <div class="pb-ccc__foot">
+      <p class="pb-ccc__label" data-pb-ccc-label>{{ .Label }}</p>
+      <div class="pb-ccc__dots">
+        {{- range .Slides -}}
+        <button type="button" class="pb-ccc__dot{{ if .First }} is-on{{ end }}" data-i="{{ .Index }}" data-title="{{ .Name }}" aria-label="{{ .Name }}"></button>
+        {{- end -}}
+      </div>
+    </div>
+  </div>
+</section>
+{{- end -}}
