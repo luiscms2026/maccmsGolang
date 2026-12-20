@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+  <div class="k-rail-empty">{{.EmptyText}}</div>
+</div>
+</body>
+</html>
