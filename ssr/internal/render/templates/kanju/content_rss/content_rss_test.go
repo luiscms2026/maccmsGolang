@@ -176,6 +176,28 @@ func TestLanguageFallback(t *testing.T) {
 	}
 }
 
+// TestLanguageXMLCleaned locks the <language> element escaping: the resolved
+// language must be passed through xmlText like every other channel field, so a
+// language tag carrying XML 1.0-invalid control characters cannot make the
+// feed ill-formed (P2 review fix; v11 only passes whitelisted tags, so this is
+// defence-in-depth).
+func TestLanguageXMLCleaned(t *testing.T) {
+	got := render(t, RssPage{RSS: Channel{
+		Title:    "片",
+		Link:     "https://e.test/v/1.html",
+		Language: "zh\x01\x0B-Hans",
+	}})
+
+	if strings.Contains(got, "\x01") || strings.Contains(got, "\x0B") {
+		t.Errorf("XML-invalid control characters leaked into <language>:\n%q", got)
+	}
+
+	doc := parseRSS(t, got)
+	if doc.Channel.Language != "zh-Hans" {
+		t.Errorf("language not XML-cleaned: got %q, want %q", doc.Channel.Language, "zh-Hans")
+	}
+}
+
 // TestMissing locks the renderer-side not-found signal: Missing is true only
 // when both the title and link are absent (the v11 "content not found" 404
 // condition the handler must honour before rendering).
