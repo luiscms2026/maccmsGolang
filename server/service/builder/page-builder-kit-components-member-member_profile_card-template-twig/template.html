@@ -1,0 +1,13 @@
+{{- if .LoggedIn}}
+<a class="member-profile" data-component="member_profile_card" href="{{.Href}}" data-lang-title="user_zlxg" title="资料修改">
+  {{.AvatarHTML}}
+  <span class="member-profile__meta">
+    <strong class="member-profile__name">{{.UserName}}</strong>
+    <span class="member-profile__group">{{.GroupName}}</span>
+  </span>
+</a>
+{{- else}}
+<div class="member-profile member-profile--guest" data-component="member_profile_card">
+  <p class="member-profile__guest" data-lang="user_please_login">请先登录</p>
+</div>
+{{- end}}
