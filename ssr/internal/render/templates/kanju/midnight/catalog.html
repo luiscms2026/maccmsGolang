@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="{{.LangAttr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-page k-mid-eth" data-k-mid-eth data-k-mid-eth-page="{{.PageValue}}">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/midnight-theater" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <h1 class="k-page__title">{{.TitleOr}}</h1>
+
+  {{if .HasError}}
+  <div class="k-errbox" role="alert">
+    <h2 class="k-errbox__title">{{.ErrorTitle}}</h2>
+    <p class="k-errbox__desc">{{.Error}}</p>
+  </div>
+  {{else}}
+  <form class="k-midnight-eth__filters" method="get" action="/midnight-theater/catalog" role="search" autocomplete="off" data-k-mid-eth-search>
+    <div class="k-midnight-eth__search">
+      <span class="k-midnight-eth__search-ico" aria-hidden="true">
+        <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+      </span>
+      <input class="k-midnight-eth__input" type="search" name="wd" value="{{.Keyword}}" placeholder="搜索片名、演员等" aria-label="搜索片名、演员等" maxlength="80" data-k-mid-eth-q>
+      <button type="submit" class="k-btn k-btn--primary k-midnight-eth__submit" data-k-mid-eth-go>搜索</button>
+    </div>
+    <div class="k-midnight-eth__toolbar">
+      <div class="k-midnight-eth__sort" role="group" aria-label="排序">
+        <a class="{{if not .IsOrderTime}}is-active{{end}}" aria-pressed="{{if not .IsOrderTime}}true{{else}}false{{end}}" href="{{.SortURL "hits"}}">热门</a>
+        <a class="{{if .IsOrderTime}}is-active{{end}}" aria-pressed="{{if .IsOrderTime}}true{{else}}false{{end}}" href="{{.SortURL "time"}}">最新</a>
+      </div>
+      <div class="k-midnight-eth__selects">
+        <label class="k-eth-select">
+          <span class="k-eth-select__label">地区</span>
+          <select name="area" aria-label="全部地区" data-k-mid-eth-area>
+            <option value="">全部地区</option>
+            {{range .AreaOptions}}<option value="{{.}}"{{if eq . $.Area}} selected{{end}}>{{.}}</option>{{end}}
+          </select>
+        </label>
+        <label class="k-eth-select">
+          <span class="k-eth-select__label">年份</span>
+          <select name="year" aria-label="全部年份" data-k-mid-eth-year>
+            <option value="">全部年份</option>
+            {{range .YearOptions}}<option value="{{.}}"{{if eq . $.Year}} selected{{end}}>{{.}}年</option>{{end}}
+          </select>
+        </label>
+        <input type="hidden" name="order" value="{{.OrderValue}}">
+        <input type="hidden" name="anime" value="{{.Anime}}">
+        <button type="submit" class="k-btn k-btn--ghost k-btn--sm k-midnight-eth__apply">筛选</button>
+      </div>
+    </div>
+    <div class="k-midnight-eth__tags" role="radiogroup" aria-label="内容类型">
+      <a class="{{if not .HasAnimeFilter}}is-active{{end}}" aria-pressed="{{if not .HasAnimeFilter}}true{{else}}false{{end}}" href="{{.AnimeURL ""}}">全部</a>
+      <a class="{{if .IsAnimeOnly}}is-active{{end}}" aria-pressed="{{if .IsAnimeOnly}}true{{else}}false{{end}}" href="{{.AnimeURL "only"}}">仅看动漫</a>
+      <a class="{{if .IsAnimeExclude}}is-active{{end}}" aria-pressed="{{if .IsAnimeExclude}}true{{else}}false{{end}}" href="{{.AnimeURL "exclude"}}">排除动漫</a>
+    </div>
+  </form>
+
+  <div class="k-midnight-eth__results" aria-label="伦理影片列表">
+  {{if .HasItems}}
+    <p class="k-mid-eth__sum">共 {{.Total}} 部</p>
+    <div class="k-midnight-eth__list" data-k-mid-eth-list{{if .HasMore}} data-k-eth-more data-k-endpoint="/midnight-theater/catalog" data-k-page="{{.PageValue}}" data-k-total="{{.TotalPagesValue}}" data-k-perpage="{{.PerPageValue}}"{{end}}>
+      {{range .Items}}<a class="k-mid-eth__card" href="{{.CardHref}}" title="{{.Name}}">
+        <span class="k-mid-eth__poster">
+          <img class="k-mid-eth__img" src="{{.PosterURL}}" alt="{{.Name}}" loading="lazy" decoding="async">
+          {{if .HasBadge}}<span class="k-mid-eth__badge">{{.Remarks}}</span>{{end}}
+        </span>
+        {{if .Name}}<strong class="k-mid-eth__name">{{.Name}}</strong>{{end}}
+        {{if .MetaLine}}<em class="k-mid-eth__meta">{{.MetaLine}}</em>{{end}}
+      </a>{{end}}
+    </div>
+    {{if .HasMore}}
+    <div class="k-midnight-eth__more">
+      <a class="k-btn k-btn--ghost k-btn--sm" href="{{.NextURL}}">加载更多</a>
+      <p class="k-midnight-eth__more-end" data-k-mid-eth-end hidden>{{.EndHint}}</p>
+    </div>
+    {{else}}
+    <p class="k-midnight-eth__more-end" data-k-mid-eth-end>{{.EndHint}}</p>
+    {{end}}
+  {{else}}
+    <div class="k-midnight-eth__empty" data-k-mid-eth-empty>
+      <p class="k-midnight__empty-title">{{.EmptyTitleOr}}</p>
+      <p class="k-midnight__empty-desc">{{.EmptyHintOr}}</p>
+    </div>
+  {{end}}
+  </div>
+  {{end}}
+</div>
+</body>
+</html>
