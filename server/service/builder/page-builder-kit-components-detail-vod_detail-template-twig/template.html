@@ -1,0 +1,172 @@
+{{- define "episodes" -}}
+<div class="eps eps--media" data-group-count="{{len .Groups}}">
+{{- range .Groups -}}
+  <div class="eps-g{{if .Active}} is-cur{{end}}" data-sid="{{.SID}}">
+{{- if .HasTitle}}
+    <div class="">{{.Title}}{{if .Note}} <em>{{.Note}}</em>{{end}}</div>
+{{- end}}
+    <ul class="">
+{{- range .Eps}}
+      <li class="{{if .Active}} is-cur{{end}}">{{if .Nofollow}}<a href="{{.URL}}" rel="nofollow" data-nid="{{.NID}}">{{.Name}}</a>{{else}}<a href="{{.URL}}" data-nid="{{.NID}}">{{.Name}}</a>{{end}}</li>
+{{- end}}
+    </ul>
+  </div>
+{{- end}}
+</div>
+{{- end -}}
+<div class="pb-vod-detail cinema-stage {{.RootClass}}" data-component="vod_detail" data-cover-auto="shape"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>
+  <header class="media-hero">
+    <div class="media-hero__bg" style="background-image:url('{{.CoverURL}}')" aria-hidden="true"></div>
+    <div class="media-hero__shade" aria-hidden="true"></div>
+    <div class="media-hero__wrap">
+      <nav class="media-hero__crumb" aria-label="breadcrumb">
+        <a href="{{.HomeURL}}" data-lang="string_home">首页</a>
+        <span aria-hidden="true">›</span>
+        {{- if .HasType}}
+        <a href="{{.TypeURL}}">{{.TypeNameRaw}}</a>
+        <span aria-hidden="true">›</span>
+        {{- end}}
+        <span class="media-hero__crumb-cur">{{.Title}}</span>
+      </nav>
+
+      <div class="media-hero__inner">
+        <div class="media-hero__poster-box">
+          <a class="media-hero__poster{{if .HasPlay}} is-playable{{end}}"{{if .HasPlay}} href="{{.PlayURL}}" data-lang-aria-label="string_play"{{else}} href="javascript:;" tabindex="-1"{{end}}>
+            <img data-cover src="{{.CoverURL}}" alt="{{.Title}}" width="320" height="180" decoding="async" fetchpriority="high">
+            {{- if .HasPlay}}
+            <span class="media-hero__poster-play" aria-hidden="true"></span>
+            {{- end}}
+          </a>
+          <script>
+          (function (s) {
+            var host = s.parentNode;
+            while (host && !(host.getAttribute && host.hasAttribute('data-cover-auto'))) { host = host.parentNode; }
+            var img = s.previousElementSibling && s.previousElementSibling.querySelector('img[data-cover]');
+            if (!host || !img) { return; }
+            var src = img.getAttribute('src') || '', KEY = 'mac_cover_shape', map = {};
+            if (!src || src.indexOf('data:') === 0) { return; }
+            try { map = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+            function apply(r) {
+              host.setAttribute('data-cover-natural', r < 0.87 ? 'v' : (r > 1.15 ? 'h' : 's'));
+              host.style.setProperty('--mac-cover-ar', String(Math.round(Math.min(Math.max(r, 9 / 16), 16 / 9) * 1e4) / 1e4));
+            }
+            function done() { host.removeAttribute('data-cover-pending'); }
+            function measure() {
+              if (!img.naturalWidth || !img.naturalHeight || img.classList.contains('mac-cover-fallback')) { return false; }
+              var r = img.naturalWidth / img.naturalHeight;
+              apply(r);
+              if (map[src] !== r) {
+                delete map[src];
+                map[src] = r;
+                var keys = Object.keys(map);
+                while (keys.length > 200) { delete map[keys.shift()]; }
+                try { localStorage.setItem(KEY, JSON.stringify(map)); } catch (e) {}
+              }
+              return true;
+            }
+            if (img.complete && measure()) { return; }
+            if (typeof map[src] === 'number' && map[src] > 0) { apply(map[src]); }
+            else { host.setAttribute('data-cover-pending', ''); setTimeout(done, 2500); }
+            img.addEventListener('load', function () { measure(); done(); });
+            img.addEventListener('error', done);
+          })(document.currentScript);
+          </script>
+        </div>
+
+        <div class="media-hero__body">
+          <div class="media-hero__title-row">
+            <h1 class="media-hero__title">{{.Title}}</h1>
+            <div class="media-hero__tags">
+              {{- if .HasTypeTag}}
+              <a class="media-hero__tag media-hero__tag--type" href="{{.TypeURL}}">{{.TypeTagName}}</a>
+              {{- end}}
+              {{- range .KeywordTags}}
+              <span class="media-hero__tag media-hero__tag--keyword">{{.}}</span>
+              {{- end}}
+            </div>
+          </div>
+
+          {{- if .Stats}}
+          <ul class="media-hero__stats">
+            {{- range .Stats}}
+            <li class="media-hero__stat media-hero__stat--{{.Key}}">
+              <span class="media-hero__stat-body">
+                <em>{{.Value}}</em>
+                <span class="media-hero__stat-label"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</span>
+              </span>
+            </li>
+            {{- end}}
+          </ul>
+          {{- end}}
+
+          {{- if .HasMeta}}
+          <p class="media-hero__meta">
+            {{- if .UpdatedDate}}
+            <span><span data-lang="string_updated_prefix">更新</span> {{.UpdatedDate}}</span>
+            {{- end}}
+            {{- range .Meta}}
+            {{- if .Remarks}}
+            <span>{{if .Remarks.LangKey}}<span data-lang="{{.Remarks.LangKey}}" data-lang-arg="{{.Remarks.Arg}}">{{.Remarks.Text}}</span>{{else}}{{.Remarks.Text}}{{end}}</span>
+            {{- else if .Text}}
+            <span>{{.Text}}</span>
+            {{- end}}
+            {{- end}}
+          </p>
+          {{- end}}
+
+          {{- if .Intro}}
+          <p class="media-hero__desc">{{.Intro}}{{if .IntroEllipsis}}…{{end}}</p>
+          {{- end}}
+
+          <div class="media-hero__actions">
+            {{- if .HasPlay}}
+            <a class="media-hero__play" href="{{.PlayURL}}">
+              <img class="ts-icon ts-icon--img ts-icon--play media-hero__play-ico" src="{{.IconSrc}}" alt="" aria-hidden="true" decoding="async">
+              <span data-lang="string_play">立即播放</span>
+            </a>
+            {{- end}}
+            <div class="media-hero__follow mac_ulog{{if .IsFav}} is_fav{{end}}" data-type="2" data-mid="1" data-id="{{.VodID}}" data-uid="{{.FavUID}}" role="button" tabindex="0">
+              {{- if .IsFav}}<span data-lang="string_isfav">已收藏</span>
+              {{- else}}<span data-lang="string_fav">收藏</span>{{end}}
+            </div>
+            <div class="media-hero__follow media-hero__like mac_ulog{{if .IsLike}} is_fav{{end}}" data-type="6" data-mid="1" data-id="{{.VodID}}" data-uid="{{.LikeUID}}" data-lang-on="string_detail_up_done" data-lang-off="string_stat_likes" role="button" tabindex="0">
+              {{- if .IsLike}}<span data-lang="string_detail_up_done">已赞</span>
+              {{- else}}<span data-lang="string_stat_likes">点赞</span>{{end}}
+              <em class="mac_ulog_count">{{.LikeCount}}</em>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  {{.AdsAll}}
+  {{.AdsBanner1}}
+
+  {{- if .ShowIntro}}
+  <section class="media-panel media-panel--cinema pb-vod-detail__intro" id="media-intro">
+    <h2 class="media-panel__title" data-lang="string_vod_synopsis">剧情简介</h2>
+    <div class="media-panel__body">{{.ContentHTML}}</div>
+  </section>
+  {{- end}}
+
+  {{- if .HasPlayList}}
+  <section class="media-panel media-panel--cinema pb-vod-detail__eps" id="media-eps">
+    <h2 class="media-panel__title" data-lang="string_vod_bfdz">选集</h2>
+    {{template "episodes" .PlayEpisodes}}
+  </section>
+  {{- end}}
+
+  {{- if .HasDownList}}
+  <section class="media-panel media-panel--cinema pb-vod-detail__down">
+    <h2 class="media-panel__title" data-lang="string_vod_xzdz">下载</h2>
+    {{template "episodes" .DownEpisodes}}
+  </section>
+  {{- end}}
+
+  {{.AdsVodW}}
+
+  <section class="media-panel media-panel--cinema pb-vod-detail__cmt" id="media-cmt">
+    {{.CommentHTML}}
+  </section>
+</div>
