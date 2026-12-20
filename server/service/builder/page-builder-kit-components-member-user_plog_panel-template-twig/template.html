@@ -1,0 +1,44 @@
+<div class="pb-plog" data-component="user_plog_panel">
+  <nav class="member-tabs member-tabs--plog" data-lang-aria-label="str_shaixuan" aria-label="筛选">
+    <a href="{{.AllURL}}" class="member-tabs__link{{if .AllOn}} is-on{{end}}"{{if .AllOn}} aria-current="page"{{end}} data-lang="string_all">全部</a>
+    <a href="{{.IncomeURL}}" class="member-tabs__link{{if .IncomeOn}} is-on{{end}}"{{if .IncomeOn}} aria-current="page"{{end}} data-lang="user_plog_income">收入</a>
+    <a href="{{.ExpenseURL}}" class="member-tabs__link{{if .ExpenseOn}} is-on{{end}}"{{if .ExpenseOn}} aria-current="page"{{end}} data-lang="user_plog_expense">支出</a>
+  </nav>
+
+  <ul class="member-rows pb-plog__rows">
+{{- if .HasRows}}
+{{- range .Rows}}
+    <li class="member-row pb-plog__row">
+      <div class="member-row__body">
+        <h3 class="member-row__title"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</h3>
+        <p class="member-row__meta">
+          <span class="pb-plog__points{{if .Income}} pb-plog__points--income{{else}} pb-plog__points--expense{{end}}">{{.PointsSign}}{{.PointsAbs}} <span class="pb-plog__unit" data-lang="user_plog_points_unit">积分</span></span>
+          <span class="pb-plog__sep" aria-hidden="true">·</span>
+          <time datetime="{{.MetaISO}}">{{.MetaDay}}</time>
+        </p>
+      </div>
+    </li>
+{{- end}}
+{{- else}}
+    <li class="member-empty pb-empty-state" style="list-style:none">
+      <p class="pb-empty-state__title" data-lang="user_plog_empty">暂无金币记录</p>
+      <p class="pb-empty-state__hint" data-lang="user_plog_empty_hint">签到、充值或兑换后会显示在这里</p>
+    </li>
+{{- end}}
+  </ul>
+{{- if .ShowPaging}}
+  <div class="pg member-pg member-pg--plog" data-page-total="{{.PageTotal}}" data-page-current="{{.PageCurrent}}" data-page-url="{{.PageURL}}" data-page-sp="{{.PageSp}}">
+    <a class="member-pg__nav" href="{{.FirstURL}}" data-lang="string_home">首页</a>
+{{- if .PagePrev}}
+    <a class="member-pg__nav" href="{{.PrevURL}}" data-lang="string_syy">上一页</a>
+{{- end}}
+{{- range .PageNums}}
+    <a class="member-pg__num{{if .On}} on{{end}}" href="{{.URL}}">{{.Num}}</a>
+{{- end}}
+{{- if .PageNext}}
+    <a class="member-pg__nav" href="{{.NextURL}}" data-lang="string_xyy">下一页</a>
+{{- end}}
+    <a class="member-pg__nav" href="{{.LastURL}}" data-lang="string_last_page">尾页</a>
+  </div>
+{{- end}}
+</div>
