@@ -1,0 +1,133 @@
+<section class="favs-list{{if not .HasRows}} favs-list--empty{{end}}" data-component="favs_list">
+  <header class="member-card__head member-card__head--toolbar member-card__head--desktop">
+    <div class="member-card__head-main">
+      <h2 class="member-card__title" data-lang="user_my_collection">我的收藏</h2>
+{{- if .ShowCount}}
+      <p class="member-favs__count"><span data-lang="string_vod_zg">共</span> <strong>{{.RecordTotal}}</strong> <span data-lang="string_gbook_t">条</span></p>
+{{- end}}
+    </div>
+{{- if .ShowClear}}
+    <button type="button" class="member-history__clear member-history__clear--text" data-member-history-clear data-ulog-type="2" aria-label="清空全部收藏" data-lang-aria-label="favs_clear_all_aria">
+      <span class="ts-icon ts-icon--inline ts-icon--icon-trash member-history__clear-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="3 6 5 6 21 6"/>
+  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+  <line x1="10" y1="11" x2="10" y2="17"/>
+  <line x1="14" y1="11" x2="14" y2="17"/>
+</svg>
+</span>
+      <span class="member-history__clear-text" data-lang="string_qk">清空</span>
+    </button>
+{{- end}}
+  </header>
+{{- if .ShowCount}}
+  <p class="member-favs__count member-favs__count--mobile" aria-live="polite"><span data-lang="string_vod_zg">共</span> <strong>{{.RecordTotal}}</strong> <span data-lang="favs_count_suffix_mobile">条收藏</span></p>
+{{- end}}
+  <ul class="member-favs" data-member-history data-ulog-type="2"
+      data-confirm-del="取消后将从收藏列表移除，可随时重新收藏。"
+      data-confirm-del-lang="favs_confirm_del_msg"
+      data-confirm-del-title="取消收藏"
+      data-confirm-del-title-lang="string_qxsc"
+      data-confirm-clear="将清空全部收藏，此操作不可恢复。"
+      data-confirm-clear-lang="favs_confirm_clear_msg"
+      data-confirm-clear-title="清空收藏"
+      data-confirm-clear-title-lang="favs_confirm_clear_title">
+{{- if .HasRows}}
+{{- range .Rows}}
+    <li class="member-fav member-fav--{{.Kind}}{{if .Portrait}} member-fav--portrait{{end}}"{{if .CoverAuto}} data-cover-auto="{{.CoverAuto}}"{{end}} data-ulog-id="{{.UlogID}}" data-ulog-mid="{{.UlogMid}}">
+      <a class="member-fav__link"{{if .HasLink}} href="{{.Link}}"{{else}} href="javascript:;"{{end}} title="{{.Title}}"{{if .TitleLang}} data-lang-title="{{.TitleLang}}"{{end}}>
+        <span class="member-fav__thumb"{{if .ThumbKind}} data-cover-kind="{{.ThumbKind}}"{{end}}{{if .Aspect}} style="{{.Aspect}}"{{end}}>
+{{- if .NovelWithPic}}
+          <span class="member-fav__book-cover">
+            <img class="member-fav__img" data-original="{{.PicSrc}}" src="{{.PicPlaceholder}}" alt="{{.Title}}">
+            <span class="member-fav__book-ph" aria-hidden="true"><svg class="nv-book__ph" viewBox="0 0 64 64" aria-hidden="true" focusable="false" fill="none">
+  <g stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 10h30c1.7 0 3 1.3 3 3v38c0 1.7-1.3 3-3 3H18c-1.7 0-3-1.3-3-3V13c0-1.7 1.3-3 3-3Z"/>
+    <path d="M23 10v44"/>
+    <path d="M28 18h16M28 24h12M28 30h14" opacity="0.85"/>
+  </g>
+</svg>
+</span>
+          </span>
+{{- else}}
+          <img class="member-fav__img" data-original="{{.PicSrc}}" src="{{.PicPlaceholder}}" alt="{{.Title}}">
+{{- end}}
+{{- if .IsVod}}
+          <span class="member-fav__shade" aria-hidden="true"></span>
+          <span class="member-fav__play" aria-hidden="true">
+            <span class="ts-icon ts-icon--inline ts-icon--icon-play-line member-fav__play-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+  <path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z"/>
+</svg>
+</span>
+          </span>
+{{- end}}
+        </span>
+        <span class="member-fav__body">
+{{- if .HasTag}}
+          <span class="member-fav__tag"{{if .TagLang}} data-lang="{{.TagLang}}"{{end}}>{{.TagText}}</span>
+{{- end}}
+          <span class="member-fav__title"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</span>
+          <span class="member-fav__meta">
+            <span class="member-fav__meta-label" data-lang="string_favs_at">收藏于</span>
+            <time datetime="{{.MetaISO}}">{{.MetaDay}}</time>
+          </span>
+        </span>
+        <span class="member-fav__go">
+          <span class="member-fav__go-text" data-lang="{{.GoLang}}">{{.GoText}}</span>
+          <span class="ts-icon ts-icon--inline ts-icon--chevron-right member-fav__go-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M9 18l6-6-6-6"/>
+</svg>
+</span>
+        </span>
+      </a>
+      <button type="button" class="member-fav__unfav" data-member-history-del data-ulog-id="{{.UlogID}}" data-ulog-type="2" aria-label="{{.UnfavAria}}" data-aria-label="pb_unfav_named" data-lang-vars='{{.LangVars}}'>
+        <span class="ts-icon ts-icon--inline ts-icon--icon-fav member-fav__unfav-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+</svg>
+</span>
+        <span class="member-fav__unfav-text" data-lang="string_qxsc">取消收藏</span>
+      </button>
+    </li>
+{{- end}}
+{{- else}}
+    <li class="member-empty member-empty--favs" role="status">
+      <div class="member-empty__art pb-empty-state__art" aria-hidden="true">
+        <svg class="pb-empty-state__svg status-page__art-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="160" height="160" role="img" aria-hidden="true" focusable="false">
+  <ellipse fill="var(--c-accent-soft)" cx="100" cy="168" rx="62" ry="14"/>
+  <circle fill="var(--c-link-soft)" cx="42" cy="48" r="8" opacity=".85"/>
+  <circle fill="var(--c-accent-soft)" cx="168" cy="56" r="10"/>
+  <path fill="var(--c-accent)" d="M34 72l10-16 10 16z" opacity=".55"/>
+  <rect fill="var(--c-accent-tint)" x="156" y="110" width="14" height="14" rx="3" transform="rotate(20 163 117)" opacity=".7"/>
+  <rect fill="var(--c-accent-soft)" x="48" y="52" width="104" height="86" rx="16"/>
+  <rect fill="var(--c-accent)" x="52" y="56" width="96" height="78" rx="13"/>
+  <rect fill="var(--c-text)" x="62" y="66" width="76" height="50" rx="8" opacity=".88"/>
+  <circle fill="var(--c-text)" cx="78" cy="46" r="4"/>
+  <circle fill="var(--c-text)" cx="122" cy="46" r="4"/>
+  <path d="M78 46c8-18 36-18 44 0" stroke="var(--c-text)" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <rect fill="var(--c-accent)" x="88" y="138" width="24" height="8" rx="3"/>
+  <rect fill="var(--c-accent-soft)" x="78" y="146" width="44" height="8" rx="4"/>
+  <path fill="var(--c-link-soft)" d="M28 148c18-4 28 10 24 22-16 2-28-8-24-22z" opacity=".9"/>
+  <path fill="var(--c-accent-soft)" d="M172 148c-18-4-28 10-24 22 16 2 28-8 24-22z"/>
+</svg>
+      </div>
+      <p class="member-empty__title" data-lang="string_favs_empty_title">暂无收藏</p>
+      <p class="member-empty__hint" data-lang="string_favs_empty_hint">去首页发现喜欢的内容吧</p>
+      <a class="member-empty__cta" href="{{.HomeURL}}" data-lang="string_goto_home">去首页看看</a>
+    </li>
+{{- end}}
+  </ul>
+{{- if .ShowPaging}}
+  <div class="pg member-pg member-pg--favs" data-page-total="{{.PageTotal}}" data-page-current="{{.PageCurrent}}" data-page-url="{{.PageURL}}" data-page-sp="{{.PageSp}}">
+    <a class="member-pg__nav" href="{{.FirstURL}}" data-lang="string_home">首页</a>
+{{- if .PagePrev}}
+    <a class="member-pg__nav" href="{{.PrevURL}}" data-lang="string_syy">上一页</a>
+{{- end}}
+{{- range .PageNums}}
+    <a class="member-pg__num{{if .On}} on{{end}}" href="{{.URL}}">{{.Num}}</a>
+{{- end}}
+{{- if .PageNext}}
+    <a class="member-pg__nav" href="{{.NextURL}}" data-lang="string_xyy">下一页</a>
+{{- end}}
+    <a class="member-pg__nav" href="{{.LastURL}}" data-lang="string_last_page">尾页</a>
+  </div>
+{{- end}}
+</section>
