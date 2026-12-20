@@ -1,9 +1,12 @@
 // Package kanjuvodindex renders the kanju theme 视频频道首页 (/vod) — the
 // all-site video browse list — as a server-side, JavaScript-free first screen.
 //
-// Faithful to v11 (theme/kanju/html/vod/index.twig + widget/content_card.twig):
-// the header bar, h1 title, channel navigation, year/channel filter chips, the
-// content-card grid and the empty state are all rendered server-side. The
+// Faithful to v11 (theme/kanju/html/vod/index.twig + widget/content_card.twig +
+// widget/seo_meta.twig + layout/base.twig): the header bar, h1 title, channel
+// navigation, year/channel filter chips, the SEO meta tags (title, description,
+// keywords, canonical, hreflang alternates, plus the base-shell referrer and
+// theme-color), the content-card grid and the empty/error state are all
+// rendered server-side. The
 // infinite-scroll hint (data-k-* attributes) and the base layout's theme/i18n
 // inline scripts are progressive enhancement and are intentionally absent here,
 // so the first screen stays readable and navigable without JavaScript.
@@ -56,6 +59,12 @@ type Page struct {
 	SiteName string `json:"site_name,omitempty"`
 	// Title is the browse page title (_title); v11 default T.t('pt_vod', lang).
 	Title string `json:"title,omitempty"`
+	// Description is the SEO meta description (v11 widget/seo_meta.twig:
+	// maccms.seo.vod.des, falling back to site.description).
+	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 widget/seo_meta.twig:
+	// maccms.seo.vod.key, falling back to site.keywords).
+	Keywords string `json:"keywords,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
 	// Canonical is the fixed literal /vod or /{lang}/vod (with ?page=N from the
@@ -76,6 +85,13 @@ type Page struct {
 	Pagination Pagination `json:"pagination,omitempty"`
 	// EmptyText overrides the empty-list placeholder (v11 empty_text).
 	EmptyText string `json:"empty_text,omitempty"`
+	// Error is the page-level error message (错误态). When non-empty the page
+	// renders a controlled error state instead of the grid or the empty state.
+	// v11 surfaces a failed vod list query as an HTTP error rather than
+	// in-band; this slice renders the failure in-band so the first screen
+	// stays readable, and the list query's HTTP rejections are still answered
+	// by the resolver with the corresponding status, not this field.
+	Error string `json:"error,omitempty"`
 }
 
 // Alternate is one hreflang alternate link (v11 page.alternates).

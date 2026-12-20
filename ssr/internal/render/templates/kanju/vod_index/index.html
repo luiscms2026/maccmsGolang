@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
 <title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 </head>
@@ -37,7 +41,9 @@
     {{range .Years}}<a href="{{$.BaseOr}}?year={{.}}">{{.}}</a>{{end}}
   </nav>
 
-  {{if .Items}}
+  {{if .Error}}
+  <div class="k-rail-error" role="alert">{{.Error}}</div>
+  {{else if .Items}}
   <div class="k-grid k-browse__grid" data-k-inf-target{{if .HasInfinite}} data-k-infinite data-k-endpoint="/api/vods" data-k-page="{{.Pagination.Page}}" data-k-total="{{.Pagination.TotalPages}}" data-k-perpage="{{.Pagination.PerPageOr}}" data-k-kind="card"{{end}}>
     {{range .Items}}{{template "card" .}}{{end}}
   </div>

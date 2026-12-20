@@ -2,6 +2,7 @@ package kanjuvodindex
 
 import (
 	"encoding/json"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
@@ -228,12 +229,122 @@ func TestRenderInfiniteScroll(t *testing.T) {
 	}
 }
 
+// TestRenderMeta asserts the SEO metadata (title/description/keywords/canonical)
+// and the v11 kanju base-shell referrer/theme-color meta render server-side and
+// are escaped contextually (v11 layout/base.twig + widget/seo_meta.twig).
+func TestRenderMeta(t *testing.T) {
+	got := render(t, Page{
+		SiteName:    "看剧站",
+		Title:       "视频",
+		Description: `合成 <影片> 描述 & "详情"`,
+		Keywords:    "电影, 动作 & 冒险",
+		Canonical:   "https://example.test/vod",
+	})
+
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="电影, 动作 &amp; 冒险">`) {
+		t.Errorf("escaped keywords meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="description" content="合成 &lt;影片&gt; 描述 &amp; &#34;详情&#34;">`) {
+		t.Errorf("escaped description meta missing:\n%s", got)
+	}
+	if strings.Contains(got, "<影片> 描述") {
+		t.Errorf("raw description markup was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/vod">`) {
+		t.Errorf("canonical link missing:\n%s", got)
+	}
+	if !strings.Contains(got, "<title>视频 - 看剧站</title>") {
+		t.Errorf("document title missing:\n%s", got)
+	}
+
+	// Empty description/keywords must not emit empty meta tags.
+	bare := render(t, Page{Title: "视频"})
+	if strings.Contains(bare, `name="description"`) || strings.Contains(bare, `name="keywords"`) {
+		t.Errorf("empty description/keywords must not emit meta tags:\n%s", bare)
+	}
+}
+
+// TestRenderErrorState asserts the error state takes precedence over both the
+// grid and the empty state: when Error is set, the page renders a controlled
+// error block and never renders cards, the infinite-scroll hint or the empty
+// state, still without JavaScript.
+func TestRenderErrorState(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "看剧站",
+		Error:    "影片列表加载失败，请稍后重试",
+		Items: []Item{
+			{ID: 1, Name: "第一集"},
+		},
+		Pagination: Pagination{Page: 1, TotalPages: 2},
+	})
+
+	if !strings.Contains(got, `<div class="k-rail-error" role="alert">影片列表加载失败，请稍后重试</div>`) {
+		t.Errorf("error-state block missing:\n%s", got)
+	}
+	if strings.Contains(got, "k-browse__grid") {
+		t.Errorf("error page must not render the card grid:\n%s", got)
+	}
+	if strings.Contains(got, "data-k-infinite") || strings.Contains(got, "k-loadmore") {
+		t.Errorf("error page must not render the infinite-scroll hint:\n%s", got)
+	}
+	if strings.Contains(got, "k-rail-empty") {
+		t.Errorf("error page must not render the empty state:\n%s", got)
+	}
+	if strings.Contains(got, "<script") {
+		t.Errorf("error first screen must not depend on JavaScript:\n%s", got)
+	}
+	if !strings.Contains(got, `<h1 class="k-page__title">视频</h1>`) {
+		t.Errorf("error page must keep the title bar:\n%s", got)
+	}
+}
+
+// TestRenderEscapesErrorState is the XSS counter-example for the error state:
+// a hostile error message must not inject markup.
+func TestRenderEscapesErrorState(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "看剧站",
+		Error:    `加载失败 <b>危险</b> & "重试"`,
+	})
+
+	if strings.Contains(got, "<b>危险</b>") {
+		t.Errorf("error-state markup was not escaped:\n%s", got)
+	}
+	if !strings.Contains(got, `加载失败 &lt;b&gt;危险&lt;/b&gt; &amp; &#34;重试&#34;`) {
+		t.Errorf("escaped error message missing:\n%s", got)
+	}
+}
+
+// failingWriter errors on every Write, mirroring the SSR handler's controlled
+// 502 path: a render error must propagate to the caller, not be swallowed.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// TestRenderErrorPropagation locks the render error path: when the writer
+// fails, Render must surface the error (the SSR handler maps it to a 502
+// controlled error page; the template slice itself does not render an error
+// page for a transport failure, matching v11 which has no template-level error
+// state for transport failures).
+func TestRenderErrorPropagation(t *testing.T) {
+	if err := Render(failingWriter{}, Page{SiteName: "看剧站"}); err == nil {
+		t.Fatal("Render must propagate a writer error, got nil")
+	}
+}
+
 // TestPageJSONRoundTrip locks the wire shape the internal page API must produce
 // for the kanju /vod page: exact field names and lossless round-trip.
 func TestPageJSONRoundTrip(t *testing.T) {
 	p := Page{
 		SiteName:    "看剧站",
 		Title:       "视频",
+		Description: "电影电视剧在线观看",
+		Keywords:    "电影,电视剧",
 		Lang:        "zh-Hans",
 		Canonical:   "/vod",
 		Alternates:  []Alternate{{Lang: "zh-Hans", Href: "/vod"}},
@@ -253,6 +364,7 @@ func TestPageJSONRoundTrip(t *testing.T) {
 	}
 	for _, key := range []string{
 		`"site_name"`, `"channel_base"`, `"alternates"`, `"children"`,
+		`"description"`, `"keywords"`,
 		`"type_is_vip_exclusive"`, `"vod_points_play"`, `"total_pages"`,
 		`"pic_thumb"`,
 	} {
@@ -261,7 +373,7 @@ func TestPageJSONRoundTrip(t *testing.T) {
 		}
 	}
 	// Go field names must not leak.
-	for _, leak := range []string{`"SiteName"`, `"ChannelBase"`, `"VipExclusive"`, `"PointsPlay"`, `"TotalPages"`, `"NameFallback"`} {
+	for _, leak := range []string{`"SiteName"`, `"ChannelBase"`, `"Description"`, `"Keywords"`, `"VipExclusive"`, `"PointsPlay"`, `"TotalPages"`, `"NameFallback"`} {
 		if strings.Contains(string(b), leak) {
 			t.Errorf("Go field name leaked into JSON: %s\n%s", leak, b)
 		}
