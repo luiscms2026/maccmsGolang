@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-watch__head">
+    <a class="k-watch__back" href="/" aria-label="返回"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+    <div class="k-watch__meta">
+        <h1 class="k-watch__title">正在读取影片</h1>
+        <p class="k-watch__sub">{{.YearOr}}</p>
+    </div>
+
+    <div class="k-watch__tools">
+        <button type="button" class="k-iconbtn" data-k-theme-toggle aria-label="切换主题">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="k-iconbtn" data-k-open="feedback" aria-label="反馈">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg>
+        </button>
+    </div>
+</div>
+
+<div class="k-watch">
+
+    <section class="k-player k-player--error">
+        <div class="k-player__stage">
+            <div class="k-errbox" role="alert">
+                <h2 class="k-errbox__title">服务器正在更新中</h2>
+                <p class="k-errbox__desc">影片信息暂时未准备好，请重新读取或稍后再试</p>
+                <div class="k-errbox__acts">
+                    <button type="button" class="k-btn k-btn--primary k-btn--sm" data-k-reload>重新读取</button>
+                    <button type="button" class="k-btn k-btn--ghost k-btn--sm" data-k-open="feedback">反馈</button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <aside class="k-aside">
+        <nav class="k-aside__tabs" aria-label="信息栏" data-k-tabs="3">
+            <a href="#k-eps" data-k-eps-tab aria-current="page"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg> 选集</a>
+            <a href="#" data-k-open="comment"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg> 讨论(0)</a>
+            <a href="#" data-k-open="feedback"><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1Z"/><path d="M4 22v-7"/></svg> 反馈</a>
+        </nav>
+
+        <section class="k-ads" aria-label="推广位">
+            <div class="k-ads__head">
+                <span><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> 返回</span>
+                <span>推广位</span>
+                <span>广告</span>
+            </div>
+            <div class="k-ads__grid">
+                {{if .HasIconAds}}
+                {{range .IconAds}}
+                <a href="{{if .URL}}{{.URL}}{{else}}#{{end}}"{{if .URL}} rel="nofollow noopener" data-external-browser-link{{end}} aria-label="{{$.IconLabel .}}">
+                    <img src="{{.Image}}" alt="" loading="lazy" decoding="async">
+                    <span class="k-ads__label">{{$.IconLabel .}}</span>
+                </a>
+                {{end}}
+                {{else}}
+                {{range .PlaceholderAds}}
+                <a href="#" aria-label="推广位">
+                    <img src="{{.PosterURL}}" alt="" loading="lazy" decoding="async">
+                    <span class="k-ads__label">{{.Label}}</span>
+                </a>
+                {{end}}
+                {{end}}
+            </div>
+        </section>
+
+        <div class="k-eps">
+            <div class="k-eps__head">
+                <div>
+                    <div class="k-eps__title">选集</div>
+                </div>
+            </div>
+            <div class="k-rail-empty">暂无选集信息</div>
+        </div>
+
+    </aside>
+</div>
+
+<button type="button" class="k-fab" data-k-open="feedback" aria-label="快捷操作" title="快捷操作">
+    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>
+    <span>快捷操作</span>
+</button>
+</body>
+</html>
