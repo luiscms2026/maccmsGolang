@@ -27,11 +27,13 @@ import (
 	searchhotrefresh "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/search-hot-refresh"
 	securityprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/security-prune"
 	statprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-prune"
+	statretention "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-retention"
 	statrollupday "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-rollup-day"
 	statrolluphour "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-rollup-hour"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
 	userexpirevip "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/user-expire-vip"
 	userprofilecalc "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/user-profile-calc"
+	opsretention "github.com/flipped-aurora/gin-vue-admin/server/service/ops/retention"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -52,13 +54,13 @@ import (
 //   - update_check → update:check → updateCheckService（empty check_url fail-closed）。
 //   - user_expire_vip / user_profile_calc / search_hot_refresh / metric_prune /
 //     metric_rollup / security_prune / stat_prune / stat_rollup_day /
-//     stat_rollup_hour → 各 jobs 包的真实处理器（默认参数）。
+//     stat_rollup_hour / stat_retention → 各 jobs 包的真实处理器（默认参数）。
 //
 // 未交付处理器（fail-closed，run 置 failed）：vod:publish-due、meili:check-tasks、
 // collect:dispatch-due、push:dispatch-due、cj:history-prune、notify:prune、
-// chatroom:clean、dashboard:refresh、sitemap:build、stat:retention、
-// template:prune-versions、theme-display:sync-annex、custom-schedule:dispatch-due ——
-// 处理器尚未交付或缺生产依赖（DomainInvalidator/Builder/BatchComputer 等），全部
+// chatroom:clean、dashboard:refresh、sitemap:build、template:prune-versions、
+// theme-display:sync-annex、custom-schedule:dispatch-due ——
+// 处理器尚未交付或缺生产依赖（DomainInvalidator/Builder/ConfigSource 等），全部
 // 返回「command not implemented」可见失败，绝不伪报成功。
 func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 	// 真实 BufferFlushService 装配：与生产启动路径同构（真实 GORM 台账 + 真实
@@ -167,6 +169,15 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 			out, err := statrolluphour.NewHandler(statrolluphour.NewGormStore(db)).Run(ctx, "")
 			if err != nil {
 				return "", fmt.Errorf("stat:rollup-hour: %w", err)
+			}
+			return out, nil
+		case "stat_retention":
+			if db == nil {
+				return "", fmt.Errorf("stat:retention: no database")
+			}
+			out, err := statretention.New(opsretention.New(opsretention.NewGormStore(db))).Run(ctx, "", "")
+			if err != nil {
+				return "", fmt.Errorf("stat:retention: %w", err)
 			}
 			return out, nil
 		default:
