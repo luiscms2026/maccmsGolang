@@ -1,0 +1,4 @@
+<h2 class="pb-sec-heading">
+  <span{{ if .TitleLang }} data-lang="{{ .TitleLang }}"{{ end }}>{{ .Title }}</span>{{ if .HasTotal }}
+  <small>{{ .Total }} <span{{ if .UnitLang }} data-lang="{{ .UnitLang }}"{{ end }}>{{ .Unit }}</span></small>{{ end }}
+</h2>
