@@ -12,7 +12,7 @@
 <div class="k-watch__head">
   <a class="k-watch__back" href="/vod" aria-label="返回">‹</a>
   <div class="k-watch__meta">
-    <h1 class="k-watch__title">{{.Vod.Name}}</h1>
+    <h1 class="k-watch__title">{{.Vod.DisplayName}}</h1>
     {{if .Vod.Subtitle}}<p class="k-watch__sub">{{.Vod.Subtitle}}</p>{{end}}
   </div>
   <div class="k-watch__tools">
@@ -64,7 +64,7 @@
     <section class="k-blurb" aria-label="查看影片简介和主创">
       <div class="k-blurb__top">
         <div class="k-blurb__title-row">
-          <h2 class="k-blurb__title">{{.Vod.Name}}</h2>
+          <h2 class="k-blurb__title">{{.Vod.DetailLabel}}</h2>
           {{if .Vod.Hits}}<span class="k-blurb__heat" title="热度"><span class="k-blurb__heat-ico" aria-hidden="true">🔥</span><span class="k-blurb__heat-n">{{.Vod.Hits}}</span></span>{{end}}
         </div>
         {{if .MetaLine}}<span class="k-blurb__meta">{{.MetaLine}}</span>{{end}}
@@ -80,7 +80,7 @@
     <section class="k-info" id="k-info" aria-label="详情">
       {{if .Vod.Pic}}<div class="k-info__poster"><img src="{{.Vod.Pic}}" alt="" loading="lazy" decoding="async"></div>{{end}}
       <div class="k-info__main">
-        <h2 class="k-info__name">{{.Vod.Name}}</h2>
+        <h2 class="k-info__name">{{.Vod.DetailLabel}}</h2>
         {{if .MetaLine}}<p class="k-info__meta">{{.MetaLine}}</p>{{end}}
         <dl class="k-info__stats">
           {{if .Vod.Hits}}<div class="k-info__stat"><dt>热度</dt><dd>{{.Vod.Hits}}</dd></div>{{end}}
