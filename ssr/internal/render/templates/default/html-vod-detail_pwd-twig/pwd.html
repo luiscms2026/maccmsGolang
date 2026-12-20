@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{.DocTitle}}</title>
+<meta name="mac-title-lang" content="{{.LangMetaJSON}}">
+<style>
+  body { margin: 0; padding: 40px 16px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #333; background: #f5f5f5; text-align: center; }
+  .pwd-box { max-width: 360px; margin: 0 auto; padding: 24px; background: #fff; border-radius: 6px; }
+  .pwd-box input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+  .pwd-box button { margin-top: 12px; padding: 8px 24px; border: 0; border-radius: 4px; background: #f60; color: #fff; cursor: pointer; }
+  .pwd-tip { margin-top: 12px; color: #999; }
+  .pwd-err { margin-top: 8px; color: #e33; min-height: 1.6em; }
+</style>
+</head>
+<body>
+<div class="pwd-box" id="vod-pwd-gate" data-action="{{.ActionURL}}" data-dimension="{{.DimensionValue}}">
+  <p data-lang="ui_e03ff03f51">亲爱的，访问此数据需要密码哦</p>
+  <form id="vod-pwd-form">
+    <input type="password" name="pwd" placeholder="请在此输入访问密码" data-placeholder="password_here" autocomplete="off">
+    <button data-lang="string_submit" type="submit">确认</button>
+    <div class="pwd-err" id="vod-pwd-err"></div>
+  </form>
+  <div class="pwd-tip">
+{{if .HasURL}}
+    <a data-lang="click_to_get_password" href="{{.Password.URL}}" target="_blank" rel="nofollow noopener">点击获取密码</a>
+{{end}}
+{{if .HasText}}
+    <span><span data-lang="ui_9b55a266cc">密码：</span>{{.Password.Text}}</span>
+{{end}}
+  </div>
+</div>
+</body>
+</html>
