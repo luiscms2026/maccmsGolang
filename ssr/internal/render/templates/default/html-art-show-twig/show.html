@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="art-show-body">
+<main class="site-main mac-catalog-show mac-catalog-show--filter-collapsed" data-mid="2" data-type-id="0">
+  <div class="mac-catalog-show__filter-head">
+    <h1 class="mac-catalog-show__title">{{.Heading}}</h1>
+    {{if gt .Total 0}}<p class="mac-catalog-show__total">共有 {{.Total}} 篇</p>{{end}}
+  </div>
+  <div class="pannel mac-catalog-show__panel clearfix">
+    {{if .Items}}
+    <ul class="artlist artlist--novel mac-catalog-show__list" role="list">
+    {{range .Items}}
+    <li class="artlist_item{{if not .HasPic}} no_artpic{{end}}">
+      <div class="artlist_txt">
+        <h4 class="artlist_title"><a href="{{.URL}}" title="{{.Title}}">{{.Title}}</a></h4>
+        {{if .Blurb}}<p class="artzy">{{.Blurb}}</p>{{end}}
+        <p class="artty">
+          {{if .Remarks}}<span class="artlist_status{{if .Ended}} artlist_status--end{{else}} artlist_status--ongoing{{end}}">{{.Remarks}}</span>{{end}}
+          {{if .Author}}<span class="artlist_author">{{.Author}}</span>{{end}}
+          {{if .UpdatedAt}}<span class="artlist_time">{{.UpdatedAt}}</span>{{end}}
+          {{if .Hits}}<span class="artyd">{{.Hits}}阅读</span>{{end}}
+        </p>
+      </div>
+      {{if .HasPic}}<div class="artlist_img"><a class="artlist_thumb" href="{{.URL}}" title="{{.Title}}" aria-hidden="true" tabindex="-1"><img src="{{.Pic}}" alt="{{.Title}}" loading="lazy"></a></div>{{end}}
+    </li>
+    {{end}}
+    </ul>
+    {{else}}
+    <div class="mac-catalog-show__empty">
+      <div class="no-data">
+        <div class="nodata-img"></div>
+        <p class="nodata-txt">暂无内容~~</p>
+      </div>
+    </div>
+    {{end}}
+  </div>
+</main>
+<nav class="mac-catalog-show__pager mac-paging" aria-label="分页">
+  {{if .Prev}}<a class="mac-paging__prev" rel="prev" href="{{.Prev}}">上一页</a>{{end}}
+  {{if .Next}}<a class="mac-paging__next" rel="next" href="{{.Next}}">下一页</a>{{end}}
+  {{if gt .TotalPages 1}}<p class="page_tips">当前 第 {{.CurrentPage}} 页 / 共有 {{.TotalPages}} 页</p>{{end}}
+</nav>
+</body>
+</html>
