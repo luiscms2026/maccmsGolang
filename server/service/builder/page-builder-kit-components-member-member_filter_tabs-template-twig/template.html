@@ -1,0 +1,5 @@
+<nav class="member-tabs{{if .Mod}} member-tabs--{{.Mod}}{{end}}" data-component="member_filter_tabs"{{if .AriaLang}} data-lang-aria-label="{{.AriaLang}}"{{end}} aria-label="{{.Aria}}">
+{{- range .Tabs}}
+  <a href="{{.Href}}" class="member-tabs__link{{if .On}} is-on{{end}}"{{if .On}} aria-current="page"{{end}}{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>
+{{- end}}
+</nav>
