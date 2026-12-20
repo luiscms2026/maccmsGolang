@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page k-reader k-reader--manga">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.MangaHref}}" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.Manga.Name}}</span>
+  </header>
+
+  <article class="k-reader__body">
+    <h1 class="k-reader__title">{{.ChapterTitle}}</h1>
+    {{if .HasRestricted}}
+    <div class="k-unlock" data-k-unlock-gate data-mid="manga" data-dimension="view" data-id="{{.Manga.ID}}" data-sid="{{.Chapter.SID}}" data-nid="{{.Chapter.NID}}" data-k-fail="解锁失败，请稍后重试">
+      <p class="k-unlock__title">这部分内容需要解锁后才能阅读</p>
+      {{if .UnlockPoints}}<p class="k-unlock__hint">单次购买需 {{.UnlockPoints}} 积分</p>{{end}}
+      <div class="k-unlock__acts">
+        {{if .UnlockPoints}}<button type="button" class="k-btn k-btn--primary" data-k-unlock>积分购买</button>{{end}}
+        <button type="button" class="k-btn" data-k-pay-open="points">去充值</button>
+        <button type="button" class="k-btn" data-k-pay-open="membership">升级会员</button>
+      </div>
+    </div>
+    {{else}}
+    <div class="k-reader__pages">
+      {{range $i, $p := .Chapter.Pages}}
+      <img class="k-reader__img" src="{{$p}}" alt="{{$.ChapterTitle}} {{add $i 1}}" loading="lazy" decoding="async">
+      {{end}}
+    </div>
+    {{end}}
+  </article>
+
+  <nav class="k-reader__nav">
+    {{if .PrevHref}}<a class="k-btn" href="{{.PrevHref}}">上一话</a>{{else}}<span class="k-btn" aria-disabled="true">上一话</span>{{end}}
+    <a class="k-btn" href="{{.MangaHref}}">目录</a>
+    {{if .NextHref}}<a class="k-btn k-btn--primary" href="{{.NextHref}}">下一话</a>{{else}}<span class="k-btn" aria-disabled="true">下一话</span>{{end}}
+  </nav>
+</div>
+</body>
+</html>
