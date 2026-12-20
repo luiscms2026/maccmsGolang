@@ -1,0 +1,10 @@
+<ul class="member-nav__list" data-component="member_nav">
+{{- range .Items }}
+  <li>
+    <a href="{{ .Href }}" class="member-nav__link{{ if .VIP }} member-nav__link--vip{{ end }}{{ if .On }} is-on{{ end }}"{{ if .AriaCurrent }} aria-current="page"{{ end }}>
+      <span class="member-nav__ico member-nav__ico--{{ .Ico }}" aria-hidden="true"><span class="ts-icon ts-icon--inline ts-icon--{{ .IconName }} member-nav__svg" aria-hidden="true">{{ .IconSVG }}</span></span>
+      <span class="member-nav__label" data-lang="{{ .Lang }}">{{ .Label }}</span>
+    </a>
+  </li>
+{{- end }}
+</ul>
