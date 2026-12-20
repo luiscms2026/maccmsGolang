@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{or .Lang "zh-Hans"}}">
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,6 +7,7 @@
 {{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
 </head>
 <body class="page-manga-channel">
