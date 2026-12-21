@@ -62,6 +62,12 @@ type Request struct {
 	// from the SSR's service identity, which authenticates the internal call
 	// itself.
 	MemberToken string `json:"member_token,omitempty"`
+	// VerifyToken is the content-list verification token from the X-Verify-Token
+	// header (v11 VerifyWall::token, first source). Empty means absent.
+	VerifyToken string `json:"verify_token,omitempty"`
+	// VerifyCookie is the content-list verification cookie (v11
+	// mac_verify_<type>), forwarded by the SSR.
+	VerifyCookie string `json:"verify_cookie,omitempty"`
 }
 
 // Response mirrors ssr/internal/pageapi.ResolveResponse.

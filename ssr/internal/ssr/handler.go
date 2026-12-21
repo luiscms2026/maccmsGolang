@@ -34,6 +34,15 @@ func memberBearerToken(r *http.Request) string {
 	return strings.TrimSpace(h[len(prefix):])
 }
 
+// verifyCookieValue returns the content-list verification cookie value (v11
+// VerifyWall::COOKIE_PREFIX + type, i.e. mac_verify_show for the show wall).
+func verifyCookieValue(r *http.Request) string {
+	if c, err := r.Cookie("mac_verify_show"); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
 // Handler renders pages through the frontend internal page API.
 type Handler struct {
 	api        *pageapi.Client
@@ -61,12 +70,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req := pageapi.ResolveRequest{
-		Method:      r.Method,
-		Host:        r.Host,
-		Path:        r.URL.Path,
-		Query:       r.URL.Query(),
-		Variant:     r.Header.Get(variantHeader),
-		MemberToken: memberBearerToken(r),
+		Method:       r.Method,
+		Host:         r.Host,
+		Path:         r.URL.Path,
+		Query:        r.URL.Query(),
+		Variant:      r.Header.Get(variantHeader),
+		MemberToken:  memberBearerToken(r),
+		VerifyToken:  r.Header.Get("X-Verify-Token"),
+		VerifyCookie: verifyCookieValue(r),
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.apiTimeout)

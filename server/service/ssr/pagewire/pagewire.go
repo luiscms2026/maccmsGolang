@@ -486,7 +486,7 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 		gate = actorwire.NewShowGate(nil, cfg)
 	}
 
-	urls := urlrule.New(urlrule.DefaultConfig(), nil)
+	urls := urlrule.New(loadURLRuleConfig(context.Background(), db), nil)
 	svc := actorpage.New(db, urls, actorpage.Config{
 		SiteName:     snapshot.SiteName,
 		DefaultLang:  cfg.DefaultLang,

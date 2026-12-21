@@ -121,9 +121,16 @@ func (r *Resolver) Resolve(ctx context.Context, site *resolve.Site, route resolv
 // list resolves the actor index route: query validation + show wall are
 // pre-checked inside actorpage.Service.List before any content read.
 func (r *Resolver) list(ctx context.Context, site *resolve.Site, lang string, req resolve.Request) (resolve.Result, error) {
-	// The show-wall token is carried as the verify_token query value (v11
-	// VerifyWall::token's query fallback) and stripped from the validated query.
-	showToken := firstQueryValue(req.Query, "verify_token")
+	// The show-wall token follows v11 VerifyWall::token priority: X-Verify-Token
+	// header > verify_token query > mac_verify_<type> cookie. It is stripped from
+	// the validated query.
+	showToken := req.VerifyToken
+	if showToken == "" {
+		showToken = firstQueryValue(req.Query, "verify_token")
+	}
+	if showToken == "" {
+		showToken = req.VerifyCookie
+	}
 	query := withoutKey(req.Query, "verify_token")
 
 	data, err := r.actor.List(ctx, lang, query, showToken)

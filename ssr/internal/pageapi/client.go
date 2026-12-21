@@ -81,6 +81,11 @@ type ResolveRequest struct {
 	// MemberToken is the browser member bearer token (forwarded by the SSR from
 	// the request's Authorization header). Empty means guest.
 	MemberToken string `json:"member_token,omitempty"`
+	// VerifyToken is the content-list verification token from the X-Verify-Token
+	// header. Empty means absent.
+	VerifyToken string `json:"verify_token,omitempty"`
+	// VerifyCookie is the content-list verification cookie (mac_verify_<type>).
+	VerifyCookie string `json:"verify_cookie,omitempty"`
 }
 
 // ResolveResponse is the result of the internal page resolve endpoint.
