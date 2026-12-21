@@ -15,7 +15,7 @@ SCOPES = {f'frontend-{t}': (f'ssr/internal/render/templates/{t}/actor/',
                            f'ssr/internal/render/templates/{t}/actor_detail/') for t in THEMES}
 SCOPES.update({
     'backend': ('server/service/ssr/actorpage/', 'server/service/ssr/pagewire/actor'),
-    'admin': ('web/src/view/cmsadmin/actors/', 'server/api/v1/cmsadmin/actors/', 'server/service/catalog/actor/'),
+    'admin': ('web/src/view/cmsadmin/actors/', 'server/api/v1/cmsadmin/actors/', 'server/service/catalog/actor/', 'server/service/catalog/content/'),
     'pagebuilder': ('server/service/builder/pagebuilder/', 'server/service/builder/page-builder-kit-components-chrome-channel_strip-'),
     'integration': ('server/', 'ssr/', 'web/src/'),
 })

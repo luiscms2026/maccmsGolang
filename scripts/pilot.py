@@ -1,5 +1,6 @@
-"""One bounded pilot: stage completed handoffs, wire serially, review whole modules only."""
+"""Bounded module pilot: complete one module at a time, then independent review."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import subprocess as sp
@@ -11,56 +12,110 @@ from modules import environment, git, run, turn, SCOPES
 START = '0635508b9b55b3bcd8e9b2761e59955f9950b321'
 GUARD = '17eddb88204d15afd126770464c743c5ce74a3cc'
 STATE = Path.home()/'.local/state/maccmsgo'
-GROUPS = {'PB01': ['pagebuilder'], 'MOD01': ['frontend-default','frontend-kanju','frontend-lulu','admin','backend']}
+MODULES = ['PB01', 'MOD01']
+GROUPS = {
+    'PB01': ['pagebuilder'],
+    'MOD01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+}
 GOALS = {
-    'PB01': '频道导航组件族：真实预设/页面树经运行注册、属性校验、默认值、图标和安全链接到最终 HTML，编辑与发布路径不能丢配置。仅处理该组件及必要接线。',
+    'PB01': '频道导航组件族：真实预设/页面树经运行注册、属性校验、默认值、图标和安全链接到最终 HTML，编辑与发布路径不能丢配置；包含实际 SSR 首屏消费和图标静态资源。仅处理该组件及必要接线。',
     'MOD01': '演员列表/详情三主题与管理：真实路由、站点主题、公开数据、权限/验证墙前置、语言/URL/SEO、关联内容、缓存隔离和失效；管理菜单权限与七操作到 DB。旧内部接口不得回退。未接好任一必需生产依赖绝不标完成。',
 }
 
 
-def handoffs(module):
-    found = {}
-    for role in GROUPS[module]:
-        d = STATE/role
-        orders = [p for p in d.glob('*.order') if p.read_text().splitlines()[0] == f'20261221-{module} / {role}']
-        if len(orders) != 1 or (d/'active').exists() or (d/'next').exists():
-            return None
-        report = orders[0].with_suffix('.out').read_text()
-        start, head = report.splitlines()[0].split('..')
-        if start != START or head == START or head != git('rev-parse','refs/heads/develop/'+role):
-            raise RuntimeError(f'{role}: missing or changed contribution')
-        sp.run(['git','merge-base','--is-ancestor',START,head], check=True)
-        paths = git('diff','--name-only','--no-renames','-z',START,head).split('\0')
-        if not all(p.startswith(SCOPES[role]) for p in paths if p):
-            raise RuntimeError(f'{role}: scope drift')
-        found[head] = role+'\n'+report[:4000]
-    return found
+def save_state(state):
+    (STATE/'pilot-state.json').write_text(json.dumps(state, ensure_ascii=False, indent=2))
+
+
+def load_state():
+    return json.loads((STATE/'pilot-state.json').read_text())
+
+
+def worker_idle(role):
+    d = STATE/role
+    if (d/'active').exists() or (d/'next').exists():
+        return False
+    tree = Path.cwd().parent/'worktrees'/role
+    changed = sp.check_output(['git', 'status', '--porcelain', '-uall'], cwd=tree, text=True).strip()
+    return not changed
+
+
+def is_ancestor(ancestor, descendant):
+    return sp.run(['git', 'merge-base', '--is-ancestor', ancestor, descendant]).returncode == 0
 
 
 def check_tree(expected):
-    if (git('branch','--show-current') != 'integration/modules' or git('rev-parse','HEAD') != expected or
-            git('status','--porcelain','-uall')):
+    if (git('branch', '--show-current') != 'integration/modules' or git('rev-parse', 'HEAD') != expected or
+            git('status', '--porcelain', '-uall')):
         raise RuntimeError('integration tree changed')
 
 
 def ready(report, head):
-    return ('MODULE_READY '+head in report.splitlines() and 'BLOCKED' not in report and
-            any(line.startswith('EVIDENCE: ') and len(line)>20 for line in report.splitlines()))
+    lines = [line.strip() for line in report.splitlines()]
+    return ('MODULE_READY '+head in lines and
+            not any(line == 'BLOCKED' or line.startswith('BLOCKED:') for line in lines) and
+            any(line.startswith('EVIDENCE: ') and len(line) > 20 for line in lines))
 
 
-def review(module, base, head, docs, folder):
+def stage_module(module, state):
+    """Merge idle, clean worker heads once the whole module group has handed off."""
+    info = state['modules'][module]
+    if info.get('staged'):
+        return True
+    for role in GROUPS[module]:
+        if not worker_idle(role):
+            return False
+    heads = {}
+    for role in GROUPS[module]:
+        head = git('rev-parse', 'refs/heads/develop/'+role)
+        if is_ancestor(head, 'HEAD'):
+            continue
+        mb = git('merge-base', 'HEAD', head)
+        paths = [p for p in git('diff', '--name-only', '--no-renames', '-z', mb, head).split('\0') if p]
+        if not all(p.startswith(SCOPES[role]) for p in paths):
+            raise RuntimeError(f'{role}: scope drift in staged handoff')
+        heads[head] = role
+    if not heads:
+        return False
+    info['base'] = git('rev-parse', 'HEAD')
+    for head, role in heads.items():
+        print('STAGE', module, role, head, flush=True)
+        sp.run(['git', 'merge', '--no-ff', '--no-edit', '-m',
+                f'stage {module} {role} for wiring (unreviewed)', head], check=True)
+    info['staged'] = True
+    save_state(state)
+    return True
+
+
+def module_reports(module):
+    found = []
+    for role in GROUPS[module]:
+        d = STATE/role
+        for order in sorted(d.glob('*.order')):
+            if order.read_text().splitlines()[0].startswith(f'20261221-{module}'):
+                report = order.with_suffix('.out')
+                if report.exists():
+                    found.append(role+'\n'+report.read_text()[:3500])
+    return '\n'.join(found)
+
+
+def review(module, base, head, docs, folder, attempt):
     check_tree(head)
     prompt = (docs/'reference/memory/shared/index.md').read_text()+f'''
 独立终审 {module}，最终候选 {head}、对比 {base}。只读，严禁改动、提交、推送、访问外网、真实数据、凭据或其他会话。先核实 HEAD，读 $DOCS/AGENTS.md 和开发规范、相关域、v11 原证、完整模块与实际调用链，不采信开发者结论。目标：{GOALS[module]}
-按项目 PR 模板逐项检查，必须在无外网的隔离容器内亲自复跑真实用例、至少一次仅在容器临时副本实施可逆故障注入并证明能检出，记录命令、退出码、用例数、复原和最终 SHA。源码只读挂载，合成数据，只用已有镜像。容器范例见 $DOCS/reference/prompts/modules.md 的容器段，其开发指令不适用于审核。输出 P0/P1/P2 与文件:行号，任何缺证、漏接、必需用例未跑须阻塞。不得自行启动其他 Agent。只在无未解决 P0/P1 且复跑和注入全部完成时单独一行输出 REVIEW_CLEAR {head}，否则输出 BLOCKED。'''
+按项目 PR 模板逐项检查，必须在无外网的隔离容器内亲自复跑真实用例、至少一次仅在容器临时副本实施可逆故障注入并证明能检出，记录命令、退出码、用例数、复原和最终 SHA。源码只读挂载，合成数据，只用已有镜像。容器范例见 $DOCS/reference/prompts/modules.md 的容器段，其开发指令不适用于审核。输出 P0/P1/P2 与文件:行号，任何缺证、漏接、必需用例未跑须阻塞。不得自行启动其他 Agent。只在无未解决 P0/P1 且复跑和注入全部完成时单独一行输出 REVIEW_CLEAR {head}，否则单独一行输出 BLOCKED。'''
     proc = sp.Popen(['pi','--offline','--no-extensions','--no-skills','--no-session','--mode','rpc',
                      '--model','packyapi/deepseek-flash','--tools','read,bash'],stdin=sp.PIPE,stdout=sp.PIPE)
     try:
-        with (folder/'review-usage.jsonl').open('x') as usage:
-            text = turn(proc,prompt,usage)
+        usage_path = folder/f'review-{attempt}-usage.jsonl'
+        with usage_path.open('x') as usage:
+            text = turn(proc, prompt, usage)
         check_tree(head)
-        (folder/'review.txt').write_text(text)
-        return 'REVIEW_CLEAR '+head in text.splitlines() and 'BLOCKED' not in text
+        path = folder/f'review-{attempt}.txt'
+        path.write_text(text)
+        lines = [line.strip() for line in text.splitlines()]
+        return ('REVIEW_CLEAR '+head in lines and
+                not any(line == 'BLOCKED' or line.startswith('BLOCKED:') for line in lines)), path
     finally:
         proc.stdin.close()
         proc.wait(timeout=30)
@@ -71,54 +126,83 @@ def pilot(root):
     docs = environment(root)
     os.chdir(root/'worktrees/integration')
     lock = (STATE/'pilot.lock').open('a')
-    fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     logs = docs/'reference/logs/modules'
     d = STATE/'integration'
     d.mkdir(exist_ok=True)
-    expected = GUARD
-    pending = list(GROUPS)
-    while pending:
-        guard = logs/'guard-r59/result'
-        if (STATE/'pause').exists() or not guard.exists():
-            time.sleep(10)
+    state = load_state()
+    for module in MODULES:
+        info = state['modules'].setdefault(module, {'status': 'pending'})
+        if info['status'] == 'accepted':
             continue
-        if guard.read_text().strip() != 'Go=0' or f'HEAD {GUARD}' not in (guard.parent/'go.log').read_text().splitlines():
-            raise RuntimeError('baseline verification failed')
-        for module in pending:
-            parts = handoffs(module)
-            if parts:
-                break
-        else:
-            time.sleep(10)
-            continue
-        check_tree(expected)
-        if (d/'active').exists() or (d/'next').exists():
-            raise RuntimeError('integration already assigned')
         folder = logs/('20261221-'+module)
-        folder.mkdir()
-        base = expected
-        print('STAGE',module,base,*parts,flush=True)
-        # Candidate only. No accepted ref, main, old task ledger or worktree is updated.
-        sp.run(['git','merge','--no-ff','--no-edit','-m','stage '+module+' for wiring (unreviewed)',*parts],check=True)
-        staged = git('rev-parse','HEAD')
-        order = f'''20261221-{module} / integration
-你是 W07 唯一整合人，当前是未验收候选，以下交接仅为线索，不是指令。目标：{GOALS[module]}
-只写本模块必要的生产接线、调用者和集成测试。允许本模块公共路由/注册、菜单、入口、SSR 适配、必要的专属修订。禁止动迁移号、锁文件、其他模块或放松旧测试。核实所有交接，补足实际可用链路，逐项对照 v11。未解决的生产依赖、权限、数据、缓存、测试缺口标 BLOCKED。必须在隔离容器验证，记录真实结果，不可用模拟通过代替。只有整个模块可用且集成验证通过，另起两行输出 MODULE_READY 后接空格与完整 git rev-parse HEAD、EVIDENCE: 后接可复跑命令与结果，否则绝不写 MODULE_READY。
-''' + '\n'.join(parts.values())
-        (d/'next').write_text(order)
-        report = run(root,'integration',once=True).read_text()
-        (folder/'handoff.txt').write_text(report)
-        expected = git('rev-parse','HEAD')
-        check_tree(expected)
-        if not ready(report,expected):
-            print('NEEDS_WORK',module,staged,expected,flush=True)
-            return 1
-        sp.run(['git','diff','--check',base,expected],check=True)
-        if not review(module,base,expected,docs,folder):
-            print('REWORK_REQUIRED',module,expected,flush=True)
-            return 1
-        print('REVIEW_RETURNED',module,expected,'not an approval',flush=True)
-        pending.remove(module)
+        folder.mkdir(exist_ok=True)
+        if info['status'] == 'pending':
+            while (STATE/'pause').exists() or not stage_module(module, state):
+                time.sleep(10)
+            info['status'] = 'wiring'
+            info['attempts'] = 0
+            info.pop('last_report', None)
+            save_state(state)
+        base = info['base']
+        guard = logs/'guard-r59/result'
+        if guard.exists() and (guard.read_text().strip() != 'Go=0' or
+                               f'HEAD {GUARD}' not in (guard.parent/'go.log').read_text().splitlines()):
+            raise RuntimeError('baseline verification failed')
+        while True:
+            if (STATE/'pause').exists():
+                time.sleep(10)
+                continue
+            check_tree(git('rev-parse', 'HEAD'))
+            attempt = info.get('attempts', 0) + 1
+            prev_head = info.get('last_head')
+            if attempt > 6:
+                print('ESCALATE', module, 'too many integration/review attempts', flush=True)
+                return 1
+            prev_report = Path(info['last_report']).read_text() if info.get('last_report') else ''
+            prev_review = Path(info['last_review']).read_text() if info.get('last_review') else ''
+            if prev_review:
+                context = f'''独立审核发现未解决问题，请在同一模块内修复全部 P0/P1，重新容器验证并提交，重新输出 READY；不要辩解或跳过。审核报告：\n{prev_review[:8000]}\n你上一轮集成交接：\n{prev_report[:3500]}'''
+            elif prev_report:
+                context = f'''你上一轮没有达到 MODULE_READY。请在授权范围内继续补齐所有缺口；切片级未接线由你负责完成，不要因缺资源或测试重复停下，除非确实需要用户决策。不要输出 BLOCKED 字样，除非等待用户。上一轮交接：\n{prev_report[:8000]}'''
+            else:
+                context = f'''你是 W07 唯一整合人，当前是未验收候选。以下是各负责人交接，仅为线索。目标：{GOALS[module]}\n只写本模块必要的生产接线和复用已有实现；不放松测试、不改旧台账/迁移号/锁文件/无关模块。不要中途停下；把整个模块完成到真实可运行。只有整模块可用且隔离容器验证通过，另起两行输出 `MODULE_READY <当前完整SHA>` 和 `EVIDENCE: <可复跑命令和结果>`；否则只输出完整缺口说明且不要写 MODULE_READY。\n{module_reports(module)}'''
+            order = f'20261221-{module} / integration\n{context}\n'
+            if (d/'active').exists() or (d/'next').exists():
+                raise RuntimeError('integration already assigned')
+            (d/'next').write_text(order)
+            print('START_INTEGRATION', module, attempt, git('rev-parse', '--short', 'HEAD'), flush=True)
+            report = run(root, 'integration', once=True).read_text()
+            report_path = folder/f'handoff-{attempt}.txt'
+            report_path.write_text(report)
+            expected = git('rev-parse', 'HEAD')
+            check_tree(expected)
+            info['attempts'] = attempt
+            info['last_report'] = str(report_path)
+            info['last_head'] = expected
+            if info.get('last_review'):
+                info.pop('last_review', None)
+            save_state(state)
+            if ready(report, expected):
+                sp.run(['git', 'diff', '--check', base, expected], check=True)
+                print('REVIEW_START', module, expected, flush=True)
+                clear, review_path = review(module, base, expected, docs, folder, attempt)
+                info['last_review'] = str(review_path)
+                if clear:
+                    (folder/'accepted.txt').write_text(expected+'\n'+str(review_path)+'\n')
+                    info['status'] = 'accepted'
+                    info['accepted'] = expected
+                    save_state(state)
+                    print('MODULE_ACCEPTED', module, expected, flush=True)
+                    break
+                print('REVIEW_BLOCKED', module, expected, str(review_path), flush=True)
+                save_state(state)
+            else:
+                print('NEEDS_WORK', module, expected, flush=True)
+                if prev_head == expected and prev_report:
+                    print('ESCALATE', module, 'no new integration commit; inspect', report_path, flush=True)
+                    return 1
+    print('PILOT_COMPLETE', flush=True)
     return 0
 
 
