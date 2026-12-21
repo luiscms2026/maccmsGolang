@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+<meta property="og:type" content="profile">
+{{if .Actor.Name}}<meta property="og:title" content="{{.Actor.Name}}">{{end}}
+{{if .MetaDescription}}<meta property="og:description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Actor.Pic}}<meta property="og:image" content="{{.Actor.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+{{if .Actor.Name}}<meta name="twitter:title" content="{{.Actor.Name}}">{{end}}
+{{if .MetaDescription}}<meta name="twitter:description" content="{{.MetaDescription}}">{{end}}
+{{if .Actor.Pic}}<meta name="twitter:image" content="{{.Actor.Pic}}">{{end}}
+</head>
+<body class="actor-detail-csr-body" data-detail-id="{{.Actor.ID}}">
+<main class="site-main">
+
+{{if .HasError}}
+<div class="member-wrap"><div class="container">
+<div class="no-data mac-actor-detail__error" role="alert">
+  <div class="nodata-img"></div>
+  <p class="nodata-txt">{{.Error}}</p>
+</div>
+</div></div>
+{{else}}
+
+<div class="hot_banner actor_ber">
+  <div class="actor_list">
+    <div class="content_actor clearfix">
+      <div class="actor_thumb">
+        {{if .Actor.Pic}}<img class="vodlist_thumb" src="{{.Actor.Pic}}" alt="{{.Actor.Name}}" loading="lazy">{{end}}
+      </div>
+      <div class="actor_detail">
+        <span class="text_muted pull_right">
+          <span class="digg_link" data-id="{{.Actor.ID}}" data-mid="8" data-type="up">
+            <i class="iconfont">&#xe655;</i>&nbsp;<em class="digg_num">{{.Actor.Up}}</em>
+          </span>
+        </span>
+        <h3 class="title show-pc">{{.Actor.Name}}</h3>
+        <ul>
+          {{if .Actor.MetaLine}}<li class="data">{{.Actor.MetaLine}}</li>{{end}}
+          <li class="desc hidden_xs">{{.Actor.ShortBio}}</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="row">
+    <div class="pannel actor_vod clearfix">
+      <div class="tabs">
+        <input type="radio" id="tab1" name="tab-control" checked>
+        <input type="radio" id="tab2" name="tab-control">
+        <input type="radio" id="tab3" name="tab-control">
+        <ul class="title_nav">
+          <li class="tab-det"><label for="tab1" role="button"><span>个人资料</span></label></li>
+          <li class="tab-det"><label for="tab2" role="button"><span>相关作品</span></label></li>
+          <li class="tab-det"><label for="tab3" role="button"><span>参演角色</span></label></li>
+        </ul>
+
+        <div class="content">
+          <section>
+            <h2>个人介绍</h2>
+            <div class="content_desc clearfix">
+              <ul class="actor_text clearfix">
+                {{if .Actor.Sex}}<li><span>性别：</span>{{.Actor.Sex}}</li>{{end}}
+                {{if .Actor.Area}}<li><span>地区：</span>{{.Actor.Area}}</li>{{end}}
+                {{if .Actor.Birthday}}<li><span>生日：</span>{{.Actor.Birthday}}</li>{{end}}
+                {{if .Actor.BirthArea}}<li><span>出生地：</span>{{.Actor.BirthArea}}</li>{{end}}
+                {{if .Actor.Height}}<li><span>身高：</span>{{.Actor.Height}}</li>{{end}}
+                {{if .Actor.Weight}}<li><span>体重：</span>{{.Actor.Weight}}</li>{{end}}
+                {{if .Actor.Blood}}<li><span>血型：</span>{{.Actor.Blood}}</li>{{end}}
+                {{if .Actor.Starsign}}<li><span>星座：</span>{{.Actor.Starsign}}</li>{{end}}
+                {{if .Actor.School}}<li><span>毕业院校：</span>{{.Actor.School}}</li>{{end}}
+                {{if .Actor.Alias}}<li><span>别名：</span>{{.Actor.Alias}}</li>{{end}}
+              </ul>
+              {{if .Actor.ContentText}}
+              <div class="content_body">{{.Actor.ContentText}}</div>
+              {{end}}
+            </div>
+          </section>
+
+          <section>
+            <h2>相关作品</h2>
+            <div class="content_desc clearfix">
+              {{if .Actor.Works}}
+              <div class="works_text">
+                <h3>代表作品</h3>
+                <p>{{.Actor.Works}}</p>
+              </div>
+              {{end}}
+              {{if .RelatedVods}}
+              <ul class="vodlist vodlist_wi list_scroll clearfix">
+                {{range .RelatedVods}}
+                <li class="vodlist_item">
+                  <a class="vodlist_thumb" href="{{.Href}}" title="{{.Name}}">
+                    {{if .Thumb}}<img src="{{.Thumb}}" alt="{{.Name}}" loading="lazy">{{end}}
+                    {{if .Remarks}}<span class="pic_text">{{.Remarks}}</span>{{end}}
+                  </a>
+                  <div class="vodlist_titbox">
+                    <p class="vodlist_title"><a href="{{.Href}}" title="{{.Name}}">{{.Name}}</a></p>
+                    {{if .Sub}}<p class="vodlist_sub">{{.Sub}}</p>{{end}}
+                  </div>
+                </li>
+                {{end}}
+              </ul>
+              {{else}}
+              <p class="text_muted">{{$.NoWorks}}</p>
+              {{end}}
+            </div>
+          </section>
+
+          <section>
+            <h2>参演角色</h2>
+            <div class="clearfix">
+              <div class="vodlist_smt clearfix">
+                {{if .Roles}}
+                <ul id="actor-role-list">
+                  {{range .Roles}}
+                  <li class="ranklist_item">
+                    <a href="{{.Href}}" title="{{.TitleOr}}">
+                      <div class="ranklist_img">
+                        <div class="ranklist_thumb">
+                          {{if .Pic}}<img src="{{.Pic}}" alt="{{.Name}}" loading="lazy">{{end}}
+                        </div>
+                      </div>
+                      <div class="ranklist_txt">
+                        <div class="pannel_head clearfix">
+                          <span class="vod_tname text_muted pull_right"><span>演员：</span> {{$.Actor.Name}}</span>
+                          <h4 class="title">{{.Name}}</h4>
+                        </div>
+                        <p class="vodlist_sub"><span>简介：</span> {{.Blurb}}</p>
+                        <p><span class="vodlist_sub"><span>片名：</span>《{{.VodNameOr}}》</span></p>
+                      </div>
+                    </a>
+                  </li>
+                  {{end}}
+                </ul>
+                {{else}}
+                <p class="text_muted">{{$.NoRoles}}</p>
+                {{end}}
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<span style="display:none" class="mac_hits hits" data-mid="8" data-id="{{.Actor.ID}}" data-type="hits"></span>
+<span style="display:none" class="mac_hits hits_day" data-mid="8" data-id="{{.Actor.ID}}" data-type="hits_day"></span>
+<span style="display:none" class="mac_hits hits_week" data-mid="8" data-id="{{.Actor.ID}}" data-type="hits_week"></span>
+<span style="display:none" class="mac_hits hits_month" data-mid="8" data-id="{{.Actor.ID}}" data-type="hits_month"></span>
+{{end}}
+</main>
+</body>
+</html>
