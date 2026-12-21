@@ -45,6 +45,15 @@ func newTestDB(t *testing.T) *gorm.DB {
 			status INTEGER NOT NULL DEFAULT 0,
 			recycled_at DATETIME
 		)`,
+		`CREATE TABLE type (
+			id INTEGER PRIMARY KEY,
+			name VARCHAR(60) NOT NULL DEFAULT '',
+			en VARCHAR(60) NOT NULL DEFAULT '',
+			mid INTEGER NOT NULL DEFAULT 1,
+			pid INTEGER NOT NULL DEFAULT 0,
+			status INTEGER NOT NULL DEFAULT 1,
+			sort INTEGER NOT NULL DEFAULT 0
+		)`,
 	} {
 		if err := db.Exec(stmt).Error; err != nil {
 			t.Fatalf("create table: %v", err)

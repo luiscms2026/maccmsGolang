@@ -4,31 +4,31 @@
     <div class="bili-channel__icons">
       <a class="bili-channel__ico{{ if .HotOn }} on{{ end }}" href="{{ .Routes.VodLast }}">
         <span class="bili-channel__ico-bg bili-channel__ico-bg--hot" aria-hidden="true">
-          <img class="ts-icon ts-icon--img ts-icon--channel-hot bili-channel__ico-svg" src="{{ .HotURL }}" alt="" aria-hidden="true" decoding="async" />
+          <span class="ts-icon ts-icon--inline ts-icon--channel-hot bili-channel__ico-svg" aria-hidden="true">{{ .HotIcon }}</span>
         </span>
         <span data-lang="string_home_today_new">最近更新</span>
       </a>
       <a class="bili-channel__ico{{ if .RankOn }} on{{ end }}" href="{{ .Routes.RankIndex }}">
         <span class="bili-channel__ico-bg bili-channel__ico-bg--rank" aria-hidden="true">
-          <img class="ts-icon ts-icon--img ts-icon--channel-rank bili-channel__ico-svg" src="{{ .RankURL }}" alt="" aria-hidden="true" decoding="async" />
+          <span class="ts-icon ts-icon--inline ts-icon--channel-rank bili-channel__ico-svg" aria-hidden="true">{{ .RankIcon }}</span>
         </span>
         <span data-lang="string_rank">排行榜</span>
       </a>
       <a class="bili-channel__ico{{ if .MangaOn }} on{{ end }}" href="{{ .Routes.MangaIndex }}">
         <span class="bili-channel__ico-bg bili-channel__ico-bg--manga" aria-hidden="true">
-          <img class="ts-icon ts-icon--img ts-icon--channel-manga bili-channel__ico-svg" src="{{ .MangaURL }}" alt="" aria-hidden="true" decoding="async" />
+          <span class="ts-icon ts-icon--inline ts-icon--channel-manga bili-channel__ico-svg" aria-hidden="true">{{ .MangaIcon }}</span>
         </span>
         <span{{ if .ModuleLabels.Manga.Lang }} data-lang="{{ .ModuleLabels.Manga.Lang }}"{{ end }}>{{ .ModuleLabels.Manga.Name }}</span>
       </a>
       <a class="bili-channel__ico{{ if .ArtOn }} on{{ end }}" href="{{ .Routes.ArtIndex }}">
         <span class="bili-channel__ico-bg bili-channel__ico-bg--art" aria-hidden="true">
-          <img class="ts-icon ts-icon--img ts-icon--channel-art bili-channel__ico-svg" src="{{ .ArtURL }}" alt="" aria-hidden="true" decoding="async" />
+          <span class="ts-icon ts-icon--inline ts-icon--channel-art bili-channel__ico-svg" aria-hidden="true">{{ .ArtIcon }}</span>
         </span>
         <span{{ if .ModuleLabels.Art.Lang }} data-lang="{{ .ModuleLabels.Art.Lang }}"{{ end }}>{{ .ModuleLabels.Art.Name }}</span>
       </a>
       <a class="bili-channel__ico{{ if .TopicOn }} on{{ end }}" href="{{ .Routes.TopicIndex }}">
         <span class="bili-channel__ico-bg bili-channel__ico-bg--topic" aria-hidden="true">
-          <img class="ts-icon ts-icon--img ts-icon--channel-topic bili-channel__ico-svg" src="{{ .TopicURL }}" alt="" aria-hidden="true" decoding="async" />
+          <span class="ts-icon ts-icon--inline ts-icon--channel-topic bili-channel__ico-svg" aria-hidden="true">{{ .TopicIcon }}</span>
         </span>
         <span data-lang="string_topic">专题</span>
       </a>

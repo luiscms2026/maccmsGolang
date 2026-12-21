@@ -224,11 +224,14 @@ func testRenderReferencesIcons(t *testing.T) {
 	// fragments (live/gbook/map/chevron-down) in one render.
 	out := renderBlock(t, map[string]any{"component": "channel_strip", "props": map[string]any{"show_live": true}}, runtimeWithChips())
 
-	// five img-mode desktop icons point at the theme asset base + .svg file.
+	// five desktop icons are inlined as SVG bodies (no .svg serving dependency),
+	// each carrying its ts-icon--inline + ts-icon--<name> classes.
 	for _, name := range []string{"channel-hot", "channel-rank", "channel-manga", "channel-art", "channel-topic"} {
-		want := `src="/theme/page-builder-components/channel_strip/icons/` + name + `.svg"`
-		if !strings.Contains(out, want) {
-			t.Fatalf("render missing img icon src %q", want)
+		if !strings.Contains(out, `ts-icon--inline ts-icon--`+name) {
+			t.Fatalf("render missing inline desktop icon class %q", name)
+		}
+		if !strings.Contains(out, "<svg") {
+			t.Fatal("render missing inlined svg body for desktop icons")
 		}
 	}
 	// four inline-mode fragments are inlined with their ts-icon classes.

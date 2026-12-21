@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
@@ -106,7 +107,9 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string) (*Wiring, err
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
-	resolveService := resolve.New(siteResolver, content).WithChannelNav(resolve.DefaultChannelNavRenderer{})
+	resolveService := resolve.New(siteResolver, content).WithChannelNav(resolve.DefaultChannelNavRenderer{
+		Categories: pagebuilder.NewGormCategoryResolver(db),
+	})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
 			AllowedKeys:   []string{"page"},

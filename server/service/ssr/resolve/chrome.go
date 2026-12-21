@@ -20,17 +20,19 @@ type ChannelNavRenderer interface {
 }
 
 // DefaultChannelNavRenderer renders the channel_strip with the default theme
-// design (empty navbar, default chip limit) and no category data, so the
-// first-screen still shows the fixed channel icons and the fixed more links
-// (最近更新/排行榜/漫画/小说/专题 and 留言/地图). The category chips populate
-// once the catalog domain wires the mac_type / mac_top_types adapter behind
-// pagebuilder.ResolveChannelStripRuntime's CategoryResolver boundary.
-type DefaultChannelNavRenderer struct{}
+// design (empty navbar, default chip limit) and the injected category resolver.
+// A nil Categories means "no category data" (empty database): the first-screen
+// still shows the fixed channel icons and the fixed more links; the category
+// chips populate once the catalog adapter (pagebuilder.GormCategoryResolver)
+// is injected.
+type DefaultChannelNavRenderer struct {
+	Categories pagebuilder.CategoryResolver
+}
 
 // RenderChannelNav implements ChannelNavRenderer.
-func (DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, _ Route) (string, error) {
+func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, _ Route) (string, error) {
 	block := map[string]any{"component": "channel_strip"}
-	rt, err := pagebuilder.ResolveChannelStripRuntime(ctx, block, channelstrip.ThemeDesign{}, channelstrip.Context{Path: "/"}, nil)
+	rt, err := pagebuilder.ResolveChannelStripRuntime(ctx, block, channelstrip.ThemeDesign{}, channelstrip.Context{Path: "/"}, r.Categories)
 	if err != nil {
 		return "", err
 	}
