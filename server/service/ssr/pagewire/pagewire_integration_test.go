@@ -165,7 +165,7 @@ func TestD05RealClosedLoop(t *testing.T) {
 		t.Fatalf("insert draft vod: %v", err)
 	}
 
-	w, err := New(db, rdb, "it:")
+	w, err := New(db, rdb, "it:", nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 		t.Fatalf("insert vod: %v", err)
 	}
 
-	w, err := New(db, rdb, "it:")
+	w, err := New(db, rdb, "it:", nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

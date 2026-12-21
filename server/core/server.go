@@ -7,12 +7,16 @@ import (
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/objectstore"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
 	mcpTool "github.com/flipped-aurora/gin-vue-admin/server/mcp"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	"go.uber.org/zap"
 )
 
@@ -38,7 +42,7 @@ func RunServer() {
 	// It is wired to the real site/content/cache adapters (pagewire), never to
 	// the F00 synthetic home: a missing database fails the listener explicitly.
 	if token, enabled := os.LookupEnv("SSR_INTERNAL_SERVICE_TOKEN"); enabled {
-		wiring, err := pagewire.New(global.GVA_DB, global.GVA_REDIS, "")
+		wiring, err := pagewire.New(global.GVA_DB, global.GVA_REDIS, "", rustfsObjectStore())
 		if err != nil {
 			zap.L().Fatal("internal page wiring failed", zap.Error(err))
 			return
@@ -78,4 +82,25 @@ func RunServer() {
 `, global.Version, address, mcpBaseURL)
 
 	initServer(address, Router, 10*time.Minute, 10*time.Minute)
+}
+
+// rustfsObjectStore returns the D16a RustFS object-storage adapter when the
+// rustfs config is present, or nil (the channel nav then falls back to the
+// embedded preset seed). A failed client init is logged and degrades to nil,
+// never a panic: the internal page listener must still serve pages without the
+// published theme-design chrome.
+func rustfsObjectStore() storage.ObjectStore {
+	cfg := global.GVA_CONFIG.RustFS
+	if !cfg.Enabled() {
+		return nil
+	}
+	client, err := minio.New(cfg.Endpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(cfg.AccessKeyID, cfg.AccessKeySecret, ""),
+		Secure: cfg.UseSSL,
+	})
+	if err != nil {
+		zap.L().Warn("rustfs object store init failed; channel nav falls back to preset seed", zap.Error(err))
+		return nil
+	}
+	return objectstore.NewStore(client, cfg.Bucket)
 }

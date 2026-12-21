@@ -11,10 +11,11 @@ import (
 
 // TestPublishedConfigReachesNav proves the published channel nav inputs flow
 // from published.json through PublishedChromeReader into the rendered nav: the
-// navbar.type_ids selection, the homepage channel_strip chip_limit and the
-// compact prop all reach the final HTML. (SaveStep -> Publish -> published.json
-// is locked by themedesign's TestPB01ChannelStripConfigRoundTrip; this test
-// covers the published.json -> render half of the chain.)
+// navbar.type_ids selection and the compact prop reach the final HTML.
+// (SaveStep -> Publish -> published.json is locked by themedesign's
+// TestPB01ChannelStripConfigRoundTrip; this test covers the published.json ->
+// render half of the chain; chip_limit extraction is locked by
+// TestPublishedChannelChipLimit.)
 func TestPublishedConfigReachesNav(t *testing.T) {
 	store := storage.NewMemoryObjectStore()
 	published := `{
@@ -66,5 +67,39 @@ func TestPublishedConfigMissingDegrades(t *testing.T) {
 	// the embedded preset seed still renders the nav (fixed icons + empty chips).
 	if !strings.Contains(nav, `data-channel-nav`) {
 		t.Fatal("no-storage fallback must still render the channel nav")
+	}
+}
+
+// TestPublishedChannelChipLimit locks the v11 issue #1684 extraction: the
+// published channel_chip_limit is the homepage channel_strip block's
+// props.chip_limit (valid 3..20).
+func TestPublishedChannelChipLimit(t *testing.T) {
+	cfg := map[string]any{
+		"homepage": map[string]any{
+			"page": map[string]any{
+				"regions": map[string]any{
+					"channel": []any{
+						map[string]any{"component": "channel_strip", "props": map[string]any{"chip_limit": 8}},
+					},
+				},
+			},
+		},
+	}
+	if got := publishedChannelChipLimit(cfg); got != 8 {
+		t.Fatalf("publishedChannelChipLimit = %d, want 8", got)
+	}
+	bad := map[string]any{
+		"homepage": map[string]any{
+			"page": map[string]any{
+				"regions": map[string]any{
+					"channel": []any{
+						map[string]any{"component": "channel_strip", "props": map[string]any{"chip_limit": 99}},
+					},
+				},
+			},
+		},
+	}
+	if got := publishedChannelChipLimit(bad); got != 0 {
+		t.Fatalf("publishedChannelChipLimit(99) = %d, want 0", got)
 	}
 }

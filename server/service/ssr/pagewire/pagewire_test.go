@@ -97,7 +97,7 @@ func seedVod(t *testing.T, db *gorm.DB, name, blurb string, status int) {
 // TestNewRequiresDatabase verifies the fail-explicit contract: nil db is an
 // error, never a synthetic fallback.
 func TestNewRequiresDatabase(t *testing.T) {
-	if _, err := New(nil, nil, ""); err == nil {
+	if _, err := New(nil, nil, "", nil); err == nil {
 		t.Fatal("New(nil db) = nil error, want fail-explicit")
 	}
 }
@@ -113,7 +113,7 @@ func TestResolveServesRealSiteAndContent(t *testing.T) {
 	seedVod(t, db, "Film B", "blurb B", 1)
 	seedVod(t, db, "Draft", "hidden", 0)
 
-	w, err := New(db, nil, "")
+	w, err := New(db, nil, "", nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestResolveRejectsUnpublishedSite(t *testing.T) {
 	seedSite(t, db, "main.example", 0)
 	insertConfig(t, db, "site", "url", "https://main.example")
 
-	w, err := New(db, nil, "")
+	w, err := New(db, nil, "", nil)
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}

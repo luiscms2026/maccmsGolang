@@ -27,6 +27,7 @@ import (
 	"strconv"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
@@ -67,11 +68,13 @@ type Wiring struct {
 	Version *ContentVersion
 }
 
-// New builds the production resolve + cachewrite wiring from db and valkey.
-// prefix is the Valkey key prefix applied uniformly (physical key isolation);
-// it may be empty. A nil db is returned as an error (fail explicit). A nil
-// valkey degrades to "no cache licence / no write" without failing resolve.
-func New(db *gorm.DB, valkey redis.UniversalClient, prefix string) (*Wiring, error) {
+// New builds the production resolve + cachewrite wiring from db, valkey and the
+// theme-design object store. prefix is the Valkey key prefix applied uniformly
+// (physical key isolation); it may be empty. A nil db is returned as an error
+// (fail explicit). A nil valkey degrades to "no cache licence / no write". A
+// nil objectStore degrades the channel nav to the embedded preset seed (the
+// no-storage fallback) until D16a wires the RustFS adapter.
+func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore storage.ObjectStore) (*Wiring, error) {
 	if db == nil {
 		return nil, errors.New("pagewire: internal pages require a configured database")
 	}
@@ -110,10 +113,10 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string) (*Wiring, err
 	resolveService := resolve.New(siteResolver, content).WithChannelNav(resolve.DefaultChannelNavRenderer{
 		Categories: pagebuilder.NewGormCategoryResolver(db),
 		// Pages is the no-storage fallback (embedded preset homepage seed).
-		// Published reads the real published.json once the D16a object-storage
-		// service is wired (it shares the themedesign.Service's storage.ObjectStore).
+		// Published reads the real published.json from the D16a object store
+		// (the same storage.ObjectStore the themedesign.Service writes through).
 		Pages:     resolve.HomePageTree{},
-		Published: resolve.NewPublishedChromeReader(nil),
+		Published: resolve.NewPublishedChromeReader(objectStore),
 	})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{

@@ -27,6 +27,7 @@ type Server struct {
 	AwsS3        AwsS3        `mapstructure:"aws-s3" json:"aws-s3" yaml:"aws-s3"`
 	CloudflareR2 CloudflareR2 `mapstructure:"cloudflare-r2" json:"cloudflare-r2" yaml:"cloudflare-r2"`
 	Minio        Minio        `mapstructure:"minio" json:"minio" yaml:"minio"`
+	RustFS       RustFS       `mapstructure:"rustfs" json:"rustfs" yaml:"rustfs"`
 
 	Excel Excel `mapstructure:"excel" json:"excel" yaml:"excel"`
 
