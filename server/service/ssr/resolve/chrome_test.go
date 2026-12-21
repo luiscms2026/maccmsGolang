@@ -120,7 +120,7 @@ func TestChannelNavThemeDesignFlows(t *testing.T) {
 			top:  []channelstrip.TypeRow{{TypeID: 1, TypeName: "电影", URL: "/type/dianying.html"}},
 		},
 	}
-	nav, err := r.RenderChannelNav(context.Background(), Route{Kind: "manga", ID: ""})
+	nav, err := r.RenderChannelNav(context.Background(), nil, Route{Kind: "manga", ID: ""})
 	if err != nil {
 		t.Fatalf("RenderChannelNav: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestChannelNavRendererErrorSurfaced(t *testing.T) {
 
 type failingNavRenderer struct{}
 
-func (failingNavRenderer) RenderChannelNav(context.Context, Route) (string, error) {
+func (failingNavRenderer) RenderChannelNav(context.Context, *Site, Route) (string, error) {
 	return "", errChannelNavBoom
 }
 

@@ -109,10 +109,11 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string) (*Wiring, err
 
 	resolveService := resolve.New(siteResolver, content).WithChannelNav(resolve.DefaultChannelNavRenderer{
 		Categories: pagebuilder.NewGormCategoryResolver(db),
-		// ThemeDesign is empty until the D16a object-storage provider reads the
-		// published navbar.type_ids / channel_chip_limit; Pages falls back to the
-		// embedded preset homepage seed for the no-storage state.
-		Pages: resolve.HomePageTree{},
+		// Pages is the no-storage fallback (embedded preset homepage seed).
+		// Published reads the real published.json once the D16a object-storage
+		// service is wired (it shares the themedesign.Service's storage.ObjectStore).
+		Pages:     resolve.HomePageTree{},
+		Published: resolve.NewPublishedChromeReader(nil),
 	})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{

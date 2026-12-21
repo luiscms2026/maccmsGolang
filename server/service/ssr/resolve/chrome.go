@@ -17,7 +17,7 @@ import (
 // it is already contextually escaped and safe to carry as the page's
 // `channel_nav` field.
 type ChannelNavRenderer interface {
-	RenderChannelNav(ctx context.Context, r Route) (string, error)
+	RenderChannelNav(ctx context.Context, site *Site, r Route) (string, error)
 }
 
 // PageTreeResolver resolves the published page tree for a page-builder route
@@ -48,28 +48,26 @@ func (HomePageTree) PageTree(_ context.Context, route string) map[string]any {
 	return seed
 }
 
-// DefaultChannelNavRenderer renders the channel nav for a route from its page
-// tree (via the runtime registry), the resolved theme design (navbar.type_ids,
-// channel_chip_limit) and the injected category resolver. When the route has no
-// channel_strip block the renderer returns "" (no nav), so the nav follows the
-// page tree instead of a blanket default.
+// DefaultChannelNavRenderer renders the channel nav for a route from the
+// published page tree (via the runtime registry), the resolved theme design
+// (navbar.type_ids, channel_chip_limit) and the injected category resolver.
+// Published reads the D16a object store; Pages is the no-storage fallback
+// (HomePageTree). A route without a channel_strip block renders no nav.
 type DefaultChannelNavRenderer struct {
 	Categories  pagebuilder.CategoryResolver
 	ThemeDesign channelstrip.ThemeDesign
 	Pages       PageTreeResolver
+	Published   *PublishedChromeReader
 }
 
 // RenderChannelNav implements ChannelNavRenderer.
-func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, route Route) (string, error) {
-	var page map[string]any
-	if r.Pages != nil {
-		page = r.Pages.PageTree(ctx, pageBuilderRoute(route))
-	}
+func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, site *Site, route Route) (string, error) {
+	page, themeDesign := r.resolveChrome(ctx, site, route)
 	block := pagebuilder.FindChannelStripBlock(page)
 	if block == nil {
 		return "", nil
 	}
-	rt, err := pagebuilder.ResolveChannelStripRuntime(ctx, block, r.ThemeDesign, routeContext(route), r.Categories)
+	rt, err := pagebuilder.ResolveChannelStripRuntime(ctx, block, themeDesign, routeContext(route), r.Categories)
 	if err != nil {
 		return "", err
 	}
@@ -80,16 +78,39 @@ func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, route R
 	return buf.String(), nil
 }
 
+// resolveChrome resolves the page tree + theme design for a route: the
+// published config (when the object store and the active theme are available)
+// wins; otherwise it falls back to the no-storage page tree and the injected
+// theme design.
+func (r DefaultChannelNavRenderer) resolveChrome(ctx context.Context, site *Site, route Route) (map[string]any, channelstrip.ThemeDesign) {
+	key := pageBuilderRoute(route)
+	if r.Published != nil && site != nil && site.Template != "" {
+		chrome, err := r.Published.Resolve(ctx, site.Template, key)
+		if err == nil && chrome.PageTree != nil {
+			return chrome.PageTree, chrome.ThemeDesign
+		}
+	}
+	var page map[string]any
+	if r.Pages != nil {
+		page = r.Pages.PageTree(ctx, key)
+	}
+	return page, r.ThemeDesign
+}
+
 // pageBuilderRoute maps a resolve Route to its page-builder route key. The
-// minimal resolve router only distinguishes the home route from the detail
-// kinds, so only the home route maps to a concrete page-tree key; the remaining
-// kinds have no page-tree entry until the SSR router grows the full route
-// table (05-ssr).
+// home route maps to index/index; a detail kind maps to its registered list
+// route ({kind}/{id} when that is a registered page-builder route, e.g.
+// vod/show / vod/type) and falls back to the detail page ({kind}/detail) for a
+// numeric id. This lets the published pages map (list + detail channel_strip
+// blocks) be reached once a real PageTreeResolver is injected.
 func pageBuilderRoute(r Route) string {
 	if r.Kind == RouteHome {
 		return "index/index"
 	}
-	return ""
+	if candidate := r.Kind + "/" + r.ID; pagebuilder.IsRegistered(candidate) {
+		return candidate
+	}
+	return r.Kind + "/detail"
 }
 
 // routeContext derives the maccms/obj context the channel_strip highlights use

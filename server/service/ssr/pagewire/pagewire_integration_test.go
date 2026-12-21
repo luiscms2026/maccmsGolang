@@ -64,7 +64,7 @@ func openValkey(t *testing.T) *redis.Client {
 	return rdb
 }
 
-// resetSchema drops the four synthetic tables so the test starts from empty.
+// resetSchema drops the five synthetic tables so the test starts from empty.
 func resetSchema(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	for _, stmt := range []string{
@@ -72,6 +72,7 @@ func resetSchema(t *testing.T, db *gorm.DB) {
 		`DROP TABLE IF EXISTS config`,
 		`DROP TABLE IF EXISTS domain`,
 		`DROP TABLE IF EXISTS site`,
+		`DROP TABLE IF EXISTS type`,
 	} {
 		if err := db.Exec(stmt).Error; err != nil {
 			t.Fatalf("reset %s: %v", stmt, err)
@@ -98,6 +99,19 @@ func resetSchema(t *testing.T, db *gorm.DB) {
 			status INT NOT NULL DEFAULT 0,
 			recycled_at DATETIME NULL,
 			PRIMARY KEY (id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+		`CREATE TABLE type (
+			id SMALLINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			name VARCHAR(60) NOT NULL DEFAULT '',
+			en VARCHAR(60) NOT NULL DEFAULT '',
+			sort SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+			mid TINYINT UNSIGNED NOT NULL DEFAULT 1,
+			pid SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+			status TINYINT UNSIGNED NOT NULL DEFAULT 1,
+			PRIMARY KEY (id),
+			KEY idx_mid_status_sort (mid, status, sort),
+			KEY idx_pid (pid),
+			KEY idx_en (en)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	} {
 		if err := db.Exec(stmt).Error; err != nil {

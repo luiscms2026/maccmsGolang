@@ -3,6 +3,7 @@ package pagebuilder
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	channelstrip "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-template-twig"
 	"gorm.io/gorm"
@@ -31,7 +32,15 @@ func (typeRow) TableName() string { return "type" }
 // (status = 1) and the v11 ordering (sort, id). The type URL is the factory
 // url_rule default /type/{en}.html (id_mode=0, KindType "/type/{en}.html");
 // a customized url_rule is the urlrule service's concern, not this read model.
-type GormCategoryResolver struct{ db *gorm.DB }
+type GormCategoryResolver struct {
+	db *gorm.DB
+
+	// hasType caches whether the `type` table exists so a missing table (the
+	// taxonomy migration not yet run / a partial test schema) degrades to the
+	// empty "no category data" state instead of failing every page resolve.
+	once    sync.Once
+	hasType bool
+}
 
 // NewGormCategoryResolver returns a GormCategoryResolver over db. A nil db
 // degrades every read to empty (the "no category data" state), never an error.
@@ -39,10 +48,24 @@ func NewGormCategoryResolver(db *gorm.DB) *GormCategoryResolver {
 	return &GormCategoryResolver{db: db}
 }
 
+// typeTableExists reports whether the `type` table exists (cached once). A nil
+// db or a missing table is treated as "no category data", not an error: the
+// channel nav then renders without chips, which is the correct empty-database
+// behaviour rather than a 502.
+func (r *GormCategoryResolver) typeTableExists() bool {
+	r.once.Do(func() {
+		if r.db == nil {
+			return
+		}
+		r.hasType = r.db.Migrator().HasTable("type")
+	})
+	return r.hasType
+}
+
 // TypesByIDs implements CategoryResolver: mac_type({ids, mid, num:0}) rows in
 // the requested id order (v11 mac_type preserves the input order).
 func (r *GormCategoryResolver) TypesByIDs(ctx context.Context, ids []int, mid int) ([]channelstrip.TypeRow, error) {
-	if r.db == nil || len(ids) == 0 {
+	if r.db == nil || len(ids) == 0 || !r.typeTableExists() {
 		return nil, nil
 	}
 	var rows []typeRow
@@ -72,7 +95,7 @@ func (r *GormCategoryResolver) TypesByIDs(ctx context.Context, ids []int, mid in
 // TopTypes implements CategoryResolver: mac_top_types(mid, limit) — the
 // top-level (pid=0), visible rows of mid, ordered by sort then id, limited.
 func (r *GormCategoryResolver) TopTypes(ctx context.Context, mid int, limit int) ([]channelstrip.TypeRow, error) {
-	if r.db == nil || limit <= 0 {
+	if r.db == nil || limit <= 0 || !r.typeTableExists() {
 		return nil, nil
 	}
 	var rows []typeRow

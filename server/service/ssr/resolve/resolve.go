@@ -238,7 +238,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	// structural gates pass; it may still reject (permission), redirect, hit
 	// or miss.
 	if s.content == nil {
-		return s.missOrSynthetic(ctx, r, req, nil)
+		return s.missOrSynthetic(ctx, site, r, req, nil)
 	}
 	res, err := s.content.Resolve(ctx, site, r, req)
 	if err != nil {
@@ -258,7 +258,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	case KindReject:
 		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil
 	case KindMiss:
-		resp, err := s.missOrSynthetic(ctx, r, req, res.Page)
+		resp, err := s.missOrSynthetic(ctx, site, r, req, res.Page)
 		if err != nil {
 			return Response{}, err
 		}
@@ -279,7 +279,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 // route that has no data). When a channel-nav renderer is wired, the resolved
 // page gets its channel nav HTML attached; a renderer error is surfaced (never
 // silently dropped) so the caller maps it to a controlled 502.
-func (s *Service) missOrSynthetic(ctx context.Context, r Route, req Request, p *Page) (Response, error) {
+func (s *Service) missOrSynthetic(ctx context.Context, site *Site, r Route, req Request, p *Page) (Response, error) {
 	var page *Page
 	if p != nil {
 		page = p
@@ -289,7 +289,7 @@ func (s *Service) missOrSynthetic(ctx context.Context, r Route, req Request, p *
 		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}
 	if s.chrome != nil {
-		nav, err := s.chrome.RenderChannelNav(ctx, r)
+		nav, err := s.chrome.RenderChannelNav(ctx, site, r)
 		if err != nil {
 			return Response{}, err
 		}
