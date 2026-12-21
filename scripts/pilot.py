@@ -12,16 +12,20 @@ from modules import environment, git, run, turn, SCOPES
 START = '0635508b9b55b3bcd8e9b2761e59955f9950b321'
 GUARD = '17eddb88204d15afd126770464c743c5ce74a3cc'
 STATE = Path.home()/'.local/state/maccmsgo'
-MODULES = ['PB01', 'MOD01', 'ART01']
+MODULES = ['PB01', 'MOD01', 'ART01', 'ROLE01', 'PB02']
 GROUPS = {
     'PB01': ['pagebuilder'],
     'MOD01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
     'ART01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'ROLE01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'PB02': ['pagebuilder'],
 }
 GOALS = {
     'PB01': '频道导航组件族：真实预设/页面树经运行注册、属性校验、默认值、图标和安全链接到最终 HTML，编辑与发布路径不能丢配置；包含实际 SSR 首屏消费和图标静态资源。仅处理该组件及必要接线。',
     'MOD01': '演员列表/详情三主题与管理：真实路由、站点主题、公开数据、权限/验证墙前置、语言/URL/SEO、关联内容、缓存隔离和失效；管理菜单权限与七操作到 DB。旧内部接口不得回退。未接好任一必需生产依赖绝不标完成。',
     'ART01': '文章/资讯频道三主题与管理：/art、/:lang/art 列表首页，/art/:id、/:lang/art/:id 详情（含密码墙），/art/:id/:page、/:lang/art/:id/:page 分页阅读，三主题完整首屏与 v11 数据/SEO/语言/URL/权限/缓存；后台文章管理完整 CRUD、回收恢复、标签分类 i18n、菜单权限与写后缓存失效。未接好生产链路绝不标完成。',
+    'ROLE01': '角色列表/详情三主题与管理：/role、/:lang/role 列表，/role/:id、/:lang/role/:id 详情，三主题完整首屏与 v11 数据/SEO/语言/URL/权限/缓存；后台角色管理完整 CRUD、回收恢复、标签/关联与写后缓存失效。未接好生产链路绝不标完成。',
+    'PB02': 'notify_bell 通知铃铛组件族：v11 组件定义、fixture、模板、图标、属性与默认值、运行注册表/渲染、发布/页面树与 SSR 首屏消费；仅处理该组件及必要接线。',
 }
 
 
@@ -70,18 +74,24 @@ def ready(report, head):
 
 
 def stage_module(module, state):
-    """Merge idle, clean worker heads once the whole module group has handed off."""
+    """Merge recorded or idle, clean worker heads once the whole module group has handed off."""
     info = state['modules'][module]
     if info.get('staged'):
         return True
-    for role in GROUPS[module]:
-        if not worker_idle(role):
-            return False
+    recorded_path = STATE/'module-heads'/f'{module}.json'
+    recorded = json.loads(recorded_path.read_text()) if recorded_path.exists() else {}
     heads = {}
     for role in GROUPS[module]:
-        head = git('rev-parse', 'refs/heads/develop/'+role)
+        if role in recorded:
+            head = recorded[role]
+        else:
+            if not worker_idle(role):
+                return False
+            head = git('rev-parse', 'refs/heads/develop/'+role)
         if is_ancestor(head, 'HEAD'):
             continue
+        if not is_ancestor('refs/heads/develop/'+role, head):
+            raise RuntimeError(f'{role}: recorded handoff not on branch')
         mb = git('merge-base', 'HEAD', head)
         paths = [p for p in git('diff', '--name-only', '--no-renames', '-z', mb, head).split('\0') if p]
         if not all(p.startswith(SCOPES[role]) for p in paths):

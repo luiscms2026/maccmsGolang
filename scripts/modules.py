@@ -16,15 +16,19 @@ SCOPES = {f'frontend-{t}': (f'ssr/internal/render/templates/{t}/actor/',
                            f'ssr/internal/render/templates/{t}/art/',
                            f'ssr/internal/render/templates/{t}/art_index/',
                            f'ssr/internal/render/templates/{t}/art_detail/',
-                           f'ssr/internal/render/templates/{t}/art_read/') for t in THEMES}
+                           f'ssr/internal/render/templates/{t}/art_read/',
+                           f'ssr/internal/render/templates/{t}/role/') for t in THEMES}
 SCOPES.update({
     'backend': ('server/service/ssr/actorpage/', 'server/service/ssr/pagewire/actor',
-                'server/service/ssr/artpage/', 'server/service/ssr/pagewire/art'),
-    'admin': ('web/src/view/cmsadmin/actors/', 'web/src/view/cmsadmin/arts/',
-              'server/api/v1/cmsadmin/actors/', 'server/api/v1/cmsadmin/arts/',
-              'server/service/catalog/actor/', 'server/service/catalog/art/',
+                'server/service/ssr/artpage/', 'server/service/ssr/pagewire/art',
+                'server/service/ssr/rolepage/', 'server/service/ssr/pagewire/role'),
+    'admin': ('web/src/view/cmsadmin/actors/', 'web/src/view/cmsadmin/arts/', 'web/src/view/cmsadmin/roles/',
+              'server/api/v1/cmsadmin/actors/', 'server/api/v1/cmsadmin/arts/', 'server/api/v1/cmsadmin/roles/',
+              'server/service/catalog/actor/', 'server/service/catalog/art/', 'server/service/catalog/roles/',
               'server/service/catalog/article/', 'server/service/catalog/content/'),
-    'pagebuilder': ('server/service/builder/pagebuilder/', 'server/service/builder/page-builder-kit-components-chrome-channel_strip-'),
+    'pagebuilder': ('server/service/builder/pagebuilder/',
+                    'server/service/builder/page-builder-kit-components-chrome-channel_strip-',
+                    'server/service/builder/page-builder-kit-components-chrome-notify_bell-'),
     'integration': ('server/', 'ssr/', 'web/src/'),
 })
 
