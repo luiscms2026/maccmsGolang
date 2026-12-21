@@ -64,6 +64,38 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	}
 }
 
+// TestRenderSEOHead asserts the channel-home head metas the v11 base layout
+// emits for seo_module=art: referrer, theme-color, keywords, description and
+// robots are all present and escaped, alongside the canonical/alternates.
+func TestRenderSEOHead(t *testing.T) {
+	got := render(t, ArtIndexPage{
+		SiteName:    "看剧站",
+		Keywords:    "小说,资讯 & 文章",
+		Description: "看剧站文章频道",
+		Robots:      "index,follow",
+		Alternates:  []Alternate{{Lang: "en", Href: "/en/art"}},
+	})
+
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="小说,资讯 &amp; 文章">`) {
+		t.Errorf("keywords meta missing or unescaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="description" content="看剧站文章频道">`) {
+		t.Errorf("description meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
+		t.Errorf("robots meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="/en/art">`) {
+		t.Errorf("alternate missing:\n%s", got)
+	}
+}
+
 // TestRenderTitleFallback locks the <title> fallback chain: an explicit Title is
 // used as the page title (_title) with the site name always appended (v11
 // `{{ _title }} - {{ site.name }}`); an empty title falls back to "文章" (v11
@@ -337,10 +369,13 @@ func TestRenderLinkEscaping(t *testing.T) {
 // url_art fallback, and the omitempty behavior.
 func TestArtIndexPageJSONContract(t *testing.T) {
 	p := ArtIndexPage{
-		SiteName:  "看剧站",
-		Title:     "文章",
-		Lang:      "zh-Hans",
-		Canonical: "/art",
+		SiteName:    "看剧站",
+		Title:       "文章",
+		Description: "看剧站文章频道，提供小说与资讯",
+		Keywords:    "小说,资讯,文章",
+		Robots:      "index,follow",
+		Lang:        "zh-Hans",
+		Canonical:   "/art",
 		Alternates: []Alternate{
 			{Lang: "zh-Hans", Href: "/art"},
 			{Lang: "en", Href: "/en/art"},
@@ -358,7 +393,7 @@ func TestArtIndexPageJSONContract(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	for _, key := range []string{
-		`"site_name"`,
+		`"site_name"`, `"description"`, `"keywords"`, `"robots"`,
 		`"type_items":[{"id":3,"en":"news","name":"资讯"}]`,
 		`"latest_items":[`,
 		`"hot_items":[{"id":9,"name":"热文"}]`,

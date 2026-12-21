@@ -1,4 +1,4 @@
-package art
+package art_read
 
 import (
 	"encoding/json"
@@ -108,6 +108,12 @@ func TestRenderArtReadMetadata(t *testing.T) {
 	}
 	if !strings.Contains(got, `<html lang="zh-Hans">`) {
 		t.Errorf("html lang missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
 	}
 	for _, want := range []string{
 		`<link rel="alternate" hreflang="zh-Hans" href="/art/1/1">`,
@@ -471,7 +477,7 @@ func TestMetaPlain(t *testing.T) {
 // TestReadPageTemplateName locks the lookup name: ParseFS names the template
 // by its base name ("read.html"), the exact value the internal page API must
 // return in page.Model.Template once the render embed glob includes
-// templates/kanju/art/*.html.
+// templates/kanju/art_read/*.html.
 func TestReadPageTemplateName(t *testing.T) {
 	if readTmpl.Name() != "read.html" {
 		t.Errorf("template base name = %q, want %q", readTmpl.Name(), "read.html")
