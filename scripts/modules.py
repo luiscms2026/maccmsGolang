@@ -45,19 +45,24 @@ def turn(proc, prompt, usage):
     raise RuntimeError('pi exited before agent_settled')
 
 
-def run(root, role):
-    os.umask(0o077)
-    tree = root/'worktrees'/role
+def environment(root):
     docs = root/'docs'
     graph = Path.home()/'.cache/maccmsgo/codegraph'/BASE
+    os.environ.update(ROOT=str(root), DOCS=str(docs), V11=str(root.parent/'maccms11'), REF=REF,
+                      GRAPH=str(graph), GRAPH_SHA=BASE, CODEGRAPH_NO_DAEMON='1', CODEGRAPH_TELEMETRY='0', DO_NOT_TRACK='1')
+    return docs
+
+
+def run(root, role, *, once=False):
+    os.umask(0o077)
+    tree = root/'worktrees'/role
+    docs = environment(root)
     state = Path.home()/'.local/state/maccmsgo'/role
     sessions = state/'sessions'
     sessions.mkdir(parents=True, exist_ok=True)
     lock = (state/'lock').open('a')
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     os.chdir(tree)
-    os.environ.update(ROOT=str(root), DOCS=str(docs), V11=str(root.parent/'maccms11'), REF=REF,
-                      GRAPH=str(graph), GRAPH_SHA=BASE, CODEGRAPH_NO_DAEMON='1', CODEGRAPH_TELEMETRY='0', DO_NOT_TRACK='1')
     branch = 'integration/modules' if role == 'integration' else 'develop/'+role
     args = ['pi', '--offline', '--no-extensions', '--no-skills', '--mode', 'rpc', '--model',
             'packyapi/deepseek-v4-pro', '--tools', 'read,bash,edit,write', '--session-dir', str(sessions)]
@@ -93,6 +98,8 @@ def run(root, role):
                 raise RuntimeError('branch, scope or dirty handoff; coordinator must inspect')
             (state/'active').rename(result.with_suffix('.order'))
             print('RETURN', head, result.name, 'not an approval', flush=True)
+            if once:
+                return result.with_suffix('.out')
         raise RuntimeError('pi exited')
     finally:
         proc.stdin.close()

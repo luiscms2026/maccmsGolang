@@ -4,9 +4,21 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 from modules import turn
+from pilot import ready
 
 
 class WorkerTest(TestCase):
+    def test_no_per_task_or_stale_review(self):
+        head = 'a' * 40
+        evidence = 'EVIDENCE: docker run ... go test: 12 passed'
+        self.assertFalse(ready('HANDOFF\n' + evidence, head))
+        report = 'MODULE_READY ' + head
+        self.assertFalse(ready(report, head))
+        report += '\n' + evidence
+        self.assertTrue(ready(report, head))
+        self.assertFalse(ready(report, 'b' * 40))
+        self.assertFalse(ready(report + '\nBLOCKED', head))
+
     def test_wait_for_settled_and_count_retries(self):
         events = [{'type': 'response', 'success': True}]
         for stop in ['error', 'stop']:
