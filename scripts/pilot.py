@@ -175,7 +175,7 @@ def pilot(root):
                 print('REUSE_READY_HANDOFF', module, expected, flush=True)
             else:
                 attempt = info.get('attempts', 0) + 1
-                if attempt > 12:
+                if attempt > 50:
                     print('ESCALATE', module, 'too many integration/review attempts', flush=True)
                     return 1
                 if prev_review:
