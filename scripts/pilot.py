@@ -64,7 +64,7 @@ def ready(report, head):
     lines = marker_lines(report)
     return ('MODULE_READY '+head in lines and
             not any(line == 'BLOCKED' or line.startswith('BLOCKED:') for line in lines) and
-            any(line.startswith('EVIDENCE:') and len(line) > 20 for line in lines))
+            any(line.startswith(('EVIDENCE:', 'EVIDENCE（', 'EVIDENCE(')) and len(line) > 20 for line in lines))
 
 
 def stage_module(module, state):

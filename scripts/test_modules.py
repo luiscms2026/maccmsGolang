@@ -17,6 +17,7 @@ class WorkerTest(TestCase):
         report += '\n' + evidence
         self.assertTrue(ready(report, head))
         self.assertTrue(ready('**## MODULE_READY ' + head + '**\nEVIDENCE: docker run outcome ok', head))
+        self.assertTrue(ready('## MODULE_READY ' + head + '\nEVIDENCE（`golang:1.26.12` passed）', head))
         self.assertFalse(ready(report, 'b' * 40))
         self.assertFalse(ready(report + '\nBLOCKED', head))
 
