@@ -67,7 +67,7 @@ import (
 // service/schema/collect and the D03 siblings). Cross-reference to v11 is by
 // table shape and migration name, not by ledger version number; the final
 // number is the integrator's to assign during serial wiring (编号保留给整合人).
-const Version = 20260925000116
+const Version = 20260925000121
 
 // migrationName mirrors the v11 migration class name, narrowed to the single
 // table this package owns (the v11 CreateTaxonomyTables migration creates seven

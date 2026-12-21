@@ -20,10 +20,16 @@ import (
 	annextoolexecution "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_execution"
 	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
 	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
+	classschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/class"
+	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
+	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
+	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
 	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
+	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
+	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
 	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
@@ -80,6 +86,12 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, annextooltask.Migrations()...)
 	want = append(want, annextooltaskrow.Migrations()...)
 	want = append(want, annextoolexecution.Migrations()...)
+	want = append(want, classschema.Migrations()...)
+	want = append(want, configschema.Migrations()...)
+	want = append(want, contenttag.Migrations()...)
+	want = append(want, typeschema.Migrations()...)
+	want = append(want, tagschema.Migrations()...)
+	want = append(want, contentclass.Migrations()...)
 	want = append(want, alertrule.Migrations()...)
 	want = append(want, aithread.Migrations()...)
 	want = append(want, airesponsefeedback.Migrations()...)

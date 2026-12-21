@@ -42,10 +42,16 @@ import (
 	annextoolexecution "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_execution"
 	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
 	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
+	classschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/class"
+	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
+	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
+	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
 	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
+	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
+	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
 	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
@@ -126,6 +132,16 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, annextooltask.Migrations()...)
 	ms = append(ms, annextooltaskrow.Migrations()...)
 	ms = append(ms, annextoolexecution.Migrations()...)
+	// D03 分类/标签基表 + D01 config（MOD01 actor 链：config 供启动配置、type 供
+	// 分类查找、class/content_class 供详情扩展分类、tag/content_tag 供列表标签筛选）。
+	// 版本严格递增（class 114 → content_class 121，content_class 原 116 与 config
+	// 冲突已改为 121）。
+	ms = append(ms, classschema.Migrations()...)
+	ms = append(ms, configschema.Migrations()...)
+	ms = append(ms, contenttag.Migrations()...)
+	ms = append(ms, typeschema.Migrations()...)
+	ms = append(ms, tagschema.Migrations()...)
+	ms = append(ms, contentclass.Migrations()...)
 	ms = append(ms, alertrule.Migrations()...)
 	ms = append(ms, aithread.Migrations()...)
 	ms = append(ms, airesponsefeedback.Migrations()...)

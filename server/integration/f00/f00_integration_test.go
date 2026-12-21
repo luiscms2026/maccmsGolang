@@ -141,7 +141,9 @@ var businessMigrationTables = []string{
 	"update_site_state", "update_task", "update_audit",
 	"actor", "alert_event", "access_log", "annex", "actor_i18n",
 	"annex_tool_task", "annex_tool_task_row", "annex_tool_execution",
+	"class", "config", "content_tag", "type", "tag", "content_class",
 	"alert_rule", "ai_thread", "ai_response_feedback",
+	"vod", "vod_i18n", "role", "role_i18n", "vod_person",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -172,9 +174,20 @@ func expectedLedger() []ledgerRow {
 		{Version: 20260925000110, Name: "create_annex_tool_task_table"},
 		{Version: 20260925000111, Name: "create_annex_tool_task_row_table"},
 		{Version: 20260925000112, Name: "create_annex_tool_execution_table"},
+		{Version: 20260925000114, Name: "create_class_table"},
+		{Version: 20260925000116, Name: "create_config_table"},
+		{Version: 20260925000117, Name: "create_content_tag_table"},
+		{Version: 20260925000118, Name: "create_type_table"},
+		{Version: 20260925000120, Name: "create_tag_table"},
+		{Version: 20260925000121, Name: "create_content_class_table"},
 		{Version: 20261010074701, Name: "create_alert_rule_table"},
 		{Version: 20261015117801, Name: "create_ai_thread_table"},
 		{Version: 20261016118102, Name: "create_ai_response_feedback_table"},
+		{Version: 20261220000003, Name: "create_vod_table"},
+		{Version: 20261220000010, Name: "create_vod_i18n"},
+		{Version: 20261221000001, Name: "create_role_table"},
+		{Version: 20261221000002, Name: "create_role_i18n"},
+		{Version: 20261221000003, Name: "create_vod_person"},
 	}
 }
 
