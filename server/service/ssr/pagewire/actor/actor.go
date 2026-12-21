@@ -1,0 +1,310 @@
+// Package actor is the pagewire adapter for the MOD01 actor browsing service
+// (server/service/ssr/actorpage). It turns the actorpage.Service into a
+// resolve.ContentResolver for both the actor index (/actor, /{lang}/actor) and
+// the actor detail (/actor/{id}, /{lang}/actor/{id}) routes, and provides the
+// production adapters for the three cross-domain boundaries the actor page
+// needs:
+//
+//   - IdentityResolver — the member token -> actorpage.Identity mapping over
+//     the member auth service (v11 ClientIdentity::resolve /
+//     UserAuthService::findUserByToken);
+//   - AccessPolicy — the member-group detail permission + popedom hidden-type
+//     set over member/access + member/groups (v11 UserAccessService::isAllowed
+//     / PopedomFilterService::hiddenTypeIds);
+//   - ShowGate — the content-list verification wall over member/captcha
+//     (v11 ContentListGateService::assertAccessible + VerifyChallengeService).
+//
+// The Resolver itself only matches the "actor" route kind: an empty route id is
+// the index, a non-empty id is the detail. It builds the full resolve.Page
+// (template / title / description / canonical / data) from the actorpage
+// payload; the cache licence and the page-level SEO domain/scheme assembly are
+// the integrator's cachewrite/seometa wiring, not this adapter.
+//
+// Wiring notes for W07 (integration/modules) — the two public seams this
+// package deliberately does NOT modify:
+//
+//  1. Route: resolve.matchRoute currently only matches the two-segment detail
+//     shapes. The index route `/actor` (and `/{lang}/actor`) therefore 404s
+//     before any ContentResolver is reached. The integrator must extend
+//     matchRoute (or the switch that feeds it) so `/actor` resolves to
+//     resolve.Route{Kind:"actor", ID:""}; this Resolver already handles that
+//     empty-id shape. No resolve type change is needed for the route.
+//  2. Member token: the internal resolve.Request DTO has no user-context field
+//     yet, so TokenSource must be wired once the integrator adds it (e.g.
+//     Request.MemberToken, populated from the browser member token/cookie and
+//     forwarded by the SSR with the service-identity header). Until then a nil
+//     TokenSource yields guest identity; the permission gate still decides
+//     (never a default allow). The ShowGate token also reads only the
+//     `verify_token` query value today — the v11 X-Verify-Token header and the
+//     `show_verify` cookie need the same Request extension.
+//
+// Construction example (the integrator composes these from db / valkey / the
+// already-loaded ssr/config.Snapshot):
+//
+//	cfg, _     := LoadConfig(ctx, db)                       // user.status / content_list.* / lang.default
+//	accessSvc, groupsSvc, defs := NewAccessService(db)      // member/access + member/groups over user_group
+//	typeIDs    := NewTypeIDSource(db)                       // SELECT id FROM type
+//	policy     := NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, typeIDs)
+//	captchaSvc := NewShowCaptchaService(valkey, prefix, nil) // member/captcha over Valkey
+//	gate       := NewShowGate(captchaSvc, cfg)
+//	authSvc    := auth.New(authStore, auth.NewTokenStoreAdapter(tokensStore), nil, auth.Deps{})
+//	identity   := NewIdentityResolver(authSvc)
+//	urls       := urlrule.New(urlruleCfg, aliasStore)
+//	svc        := actorpage.New(db, urls, actorpage.Config{SiteName: snap.SiteName, DefaultLang: cfg.DefaultLang, EnabledLangs: snap.Langs}).
+//	                WithAccessPolicy(policy).WithShowGate(gate)
+//	res        := New(svc, identity, tokenSource, Meta{SiteName: snap.SiteName, DefaultLang: cfg.DefaultLang, EnabledLangs: snap.Langs})
+package actor
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
+)
+
+// Meta is the page-level SEO context the Resolver needs (site name + the
+// default/enabled language set). It is the same data the integrator passes to
+// actorpage.New's Config; keeping a copy here lets the Resolver assemble the
+// title/canonical without reaching into the actorpage service internals.
+type Meta struct {
+	SiteName     string
+	DefaultLang  string
+	EnabledLangs []string
+}
+
+// TokenSource extracts the raw member token from the resolve request. It is
+// nil until the integrator adds the user-context field to resolve.Request; a
+// nil source means "no token" (guest), and the permission gate still decides.
+type TokenSource func(req resolve.Request) string
+
+// IdentityResolver resolves the trusted member identity from a member token.
+// It is produced by NewIdentityResolver; a nil resolver fails closed on any
+// non-guest path (see Resolve).
+type IdentityResolver func(ctx context.Context, memberToken string) (actorpage.Identity, error)
+
+// Resolver adapts actorpage.Service to resolve.ContentResolver.
+type Resolver struct {
+	actor    *actorpage.Service
+	identity IdentityResolver
+	token    TokenSource
+	meta     Meta
+}
+
+// New returns a Resolver. identity/token may be nil (see the type docs for the
+// fail-closed consequences).
+func New(actor *actorpage.Service, identity IdentityResolver, token TokenSource, meta Meta) *Resolver {
+	return &Resolver{actor: actor, identity: identity, token: token, meta: meta}
+}
+
+// Resolve implements resolve.ContentResolver for the actor index and detail
+// routes. Any other route kind is a miss (the shared switch dispatches those
+// elsewhere).
+func (r *Resolver) Resolve(ctx context.Context, site *resolve.Site, route resolve.Route, req resolve.Request) (resolve.Result, error) {
+	if route.Kind != "actor" {
+		return resolve.Result{Kind: resolve.KindMiss}, nil
+	}
+	lang := r.effectiveLang(langFromPath(req.Path))
+	if route.ID == "" {
+		return r.list(ctx, site, lang, req)
+	}
+	return r.detail(ctx, site, lang, route.ID, req)
+}
+
+// list resolves the actor index route: query validation + show wall are
+// pre-checked inside actorpage.Service.List before any content read.
+func (r *Resolver) list(ctx context.Context, site *resolve.Site, lang string, req resolve.Request) (resolve.Result, error) {
+	// The show-wall token is carried as the verify_token query value (v11
+	// VerifyWall::token's query fallback) and stripped from the validated query.
+	showToken := firstQueryValue(req.Query, "verify_token")
+	query := withoutKey(req.Query, "verify_token")
+
+	data, err := r.actor.List(ctx, lang, query, showToken)
+	if err != nil {
+		return mapActorError(err)
+	}
+	return resolve.Result{
+		Kind: resolve.KindMiss,
+		Page: r.buildListPage(site, lang, data),
+	}, nil
+}
+
+// detail resolves the actor detail route: the identity is resolved first, then
+// actorpage.Service.Detail pre-checks the member-group permission.
+func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id string, req resolve.Request) (resolve.Result, error) {
+	identity, err := r.resolveIdentity(ctx, req)
+	if err != nil {
+		return resolve.Result{}, err
+	}
+
+	data, err := r.actor.Detail(ctx, lang, id, identity)
+	if err != nil {
+		return mapActorError(err)
+	}
+	return resolve.Result{
+		Kind: resolve.KindMiss,
+		Page: r.buildDetailPage(site, lang, data),
+	}, nil
+}
+
+// resolveIdentity maps the request's member token to an actorpage.Identity.
+// A nil identity resolver fails closed (never a guessed guest).
+func (r *Resolver) resolveIdentity(ctx context.Context, req resolve.Request) (actorpage.Identity, error) {
+	token := ""
+	if r.token != nil {
+		token = r.token(req)
+	}
+	if r.identity == nil {
+		if token == "" {
+			// No token and no resolver: treat as guest; the wired permission
+			// gate still decides. (A guest with the default groups is allowed,
+			// a restricted guest group is denied.)
+			return actorpage.Guest, nil
+		}
+		return actorpage.Identity{}, errors.New("pagewire/actor: no identity resolver wired")
+	}
+	return r.identity(ctx, token)
+}
+
+// effectiveLang normalises a missing prefix to the site default language.
+func (r *Resolver) effectiveLang(lang string) string {
+	if lang == "" {
+		if r.meta.DefaultLang != "" {
+			return r.meta.DefaultLang
+		}
+		return defaultLangTag
+	}
+	return lang
+}
+
+// buildListPage assembles the actor index page model with the SEO fields.
+func (r *Resolver) buildListPage(site *resolve.Site, lang string, data resolve.ActorData) *resolve.Page {
+	title := "演员"
+	if r.meta.SiteName != "" {
+		title = "演员 - " + r.meta.SiteName
+	}
+	return &resolve.Page{
+		Template:  r.theme(site) + "/actor/index",
+		Title:     title,
+		Canonical: r.canonicalFor(lang, data),
+		Data:      resolve.PageData{Actors: &data},
+	}
+}
+
+// buildDetailPage assembles the actor detail page model with the SEO fields.
+func (r *Resolver) buildDetailPage(site *resolve.Site, lang string, data resolve.ActorData) *resolve.Page {
+	title := ""
+	description := ""
+	if data.Actor != nil {
+		title = data.Actor.Name
+		description = data.Actor.Blurb
+	}
+	if title != "" && r.meta.SiteName != "" {
+		title = title + " - " + r.meta.SiteName
+	}
+	return &resolve.Page{
+		Template:    r.theme(site) + "/actor/detail",
+		Title:       title,
+		Description: description,
+		Canonical:   r.canonicalFor(lang, data),
+		Data:        resolve.PageData{Actors: &data},
+	}
+}
+
+// canonicalFor derives the language-prefixed canonical path: the detail card's
+// unprefixed URL for detail pages, or the current-language alternate href for
+// the index.
+func (r *Resolver) canonicalFor(lang string, data resolve.ActorData) string {
+	if data.Actor != nil && data.Actor.URL != "" {
+		return r.langPrefix(lang) + data.Actor.URL
+	}
+	for _, a := range data.Alternates {
+		if a.Lang == lang {
+			return a.Href
+		}
+	}
+	return ""
+}
+
+// langPrefix returns the leading language segment ("" for the default language).
+func (r *Resolver) langPrefix(lang string) string {
+	if lang == "" || lang == r.meta.DefaultLang {
+		return ""
+	}
+	return "/" + lang
+}
+
+// theme returns the active template pack (resolve.Site.Template), defaulting to
+// "default" so the template token is always concrete.
+func (r *Resolver) theme(site *resolve.Site) string {
+	if site != nil && site.Template != "" {
+		return site.Template
+	}
+	return "default"
+}
+
+// langFromPath returns the language tag when the first path segment is one of
+// the nine v11 tags, else "" (the default language).
+func langFromPath(path string) string {
+	if len(path) < 2 || path[0] != '/' {
+		return ""
+	}
+	rest := path[1:]
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == '/' {
+			if langTags[rest[:i]] {
+				return rest[:i]
+			}
+			return ""
+		}
+	}
+	if langTags[rest] {
+		return rest
+	}
+	return ""
+}
+
+// langTags is the nine v11 language tags recognized in a leading prefix.
+var langTags = map[string]bool{
+	"zh-Hans": true, "zh-Hant": true, "en": true, "ja": true,
+	"ko": true, "de": true, "es": true, "fr": true, "pt": true,
+}
+
+// mapActorError maps actorpage sentinel errors to a resolve verdict. A
+// dependency-unavailable (or any other real error) is returned as an error so
+// the HTTP boundary maps it to a controlled 502/503, matching the fail-closed
+// contract.
+func mapActorError(err error) (resolve.Result, error) {
+	switch {
+	case errors.Is(err, actorpage.ErrNotFound):
+		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusNotFound}, nil
+	case errors.Is(err, actorpage.ErrForbidden):
+		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusForbidden}, nil
+	case errors.Is(err, actorpage.ErrValidationFailed):
+		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusUnprocessableEntity}, nil
+	case errors.Is(err, actorpage.ErrContentListDisabled), errors.Is(err, actorpage.ErrVerificationRequired):
+		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusForbidden}, nil
+	default:
+		return resolve.Result{}, err
+	}
+}
+
+// firstQueryValue returns the first value of key, or "".
+func firstQueryValue(q map[string][]string, key string) string {
+	if vs, ok := q[key]; ok && len(vs) > 0 {
+		return vs[0]
+	}
+	return ""
+}
+
+// withoutKey returns a copy of q without key.
+func withoutKey(q map[string][]string, key string) map[string][]string {
+	out := make(map[string][]string, len(q))
+	for k, v := range q {
+		if k != key {
+			out[k] = v
+		}
+	}
+	return out
+}
