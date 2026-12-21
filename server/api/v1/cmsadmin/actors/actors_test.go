@@ -382,11 +382,19 @@ func TestCreateEmptyName(t *testing.T) {
 
 func TestCreateRejectsUnknownField(t *testing.T) {
 	h := newHarness(nil, nil)
-	// `tags` is a valid v11 key but out of scope for this slice; it must be
-	// rejected rather than silently dropped.
-	w, env := do(t, h.router, http.MethodPost, "/admin/actors", `{"type_id":1,"name":"x","tags":["a"]}`)
+	// a genuinely unknown key must be rejected rather than silently dropped.
+	w, env := do(t, h.router, http.MethodPost, "/admin/actors", `{"type_id":1,"name":"x","nonsense":["a"]}`)
 	if w.Code != http.StatusUnprocessableEntity || errData(env) != "validation_failed" {
 		t.Fatalf("got %d/%q, want 422/validation_failed", w.Code, errData(env))
+	}
+}
+
+func TestCreateAcceptsTagsClassesI18n(t *testing.T) {
+	h := newHarness(nil, nil)
+	// tags/classes/i18n are valid v11 keys and must now be accepted.
+	w, env := do(t, h.router, http.MethodPost, "/admin/actors", `{"type_id":1,"name":"x","tags":["a"],"classes":["b"],"i18n":{"en":{"name":"X"}}}`)
+	if w.Code == http.StatusUnprocessableEntity {
+		t.Fatalf("tags/classes/i18n must be accepted, got 422: %v", env)
 	}
 }
 

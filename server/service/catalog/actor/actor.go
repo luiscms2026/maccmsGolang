@@ -357,6 +357,31 @@ type Input struct {
 	Content   Opt[string]
 	MadeAt    Opt[time.Time]
 	Status    Opt[int8]
+	// Tags / Classes are the v11 normalized name lists (mid=8), attached to
+	// content_tag / content_class after the actor row is written.
+	Tags    []string
+	Classes []string
+	// I18n are the actor_i18n translatable rows (lang -> fields), written after
+	// the actor row.
+	I18n []I18nRow
+}
+
+// I18nRow is one actor_i18n row for a language (v11 ActorService::I18N_FIELDS).
+// Only the fields present in the map are written.
+type I18nRow struct {
+	Lang      string
+	Name      string
+	Alias     string
+	Blurb     string
+	Content   string
+	Area      string
+	BirthArea string
+	Starsign  string
+	School    string
+	Remarks   string
+	Works     string
+	Tag       string
+	Class     string
 }
 
 // Store is the persistence boundary for the actor CRUD slice. A GORM adapter
@@ -388,6 +413,7 @@ type Manager struct {
 	typeLookup  TypeLookup
 	pinyin      PinyinFunc
 	purify      PurifyFunc
+	taxonomy    TaxonomyWriter
 	now         func() time.Time
 	invalidator WriteInvalidator
 }
@@ -413,10 +439,23 @@ func WithPinyin(f PinyinFunc) Option { return func(m *Manager) { m.pinyin = f } 
 // WithPurify wires the content sanitizer. A nil func passes content through.
 func WithPurify(f PurifyFunc) Option { return func(m *Manager) { m.purify = f } }
 
+// TaxonomyWriter writes the actor's tags / classes (content_tag / content_class
+// for mid=8) and actor_i18n rows after the actor row. A nil writer skips the
+// cross-service taxonomy/i18n write (contract-test mode).
+type TaxonomyWriter interface {
+	WriteActorTaxonomy(ctx context.Context, actorID int32, tags, classes []string, i18n []I18nRow) error
+}
+
 // WithInvalidator injects the write-after cache/index invalidation sink. A nil
 // sink is a no-op.
 func WithInvalidator(w WriteInvalidator) Option {
 	return func(m *Manager) { m.invalidator = w }
+}
+
+// WithTaxonomy wires the tags/classes/i18n write-after sink. A nil writer skips
+// it (the actor row itself is still persisted).
+func WithTaxonomy(w TaxonomyWriter) Option {
+	return func(m *Manager) { m.taxonomy = w }
 }
 
 // NewManager returns a Manager over the given store. A nil store must not be
@@ -617,6 +656,7 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 		if err != nil {
 			return nil, err
 		}
+		m.writeTaxonomy(ctx, created.ID, in)
 		m.afterWrite(ctx, created.ID, created.TypeID)
 		return created, nil
 	}
@@ -634,8 +674,19 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	if updated == nil {
 		return nil, ErrNotFound
 	}
+	m.writeTaxonomy(ctx, updated.ID, in)
 	m.afterWrite(ctx, updated.ID, updated.TypeID)
 	return updated, nil
+}
+
+// writeTaxonomy writes the actor's tags/classes/i18n after the row is persisted
+// (v11 ActorService::save tail: tagService.attachIds + klassService.attachIds +
+// i18nRepository.write). A nil writer or empty input is a no-op.
+func (m *Manager) writeTaxonomy(ctx context.Context, id int32, in Input) {
+	if m.taxonomy == nil || (len(in.Tags) == 0 && len(in.Classes) == 0 && len(in.I18n) == 0) {
+		return
+	}
+	_ = m.taxonomy.WriteActorTaxonomy(ctx, id, in.Tags, in.Classes, in.I18n)
 }
 
 // afterWrite fires the write-after invalidation for a committed create/update

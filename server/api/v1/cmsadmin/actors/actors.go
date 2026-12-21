@@ -52,6 +52,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
@@ -105,7 +106,7 @@ var writeKeys = map[string]bool{
 	"birth_area": true, "blood": true, "starsign": true, "school": true,
 	"works": true, "level": true, "is_locked": true, "letter": true,
 	"tpl": true, "jump_url": true, "content": true, "made_at": true,
-	"status": true,
+	"status": true, "tags": true, "classes": true, "i18n": true,
 }
 
 // listFilterKeys are the GET /admin/actors filter query keys (ActorListFilter).
@@ -682,7 +683,88 @@ func (a *ActorsApi) parseWriteInput(c *gin.Context) (actorsvc.Input, bool) {
 		}
 		in.MadeAt = opt
 	}
+	if v, present := body["tags"]; present {
+		list, ok := parseNameList(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Tags = list
+	}
+	if v, present := body["classes"]; present {
+		list, ok := parseNameList(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Classes = list
+	}
+	if v, present := body["i18n"]; present {
+		rows, ok := parseI18nRows(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.I18n = rows
+	}
 	return in, true
+}
+
+// parseNameList parses a tags/classes JSON array of strings (bounded), trimming
+// empty entries. A non-array is invalid.
+func parseNameList(v any) ([]string, bool) {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]string, 0, len(arr))
+	for _, e := range arr {
+		s, ok := e.(string)
+		if !ok {
+			return nil, false
+		}
+		s = strings.TrimSpace(s)
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out, true
+}
+
+// parseI18nRows parses the i18n JSON object {lang: {field: value, ...}} into
+// actorsvc.I18nRow. Unknown/empty langs and non-string values are rejected.
+func parseI18nRows(v any) ([]actorsvc.I18nRow, bool) {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]actorsvc.I18nRow, 0, len(obj))
+	for lang, raw := range obj {
+		fields, ok := raw.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		row := actorsvc.I18nRow{Lang: lang}
+		for _, f := range []struct {
+			key string
+			dst *string
+		}{
+			{"name", &row.Name}, {"alias", &row.Alias}, {"blurb", &row.Blurb},
+			{"content", &row.Content}, {"area", &row.Area}, {"birth_area", &row.BirthArea},
+			{"starsign", &row.Starsign}, {"school", &row.School}, {"remarks", &row.Remarks},
+			{"works", &row.Works}, {"tag", &row.Tag}, {"class", &row.Class},
+		} {
+			if fv, present := fields[f.key]; present {
+				s, ok := fv.(string)
+				if !ok {
+					return nil, false
+				}
+				*f.dst = s
+			}
+		}
+		out = append(out, row)
+	}
+	return out, true
 }
 
 // parseIntOpt parses a present integer field into a three-state Opt[int32]:
