@@ -31,6 +31,7 @@ import (
 	"os"
 	"strconv"
 
+	actorsapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/actors"
 	openappapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/openapp"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/integration/cmsusers"
@@ -181,6 +182,15 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 	if err := mountOpenAppRouter(bizGroup, db); err != nil {
 		global.GVA_LOG.Error("biz router: open-app routes not mounted", zap.Error(err))
 	}
+
+	// MOD01 演员管理（/admin/actors 七操作）：真实 GORM actor CRUD + 回收/恢复/
+	// 删除走共享 content.GormStore；权限链复用 bizClaimsActor（JWT + casbin_rule）。
+	// invalidator（Valkey bumpDomain + page-cache 标签 + Meili mid=8）当前为 nil
+	// no-op（待联调），不降级写路径。
+	actorsAPI := actorsapi.NewProductionActorsApi(db, bizClaimsActor{src: bizCasbinSource{db: db}}, nil)
+	actorsGroup := bizGroup.Group("admin")
+	actorsGroup.Use(buildBizIdentityGate(db))
+	actorsapi.InitActorsRouter(actorsGroup, actorsAPI)
 }
 
 // mountOpenAppRouter 用真实 credentials 服务（GORM Store + AES-GCM 受保护存储 +

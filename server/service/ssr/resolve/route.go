@@ -115,6 +115,13 @@ func langEnabled(site *Site, lang string) bool {
 	return false
 }
 
+// singleSegmentListRoutes are the one-segment list routes (no id). They map to
+// a Route with an empty ID so the content resolver dispatches them to their
+// list service (e.g. /actor -> Route{Kind:"actor", ID:""}).
+var singleSegmentListRoutes = map[string]bool{
+	"actor": true,
+}
+
 // matchRoute parses a language-stripped path into a Route. It returns the
 // route, an optional canonical redirect target, and ok. ok=false means the
 // path does not match any known route (-> 404).
@@ -122,6 +129,7 @@ func langEnabled(site *Site, lang string) bool {
 // Shapes matched:
 //
 //	""  "/"                -> home
+//	"/{kind}"               -> single-segment list (actor)
 //	"/{kind}/{id}"         -> detail (bare, redirects to /{kind}/{id}.html)
 //	"/{kind}/{id}.html"    -> detail (canonical, no redirect)
 //
@@ -142,6 +150,12 @@ func matchRoute(path string) (Route, string, bool) {
 		return Route{}, "", false
 	}
 	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	if len(parts) == 1 {
+		if singleSegmentListRoutes[parts[0]] {
+			return Route{Kind: parts[0], ID: ""}, "", true
+		}
+		return Route{}, "", false
+	}
 	if len(parts) != 2 {
 		return Route{}, "", false
 	}

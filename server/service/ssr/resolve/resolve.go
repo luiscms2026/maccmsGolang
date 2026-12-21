@@ -57,6 +57,11 @@ type Request struct {
 	Path    string              `json:"path"`
 	Query   map[string][]string `json:"query,omitempty"`
 	Variant string              `json:"variant,omitempty"`
+	// MemberToken is the browser member bearer token (v11 Authorization:
+	// Bearer <token>), forwarded by the SSR. Empty means guest. It is distinct
+	// from the SSR's service identity, which authenticates the internal call
+	// itself.
+	MemberToken string `json:"member_token,omitempty"`
 }
 
 // Response mirrors ssr/internal/pageapi.ResolveResponse.

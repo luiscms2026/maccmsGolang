@@ -153,3 +153,43 @@ func TestRenderUnknownTemplate(t *testing.T) {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
+
+// TestRenderDispatchesActorTemplates proves the shared dispatcher routes the
+// <theme>/actor/{index,detail} template names to the per-theme actor adapter
+// entrypoints (default/kanju/lulu), rendering a real first screen from the
+// shared page.Model (not the generic templates/*.html lookup).
+func TestRenderDispatchesActorTemplates(t *testing.T) {
+	cases := []struct {
+		template string
+		want     string
+	}{
+		{"default/actor/index", "演员"},
+		{"default/actor/detail", "演员"},
+		{"kanju/actor/index", "演员"},
+		{"kanju/actor/detail", "演员"},
+		{"lulu/actor/index", "演员"},
+		{"lulu/actor/detail", "演员"},
+	}
+	for _, c := range cases {
+		var sb strings.Builder
+		m := page.Model{
+			Template: c.template,
+			Title:    "演员",
+			Data: page.Data{Actors: &page.ActorData{
+				SiteName: "主站",
+				Lang:     "zh-Hans",
+				Items:    []page.ActorCard{{ID: 1, Name: "测试演员", URL: "/actor/1.html"}},
+				Actor:    &page.ActorCard{ID: 1, Name: "测试演员", URL: "/actor/1.html"},
+			}},
+		}
+		if err := Render(&sb, m); err != nil {
+			t.Fatalf("Render(%s): %v", c.template, err)
+		}
+		if !strings.Contains(sb.String(), c.want) {
+			t.Fatalf("Render(%s) missing %q:\n%s", c.template, c.want, sb.String())
+		}
+		if strings.Contains(sb.String(), "<script") {
+			t.Fatalf("Render(%s) first screen must not depend on JS", c.template)
+		}
+	}
+}

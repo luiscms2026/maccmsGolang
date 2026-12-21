@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/pageapi"
@@ -21,6 +22,17 @@ import (
 
 // variantHeader optionally selects a request variant (theme/mobile directory).
 const variantHeader = "X-SSR-Variant"
+
+// memberBearerToken extracts the browser member bearer token from the request's
+// Authorization header (v11 UserAuthService::bearerToken), or "" for a guest.
+func memberBearerToken(r *http.Request) string {
+	const prefix = "Bearer "
+	h := r.Header.Get("Authorization")
+	if len(h) <= len(prefix) || !strings.EqualFold(h[:len(prefix)], prefix) {
+		return ""
+	}
+	return strings.TrimSpace(h[len(prefix):])
+}
 
 // Handler renders pages through the frontend internal page API.
 type Handler struct {
@@ -49,11 +61,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req := pageapi.ResolveRequest{
-		Method:  r.Method,
-		Host:    r.Host,
-		Path:    r.URL.Path,
-		Query:   r.URL.Query(),
-		Variant: r.Header.Get(variantHeader),
+		Method:      r.Method,
+		Host:        r.Host,
+		Path:        r.URL.Path,
+		Query:       r.URL.Query(),
+		Variant:     r.Header.Get(variantHeader),
+		MemberToken: memberBearerToken(r),
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.apiTimeout)

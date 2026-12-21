@@ -28,12 +28,17 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/domains"
+	actorwire "github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire/actor"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/entity"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -106,7 +111,16 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		sites:    store,
 		snapshot: snapshot,
 	}
-	content := &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize}
+	var content resolve.ContentResolver = &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize}
+
+	// MOD01 actor browsing: compose the actor resolver with the home/vod
+	// resolver. The actor resolver fails closed (503) when its permission or
+	// show-wall boundary is not wired; the plain list still works.
+	actorResolver, err := newActorResolver(db, valkey, prefix, snapshot)
+	if err != nil {
+		return nil, fmt.Errorf("pagewire: wire actor resolver: %w", err)
+	}
+	content = &compositeContentResolver{actor: actorResolver, fallback: content}
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
@@ -417,4 +431,65 @@ func (r redisVersionStore) SetNX(ctx context.Context, key, value string) error {
 
 func (r redisVersionStore) Incr(ctx context.Context, key string) (int64, error) {
 	return r.client.Incr(ctx, key).Result()
+}
+
+// compositeContentResolver dispatches by route kind: actor routes go to the
+// actor resolver, everything else to the home/vod fallback.
+type compositeContentResolver struct {
+	actor    resolve.ContentResolver
+	fallback resolve.ContentResolver
+}
+
+// Resolve implements resolve.ContentResolver.
+func (c *compositeContentResolver) Resolve(ctx context.Context, site *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
+	if r.Kind == "actor" {
+		return c.actor.Resolve(ctx, site, r, req)
+	}
+	return c.fallback.Resolve(ctx, site, r, req)
+}
+
+// memberTokenSource extracts the member bearer token from the resolve request.
+func memberTokenSource(req resolve.Request) string { return req.MemberToken }
+
+// newActorResolver wires the MOD01 actor browsing resolver with its production
+// boundaries: the actorpage GORM service, the member-group AccessPolicy, the
+// content-list ShowGate, the member-auth IdentityResolver and the url_rule
+// service. A nil valkey degrades the show gate (verify on -> fail closed) and
+// the member identity (guest only); the plain actor list still works.
+func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot) (resolve.ContentResolver, error) {
+	cfg, err := actorwire.LoadConfig(context.Background(), db)
+	if err != nil {
+		return nil, err
+	}
+
+	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
+	policy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
+
+	var identity actorwire.IdentityResolver
+	var gate actorpage.ShowGate
+	if valkey != nil {
+		authSvc := auth.New(
+			auth.NewGormStore(db),
+			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)),
+			nil,
+			auth.Deps{},
+		)
+		identity = actorwire.NewIdentityResolver(authSvc)
+		gate = actorwire.NewShowGate(actorwire.NewShowCaptchaService(valkey, prefix, nil), cfg)
+	} else {
+		gate = actorwire.NewShowGate(nil, cfg)
+	}
+
+	urls := urlrule.New(urlrule.DefaultConfig(), nil)
+	svc := actorpage.New(db, urls, actorpage.Config{
+		SiteName:     snapshot.SiteName,
+		DefaultLang:  cfg.DefaultLang,
+		EnabledLangs: snapshot.Langs,
+	}).WithAccessPolicy(policy).WithShowGate(gate)
+
+	return actorwire.New(svc, identity, memberTokenSource, actorwire.Meta{
+		SiteName:     snapshot.SiteName,
+		DefaultLang:  cfg.DefaultLang,
+		EnabledLangs: snapshot.Langs,
+	}), nil
 }

@@ -78,6 +78,9 @@ type ResolveRequest struct {
 	Path    string              `json:"path"`
 	Query   map[string][]string `json:"query,omitempty"`
 	Variant string              `json:"variant,omitempty"`
+	// MemberToken is the browser member bearer token (forwarded by the SSR from
+	// the request's Authorization header). Empty means guest.
+	MemberToken string `json:"member_token,omitempty"`
 }
 
 // ResolveResponse is the result of the internal page resolve endpoint.
