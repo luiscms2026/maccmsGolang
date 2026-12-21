@@ -3,6 +3,7 @@ package resolve
 import (
 	"bytes"
 	"context"
+	"strconv"
 
 	channelstrip "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-template-twig"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
@@ -19,26 +20,106 @@ type ChannelNavRenderer interface {
 	RenderChannelNav(ctx context.Context, r Route) (string, error)
 }
 
-// DefaultChannelNavRenderer renders the channel_strip with the default theme
-// design (empty navbar, default chip limit) and the injected category resolver.
-// A nil Categories means "no category data" (empty database): the first-screen
-// still shows the fixed channel icons and the fixed more links; the category
-// chips populate once the catalog adapter (pagebuilder.GormCategoryResolver)
-// is injected.
+// PageTreeResolver resolves the published page tree for a page-builder route
+// (the route key "index/index", "vod/show", ...). It returns nil when the
+// route has no published page tree (so no channel nav is rendered). It is the
+// boundary to the theme-design storage (the published pages map, D16a object
+// storage); the HomePageTree fallback below covers the no-storage state with
+// the embedded preset homepage seed.
+type PageTreeResolver interface {
+	PageTree(ctx context.Context, route string) map[string]any
+}
+
+// HomePageTree is the fallback PageTreeResolver for the no-storage state: it
+// returns the embedded preset homepage seed for index/index and nil for every
+// other route. The production D16a-backed resolver replaces it with the real
+// published pages map (which also carries the list/detail page trees).
+type HomePageTree struct{}
+
+// PageTree implements PageTreeResolver.
+func (HomePageTree) PageTree(_ context.Context, route string) map[string]any {
+	if route != "index/index" {
+		return nil
+	}
+	seed, ok := pagebuilder.HomepageSeed(pagebuilder.DefaultPresetID)
+	if !ok {
+		return nil
+	}
+	return seed
+}
+
+// DefaultChannelNavRenderer renders the channel nav for a route from its page
+// tree (via the runtime registry), the resolved theme design (navbar.type_ids,
+// channel_chip_limit) and the injected category resolver. When the route has no
+// channel_strip block the renderer returns "" (no nav), so the nav follows the
+// page tree instead of a blanket default.
 type DefaultChannelNavRenderer struct {
-	Categories pagebuilder.CategoryResolver
+	Categories  pagebuilder.CategoryResolver
+	ThemeDesign channelstrip.ThemeDesign
+	Pages       PageTreeResolver
 }
 
 // RenderChannelNav implements ChannelNavRenderer.
-func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, _ Route) (string, error) {
-	block := map[string]any{"component": "channel_strip"}
-	rt, err := pagebuilder.ResolveChannelStripRuntime(ctx, block, channelstrip.ThemeDesign{}, channelstrip.Context{Path: "/"}, r.Categories)
+func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, route Route) (string, error) {
+	var page map[string]any
+	if r.Pages != nil {
+		page = r.Pages.PageTree(ctx, pageBuilderRoute(route))
+	}
+	block := pagebuilder.FindChannelStripBlock(page)
+	if block == nil {
+		return "", nil
+	}
+	rt, err := pagebuilder.ResolveChannelStripRuntime(ctx, block, r.ThemeDesign, routeContext(route), r.Categories)
 	if err != nil {
 		return "", err
 	}
 	var buf bytes.Buffer
-	if err := pagebuilder.RenderChannelStrip(&buf, block, rt); err != nil {
+	if err := pagebuilder.RenderBlock(&buf, block, rt); err != nil {
 		return "", err
 	}
 	return buf.String(), nil
+}
+
+// pageBuilderRoute maps a resolve Route to its page-builder route key. The
+// minimal resolve router only distinguishes the home route from the detail
+// kinds, so only the home route maps to a concrete page-tree key; the remaining
+// kinds have no page-tree entry until the SSR router grows the full route
+// table (05-ssr).
+func pageBuilderRoute(r Route) string {
+	if r.Kind == RouteHome {
+		return "index/index"
+	}
+	return ""
+}
+
+// routeContext derives the maccms/obj context the channel_strip highlights use
+// from a matched route. mid reflects the module of the route kind (vod/type/
+// play/down -> 1, art -> 2, manga -> 12, topic -> 3, actor -> 8, role -> 9,
+// website -> 11); a type route also carries param.id so the matching chip is
+// highlighted. aid/type_id (per-content highlights) are not derivable from the
+// minimal router and stay 0.
+func routeContext(r Route) channelstrip.Context {
+	ctx := channelstrip.Context{Path: "/"}
+	switch r.Kind {
+	case "art":
+		ctx.Mid = 2
+	case "manga":
+		ctx.Mid = 12
+	case "topic":
+		ctx.Mid = 3
+	case "actor":
+		ctx.Mid = 8
+	case "role":
+		ctx.Mid = 9
+	case "website":
+		ctx.Mid = 11
+	case "type":
+		ctx.Mid = 1
+		if id, err := strconv.Atoi(r.ID); err == nil {
+			ctx.ParamID = id
+		}
+	default: // vod, play, down, live, plot, home
+		ctx.Mid = 1
+	}
+	return ctx
 }

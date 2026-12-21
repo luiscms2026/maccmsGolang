@@ -88,9 +88,8 @@ type Context struct {
 	Aid int `json:"aid"`
 	// Path is maccms.path (the site base path, the home tab href).
 	Path string `json:"path"`
-	// PathTpl is maccms.path_tpl (the theme asset base URL). It is carried for
-	// the SSR/theme bridge contract; the channel_strip desktop icons are inlined
-	// SVG bodies and no longer read it.
+	// PathTpl is maccms.path_tpl (the theme asset base URL; the img-mode icon
+	// src is PathTpl + "page-builder-components/channel_strip/icons/<name>.svg").
 	PathTpl string `json:"path_tpl"`
 	// TypeID is obj.type_id (the current content's category id).
 	TypeID int `json:"type_id"`

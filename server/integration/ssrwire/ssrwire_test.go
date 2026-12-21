@@ -124,6 +124,12 @@ type testServer struct {
 // becomes the synthetic home and every other route is a reject/redirect with
 // no business data.
 func startServer(t *testing.T, tok string) *testServer {
+	return startServerWithNav(t, tok, nil)
+}
+
+// startServerWithNav is startServer with an optional channel-nav renderer wired
+// into the resolve service (nil = no channel nav).
+func startServerWithNav(t *testing.T, tok string, nav resolve.ChannelNavRenderer) *testServer {
 	t.Helper()
 	store := cachewrite.NewMemoryStore()
 	cacheSvc := cachewrite.New(cachewrite.Config{
@@ -131,7 +137,11 @@ func startServer(t *testing.T, tok string) *testServer {
 		Store:  store,
 		State:  stubStateChecker{state: cachewrite.State{Version: 1, Online: true}},
 	})
-	engine, err := internalpage.New(tok, resolve.New(nil, nil), cacheSvc)
+	svc := resolve.New(nil, nil)
+	if nav != nil {
+		svc = svc.WithChannelNav(nav)
+	}
+	engine, err := internalpage.New(tok, svc, cacheSvc)
 	if err != nil {
 		t.Fatalf("internalpage.New: %v", err)
 	}
@@ -350,6 +360,35 @@ func TestD05(t *testing.T) {
 			if !strings.Contains(body, want) {
 				t.Fatalf("synthetic home missing %q; body:\n%s", want, body)
 			}
+		}
+	})
+
+	t.Run("channel_nav_cross_process", func(t *testing.T) {
+		srv := startServerWithNav(t, tok, resolve.DefaultChannelNavRenderer{Pages: resolve.HomePageTree{}})
+		proc := startSSRProcess(t, bin, srv.srv.URL, tok)
+
+		resp, body := get(t, "http://"+proc.addr+"/", true)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("home status = %d, want 200; body:\n%s", resp.StatusCode, body)
+		}
+		// The server-rendered channel nav reaches the SSR first screen: the nav
+		// wrapper and its fixed desktop icon <img> links (and the served .svg
+		// assets) are present without JavaScript.
+		for _, want := range []string{
+			`<div class="channel-nav">`,
+			`data-channel-nav`,
+			`page-builder-components/channel_strip/icons/channel-hot.svg`,
+			`data-lang="string_rank"`,
+			`data-lang="string_gbook"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("channel nav missing %q; body:\n%s", want, body)
+			}
+		}
+		// The SSR serves the five desktop icon .svg assets.
+		iconResp, _ := get(t, "http://"+proc.addr+"/page-builder-components/channel_strip/icons/channel-hot.svg", true)
+		if iconResp.StatusCode != http.StatusOK || iconResp.Header.Get("Content-Type") != "image/svg+xml" {
+			t.Fatalf("channel-hot.svg = %d %q, want 200 image/svg+xml", iconResp.StatusCode, iconResp.Header.Get("Content-Type"))
 		}
 	})
 

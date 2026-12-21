@@ -46,19 +46,18 @@
 //     rename via mac_module_label(mid 2 / mid 12) and drops its data-lang when
 //     renamed.
 //
-// Icons. All nine channel_strip glyphs are inlined in template.html as SVG
-// bodies: the five desktop icons (channel-hot / channel-rank / channel-manga /
-// channel-art / channel-topic) and the four more/panel fragments (chevron-down,
-// channel-live, channel-gbook, channel-map). The desktop glyphs are loaded from
-// the embedded icons/*.svg (byte-faithful to the v11 icons/*.svg) and rendered
-// through desktopIcon as trusted HTML, so the first screen shows every icon
-// without a separate .svg serving route (currentColor inherits the white icon
-// colour from the .bili-channel__ico-bg wrapper). The four fragments are also
-// separate component slices (channel_strip-icons-*-inline-twig); this package
-// does not import them — the template reproduces the exact wrapper markup that
-// component_icon.twig emits (ts-icon ts-icon--inline ts-icon--<name> <class>).
-// The embedded .svg bytes remain reachable via IconSVG / DesktopIconNames /
-// IconPaths for the theme-pack-asset serving side.
+// Icons. The five desktop icon entries use mode "img" (an <img> whose src is
+// path_tpl + page-builder-components/channel_strip/icons/<name>.svg); the four
+// inline fragments (chevron-down, channel-live, channel-gbook, channel-map)
+// are static SVG bodies inlined here verbatim from their v11 .inline.twig
+// files. Those inline fragments are also separate component slices
+// (channel_strip-icons-*-inline-twig); this package does not import them —
+// the template reproduces the exact wrapper markup that component_icon.twig
+// emits (ts-icon ts-icon--img/inline ts-icon--<name> <class>). The five
+// img-mode .svg files are embedded here (icons/*.svg, byte-faithful to the v11
+// icons/*.svg) and reachable via IconSVG / DesktopIconNames / IconPaths; the
+// SSR serves those bytes at /page-builder-components/channel_strip/icons/ (a
+// separate Go module, so it carries its own byte-faithful copy).
 //
 // Out of scope (integrator / other component tasks). The actual URL shapes of
 // mac_url()/mac_url_type() results, the theme design navbar/type resolution

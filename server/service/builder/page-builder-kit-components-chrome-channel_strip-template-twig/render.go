@@ -43,11 +43,11 @@ type view struct {
 	LiveOn  bool
 	GbookOn bool
 
-	HotIcon   template.HTML
-	RankIcon  template.HTML
-	MangaIcon template.HTML
-	ArtIcon   template.HTML
-	TopicIcon template.HTML
+	HotURL   string
+	RankURL  string
+	MangaURL string
+	ArtURL   string
+	TopicURL string
 
 	Routes       Routes
 	ModuleLabels ModuleLabels
@@ -148,6 +148,8 @@ func buildView(cfg Config) view {
 		panelID = "channel-panel-compact"
 	}
 
+	iconBase := cfg.Context.PathTpl + "page-builder-components/channel_strip/icons/"
+
 	return view{
 		Compact:   compact,
 		ShowIcons: showIcons,
@@ -168,29 +170,17 @@ func buildView(cfg Config) view {
 		LiveOn:  curAid >= 130 && curAid < 140,
 		GbookOn: curAid == 4,
 
-		HotIcon:   desktopIcon("channel-hot"),
-		RankIcon:  desktopIcon("channel-rank"),
-		MangaIcon: desktopIcon("channel-manga"),
-		ArtIcon:   desktopIcon("channel-art"),
-		TopicIcon: desktopIcon("channel-topic"),
+		HotURL:   iconBase + "channel-hot.svg",
+		RankURL:  iconBase + "channel-rank.svg",
+		MangaURL: iconBase + "channel-manga.svg",
+		ArtURL:   iconBase + "channel-art.svg",
+		TopicURL: iconBase + "channel-topic.svg",
 
 		Routes:       cfg.Routes,
 		ModuleLabels: cfg.ModuleLabels,
 
 		Chips: selectChips(cfg, chipLimit, curType),
 	}
-}
-
-// desktopIcon returns the inline SVG body of one img-mode desktop icon as
-// trusted HTML. The bytes are the byte-faithful v11 icons/*.svg static assets
-// (never user input), so they are safe to render verbatim; currentColor then
-// inherits the white icon color from the .bili-channel__ico-bg wrapper.
-func desktopIcon(name string) template.HTML {
-	body, ok := IconSVG(name)
-	if !ok {
-		return ""
-	}
-	return template.HTML(body)
 }
 
 // selectChips mirrors the template's chip-selection block: honor the

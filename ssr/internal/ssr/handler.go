@@ -41,6 +41,13 @@ func NewHandler(api *pageapi.Client, logger *slog.Logger, apiTimeout time.Durati
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Static channel-icon assets (the five desktop <img src> the channel nav
+	// references) are served before any page resolve, so the first screen's
+	// icons resolve without a round-trip to the internal page API.
+	if serveChannelIcon(w, r) {
+		return
+	}
+
 	req := pageapi.ResolveRequest{
 		Method:  r.Method,
 		Host:    r.Host,
