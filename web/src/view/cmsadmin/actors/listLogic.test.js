@@ -82,10 +82,12 @@ test('type_id 越界 → 错误（0 或 65536）', () => {
   assert.equal(buildQuery({ filters: { type_id: 65535 } }).ok, true)
 })
 
-test('pic 仅接受 wired 值 empty', () => {
-  assert.deepEqual(PIC_OPTIONS, ['empty'])
+test('pic 接受 empty/external/sync_failed 三个 v11 取值', () => {
+  assert.deepEqual(PIC_OPTIONS, ['empty', 'external', 'sync_failed'])
   assert.equal(buildQuery({ filters: { pic: 'empty' } }).ok, true)
-  assert.equal(buildQuery({ filters: { pic: 'external' } }).ok, false)
+  assert.equal(buildQuery({ filters: { pic: 'external' } }).ok, true)
+  assert.equal(buildQuery({ filters: { pic: 'sync_failed' } }).ok, true)
+  assert.equal(buildQuery({ filters: { pic: 'bogus' } }).ok, false)
 })
 
 test('recycle 非法值 → 错误', () => {
