@@ -86,9 +86,10 @@ type Page struct {
 
 // PageData mirrors ssr/internal/page.Data.
 type PageData struct {
-	Items []PageItem `json:"items,omitempty"`
-	Prev  string     `json:"prev,omitempty"`
-	Next  string     `json:"next,omitempty"`
+	Actors *ActorData `json:"actors,omitempty"`
+	Items  []PageItem `json:"items,omitempty"`
+	Prev   string     `json:"prev,omitempty"`
+	Next   string     `json:"next,omitempty"`
 }
 
 // PageItem mirrors ssr/internal/page.Item.

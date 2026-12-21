@@ -19,9 +19,10 @@ type Model struct {
 // Data is the first-screen content used by the template. It must not require
 // JavaScript to be visible or to navigate.
 type Data struct {
-	Items []Item `json:"items,omitempty"`
-	Prev  string `json:"prev,omitempty"`
-	Next  string `json:"next,omitempty"`
+	Actors *ActorData `json:"actors,omitempty"`
+	Items  []Item     `json:"items,omitempty"`
+	Prev   string     `json:"prev,omitempty"`
+	Next   string     `json:"next,omitempty"`
 }
 
 // Item is one entry in a list rendered server-side.
