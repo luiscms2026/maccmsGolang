@@ -37,7 +37,12 @@
 //     channel_strip block through the reused channelstrip component package
 //     (RenderChannelStrip / RenderChannelStripPage / ChannelStripProps) and
 //     wires the nine channel_strip icon slices into one ordered catalog
-//     (ChannelStripIcons / RenderChannelStripIcon).
+//     (ChannelStripIcons / RenderChannelStripIcon);
+//   - the notify_bell runtime entry (PB02, notify_bell.go): the login-gated
+//     chrome-widget renderer (RenderNotifyBell / RenderNotifyBellIcon) that
+//     reuses the notifybelltemplate / iconbellinline packages; notify_bell is
+//     not a palette block and never lives in a page-tree region, so it is
+//     rendered from a resolved runtime context, not from a JSON block.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
