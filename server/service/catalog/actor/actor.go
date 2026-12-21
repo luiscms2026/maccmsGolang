@@ -62,11 +62,20 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/i18n"
 )
 
 // MID is the actor module id shared by the type / content_tag / content_class
 // tables (v11 ActorService::MID = 8).
 const MID int8 = 8
+
+// MaxTags / MaxClasses cap the v11 tags/classes name lists (ActorService::
+// MAX_TAGS / MAX_CLASSES).
+const (
+	MaxTags    = 50
+	MaxClasses = 20
+)
 
 // CacheDomain is the cache-version / page-cache domain of the actor module
 // (v11 calls RecycleBinService / CacheKey::bumpDomain with 'actor').
@@ -278,6 +287,10 @@ type Actor struct {
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
 	RecycledAt *time.Time
+	// cross-table (populated by Detail via the taxonomy reader when wired)
+	Tags    []string
+	Classes []string
+	I18n    []I18nRow
 }
 
 // Recycled reports whether the actor is currently in the recycle bin.
@@ -361,15 +374,18 @@ type Input struct {
 	// content_tag / content_class after the actor row is written.
 	Tags    []string
 	Classes []string
-	// I18n are the actor_i18n translatable rows (lang -> fields), written after
-	// the actor row.
-	I18n []I18nRow
+	// I18n is the raw actor_i18n payload (map[lang] -> fields map or null),
+	// normalized and validated by Manager.save (v11 ContentI18nRepository::
+	// normalize). A nil/absent value means no translation rows are touched.
+	I18n map[string]any
 }
 
 // I18nRow is one actor_i18n row for a language (v11 ActorService::I18N_FIELDS).
-// Only the fields present in the map are written.
+// Only the fields present in the map are written. Delete marks an explicit
+// "remove this language translation" (v11 i18n[lang] = null, issue #790).
 type I18nRow struct {
 	Lang      string
+	Delete    bool
 	Name      string
 	Alias     string
 	Blurb     string
@@ -409,13 +425,14 @@ type Store interface {
 
 // Manager implements the D03 actor CRUD slice.
 type Manager struct {
-	store       Store
-	typeLookup  TypeLookup
-	pinyin      PinyinFunc
-	purify      PurifyFunc
-	taxonomy    TaxonomyWriter
-	now         func() time.Time
-	invalidator WriteInvalidator
+	store          Store
+	typeLookup     TypeLookup
+	pinyin         PinyinFunc
+	purify         PurifyFunc
+	taxonomy       TaxonomyWriter
+	taxonomyReader TaxonomyReader
+	now            func() time.Time
+	invalidator    WriteInvalidator
 }
 
 // Option customizes a Manager.
@@ -446,6 +463,13 @@ type TaxonomyWriter interface {
 	WriteActorTaxonomy(ctx context.Context, actorID int32, tags, classes []string, i18n []I18nRow) error
 }
 
+// TaxonomyReader reads the actor's persisted tags / classes / i18n rows (used
+// by Detail to return the v11 detail contract). A nil reader leaves the
+// cross-table fields empty.
+type TaxonomyReader interface {
+	ReadActorTaxonomy(ctx context.Context, actorID int32) (tags, classes []string, i18n []I18nRow, err error)
+}
+
 // WithInvalidator injects the write-after cache/index invalidation sink. A nil
 // sink is a no-op.
 func WithInvalidator(w WriteInvalidator) Option {
@@ -453,9 +477,15 @@ func WithInvalidator(w WriteInvalidator) Option {
 }
 
 // WithTaxonomy wires the tags/classes/i18n write-after sink. A nil writer skips
-// it (the actor row itself is still persisted).
+// it (the actor row itself is still persisted). When the writer also implements
+// TaxonomyReader, the same object serves the Detail read path.
 func WithTaxonomy(w TaxonomyWriter) Option {
-	return func(m *Manager) { m.taxonomy = w }
+	return func(m *Manager) {
+		m.taxonomy = w
+		if r, ok := w.(TaxonomyReader); ok {
+			m.taxonomyReader = r
+		}
+	}
 }
 
 // NewManager returns a Manager over the given store. A nil store must not be
@@ -493,6 +523,13 @@ func (m *Manager) Detail(ctx context.Context, id int32) (*Actor, error) {
 	}
 	if a == nil {
 		return nil, ErrNotFound
+	}
+	if m.taxonomyReader != nil {
+		tags, classes, i18n, rerr := m.taxonomyReader.ReadActorTaxonomy(ctx, id)
+		if rerr != nil {
+			return nil, rerr
+		}
+		a.Tags, a.Classes, a.I18n = tags, classes, i18n
 	}
 	return a, nil
 }
@@ -649,6 +686,11 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 		row.Blurb = truncateRunes(strings.Join(strings.Fields(row.Content), " "), 100)
 	}
 
+	i18nRows, err := m.normalizeI18n(in.I18n)
+	if err != nil {
+		return nil, err
+	}
+
 	if isNew {
 		row.CreatedAt = m.now()
 		row.UpdatedAt = row.CreatedAt
@@ -656,7 +698,9 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 		if err != nil {
 			return nil, err
 		}
-		m.writeTaxonomy(ctx, created.ID, in)
+		if err := m.writeTaxonomy(ctx, created.ID, in.Tags, in.Classes, i18nRows); err != nil {
+			return nil, err
+		}
 		m.afterWrite(ctx, created.ID, created.TypeID)
 		return created, nil
 	}
@@ -674,19 +718,114 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	if updated == nil {
 		return nil, ErrNotFound
 	}
-	m.writeTaxonomy(ctx, updated.ID, in)
+	if err := m.writeTaxonomy(ctx, updated.ID, in.Tags, in.Classes, i18nRows); err != nil {
+		return nil, err
+	}
 	m.afterWrite(ctx, updated.ID, updated.TypeID)
 	return updated, nil
 }
 
 // writeTaxonomy writes the actor's tags/classes/i18n after the row is persisted
-// (v11 ActorService::save tail: tagService.attachIds + klassService.attachIds +
-// i18nRepository.write). A nil writer or empty input is a no-op.
-func (m *Manager) writeTaxonomy(ctx context.Context, id int32, in Input) {
-	if m.taxonomy == nil || (len(in.Tags) == 0 && len(in.Classes) == 0 && len(in.I18n) == 0) {
-		return
+// (v11 ActorService::persist tail: tagService.attachIds + klassService.attachIds
+// + i18nRepository.write). A nil writer is a no-op; a configured writer is
+// always called so tags/classes empty lists clear existing rows (v11 replace
+// semantics).
+func (m *Manager) writeTaxonomy(ctx context.Context, id int32, tags, classes []string, i18n []I18nRow) error {
+	if m.taxonomy == nil {
+		return nil
 	}
-	_ = m.taxonomy.WriteActorTaxonomy(ctx, id, in.Tags, in.Classes, in.I18n)
+	return m.taxonomy.WriteActorTaxonomy(ctx, id, tags, classes, i18n)
+}
+
+// actorI18nFields is the actor_i18n translatable field whitelist (v11
+// ActorService::I18N_FIELDS).
+var actorI18nFields = map[string]bool{
+	"name": true, "alias": true, "blurb": true, "content": true,
+	"area": true, "birth_area": true, "starsign": true, "school": true,
+	"remarks": true, "works": true, "tag": true, "class": true,
+}
+
+// actorContentMaxBytes caps actor_i18n.content at TEXT (65535 bytes, v11
+// ActorService::CONTENT_MAX_BYTES). All other fields are VARCHAR(255) (remarks
+// included via I18N_MAX_LENGTH_OVERRIDES).
+const actorContentMaxBytes = 65535
+
+// normalizeI18n validates and normalizes the raw actor_i18n payload
+// (map[lang] -> fields map or null), mirroring v11 ContentI18nRepository::
+// normalize for actor_i18n. A null entry becomes a Delete-marked row (issue
+// #790); a non-default, unsupported language, an unknown field, a non-string
+// value, a length overrun or a disallowed format character is rejected. The
+// default language (zh-Hans) is never stored in actor_i18n.
+func (m *Manager) normalizeI18n(raw map[string]any) ([]I18nRow, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	out := make([]I18nRow, 0, len(raw))
+	for lang, entry := range raw {
+		if !i18n.IsSupported(lang) || lang == i18n.LangDefault {
+			return nil, ErrValidationFailed
+		}
+		if entry == nil {
+			out = append(out, I18nRow{Lang: lang, Delete: true})
+			continue
+		}
+		fields, ok := entry.(map[string]any)
+		if !ok {
+			return nil, ErrValidationFailed
+		}
+		for key := range fields {
+			if !actorI18nFields[key] {
+				return nil, ErrValidationFailed
+			}
+		}
+
+		row := I18nRow{Lang: lang}
+		for _, f := range []struct {
+			key string
+			dst *string
+		}{
+			{"name", &row.Name}, {"alias", &row.Alias}, {"blurb", &row.Blurb},
+			{"content", &row.Content}, {"area", &row.Area}, {"birth_area", &row.BirthArea},
+			{"starsign", &row.Starsign}, {"school", &row.School}, {"remarks", &row.Remarks},
+			{"works", &row.Works}, {"tag", &row.Tag}, {"class", &row.Class},
+		} {
+			rawVal := presentOrDefault(fields, f.key)
+			s, ok := rawVal.(string)
+			if !ok {
+				return nil, ErrValidationFailed
+			}
+			if f.key == "content" {
+				if len(s) > actorContentMaxBytes {
+					return nil, ErrValidationFailed
+				}
+				if m.purify != nil {
+					s = m.purify(s)
+				}
+			} else {
+				s = strings.Trim(s, phpTrimChars)
+				if utf8.RuneCountInString(s) > 255 || hasDisallowedChar(s) {
+					return nil, ErrValidationFailed
+				}
+			}
+			*f.dst = s
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+// presentOrDefault mirrors v11 ContentI18nRepository::presentOrDefault: an
+// absent key yields the empty string; a key present with an explicit null
+// (JSON null → nil) is rejected.
+func presentOrDefault(fields map[string]any, key string) any {
+	v, present := fields[key]
+	if !present {
+		return ""
+	}
+	if v == nil {
+		return nil
+	}
+	return v
 }
 
 // afterWrite fires the write-after invalidation for a committed create/update

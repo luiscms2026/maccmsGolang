@@ -81,7 +81,7 @@ func RenderDetail(w io.Writer, m page.Model) error {
 	if m.Data.Actors != nil {
 		p.SiteName = m.Data.Actors.SiteName
 		p.Lang = m.Data.Actors.Lang
-		p.Keywords = m.Data.Actors.Keywords
+		p.Keywords = firstNonEmpty(m.Keywords, m.Data.Actors.Keywords)
 		p.Alternates = detailAlternates(m.Data.Actors.Alternates)
 		if m.Data.Actors.Actor != nil {
 			p.Actor = detailActor(*m.Data.Actors.Actor)

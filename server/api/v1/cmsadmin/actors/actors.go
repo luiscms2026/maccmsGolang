@@ -52,7 +52,6 @@ import (
 	"math"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
@@ -215,47 +214,50 @@ func toListItemDTO(it actorsvc.ListItem) actorListItemDTO {
 // Actor schema). tags/classes/i18n are left out: they need cross-table/cross-
 // service wiring not present in this slice.
 type actorDetailDTO struct {
-	ID         int32   `json:"id"`
-	TypeID     int32   `json:"type_id"`
-	TypeID1    int32   `json:"type_id_1"`
-	Name       string  `json:"name"`
-	En         string  `json:"en"`
-	Alias      string  `json:"alias"`
-	Status     int8    `json:"status"`
-	IsLocked   int8    `json:"is_locked"`
-	Letter     string  `json:"letter"`
-	Sex        string  `json:"sex"`
-	Color      string  `json:"color"`
-	Pic        string  `json:"pic"`
-	Blurb      string  `json:"blurb"`
-	Remarks    string  `json:"remarks"`
-	Area       string  `json:"area"`
-	Height     string  `json:"height"`
-	Weight     string  `json:"weight"`
-	Birthday   string  `json:"birthday"`
-	BirthArea  string  `json:"birth_area"`
-	Blood      string  `json:"blood"`
-	Starsign   string  `json:"starsign"`
-	School     string  `json:"school"`
-	Works      string  `json:"works"`
-	Level      int8    `json:"level"`
-	Hits       int32   `json:"hits"`
-	HitsDay    int32   `json:"hits_day"`
-	HitsWeek   int32   `json:"hits_week"`
-	HitsMonth  int32   `json:"hits_month"`
-	Score      float64 `json:"score"`
-	ScoreAll   int32   `json:"score_all"`
-	ScoreNum   int32   `json:"score_num"`
-	Up         int32   `json:"up"`
-	Down       int32   `json:"down"`
-	Tpl        string  `json:"tpl"`
-	JumpURL    string  `json:"jump_url"`
-	Content    string  `json:"content"`
-	HitsAt     *string `json:"hits_at"`
-	MadeAt     *string `json:"made_at"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
-	RecycledAt *string `json:"recycled_at"`
+	ID         int32                        `json:"id"`
+	TypeID     int32                        `json:"type_id"`
+	TypeID1    int32                        `json:"type_id_1"`
+	Name       string                       `json:"name"`
+	En         string                       `json:"en"`
+	Alias      string                       `json:"alias"`
+	Status     int8                         `json:"status"`
+	IsLocked   int8                         `json:"is_locked"`
+	Letter     string                       `json:"letter"`
+	Sex        string                       `json:"sex"`
+	Color      string                       `json:"color"`
+	Pic        string                       `json:"pic"`
+	Blurb      string                       `json:"blurb"`
+	Remarks    string                       `json:"remarks"`
+	Area       string                       `json:"area"`
+	Height     string                       `json:"height"`
+	Weight     string                       `json:"weight"`
+	Birthday   string                       `json:"birthday"`
+	BirthArea  string                       `json:"birth_area"`
+	Blood      string                       `json:"blood"`
+	Starsign   string                       `json:"starsign"`
+	School     string                       `json:"school"`
+	Works      string                       `json:"works"`
+	Level      int8                         `json:"level"`
+	Hits       int32                        `json:"hits"`
+	HitsDay    int32                        `json:"hits_day"`
+	HitsWeek   int32                        `json:"hits_week"`
+	HitsMonth  int32                        `json:"hits_month"`
+	Score      float64                      `json:"score"`
+	ScoreAll   int32                        `json:"score_all"`
+	ScoreNum   int32                        `json:"score_num"`
+	Up         int32                        `json:"up"`
+	Down       int32                        `json:"down"`
+	Tpl        string                       `json:"tpl"`
+	JumpURL    string                       `json:"jump_url"`
+	Content    string                       `json:"content"`
+	HitsAt     *string                      `json:"hits_at"`
+	MadeAt     *string                      `json:"made_at"`
+	CreatedAt  string                       `json:"created_at"`
+	UpdatedAt  string                       `json:"updated_at"`
+	RecycledAt *string                      `json:"recycled_at"`
+	Tags       []string                     `json:"tags"`
+	Classes    []string                     `json:"classes"`
+	I18n       map[string]map[string]string `json:"i18n"`
 }
 
 func toDetailDTO(a actorsvc.Actor) actorDetailDTO {
@@ -301,7 +303,31 @@ func toDetailDTO(a actorsvc.Actor) actorDetailDTO {
 		CreatedAt:  a.CreatedAt.Format(timeLayout),
 		UpdatedAt:  a.UpdatedAt.Format(timeLayout),
 		RecycledAt: formatTimePtr(a.RecycledAt),
+		Tags:       a.Tags,
+		Classes:    a.Classes,
+		I18n:       i18nToMap(a.I18n),
 	}
+}
+
+// i18nToMap flattens the actor_i18n rows into the v11 detail shape
+// {lang: {field: value, ...}} (all 12 fields, v11 ContentI18nRepository::format).
+func i18nToMap(rows []actorsvc.I18nRow) map[string]map[string]string {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]string, len(rows))
+	for _, r := range rows {
+		if r.Delete {
+			continue
+		}
+		out[r.Lang] = map[string]string{
+			"name": r.Name, "alias": r.Alias, "blurb": r.Blurb, "content": r.Content,
+			"area": r.Area, "birth_area": r.BirthArea, "starsign": r.Starsign,
+			"school": r.School, "remarks": r.Remarks, "works": r.Works,
+			"tag": r.Tag, "class": r.Class,
+		}
+	}
+	return out
 }
 
 // ——— handlers ———
@@ -684,7 +710,7 @@ func (a *ActorsApi) parseWriteInput(c *gin.Context) (actorsvc.Input, bool) {
 		in.MadeAt = opt
 	}
 	if v, present := body["tags"]; present {
-		list, ok := parseNameList(v)
+		list, ok := parseNameList(v, actorsvc.MaxTags)
 		if !ok {
 			a.invalid(c)
 			return in, false
@@ -692,7 +718,7 @@ func (a *ActorsApi) parseWriteInput(c *gin.Context) (actorsvc.Input, bool) {
 		in.Tags = list
 	}
 	if v, present := body["classes"]; present {
-		list, ok := parseNameList(v)
+		list, ok := parseNameList(v, actorsvc.MaxClasses)
 		if !ok {
 			a.invalid(c)
 			return in, false
@@ -700,21 +726,22 @@ func (a *ActorsApi) parseWriteInput(c *gin.Context) (actorsvc.Input, bool) {
 		in.Classes = list
 	}
 	if v, present := body["i18n"]; present {
-		rows, ok := parseI18nRows(v)
+		obj, ok := v.(map[string]any)
 		if !ok {
 			a.invalid(c)
 			return in, false
 		}
-		in.I18n = rows
+		in.I18n = obj
 	}
 	return in, true
 }
 
-// parseNameList parses a tags/classes JSON array of strings (bounded), trimming
-// empty entries. A non-array is invalid.
-func parseNameList(v any) ([]string, bool) {
+// parseNameList parses a tags/classes JSON array of strings, bounded to max
+// entries (v11 ActorService::normalizeNameList: a list, ≤ max, each item a
+// string). A non-array or over-long list is invalid.
+func parseNameList(v any, max int) ([]string, bool) {
 	arr, ok := v.([]any)
-	if !ok {
+	if !ok || len(arr) > max {
 		return nil, false
 	}
 	out := make([]string, 0, len(arr))
@@ -723,46 +750,7 @@ func parseNameList(v any) ([]string, bool) {
 		if !ok {
 			return nil, false
 		}
-		s = strings.TrimSpace(s)
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	return out, true
-}
-
-// parseI18nRows parses the i18n JSON object {lang: {field: value, ...}} into
-// actorsvc.I18nRow. Unknown/empty langs and non-string values are rejected.
-func parseI18nRows(v any) ([]actorsvc.I18nRow, bool) {
-	obj, ok := v.(map[string]any)
-	if !ok {
-		return nil, false
-	}
-	out := make([]actorsvc.I18nRow, 0, len(obj))
-	for lang, raw := range obj {
-		fields, ok := raw.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		row := actorsvc.I18nRow{Lang: lang}
-		for _, f := range []struct {
-			key string
-			dst *string
-		}{
-			{"name", &row.Name}, {"alias", &row.Alias}, {"blurb", &row.Blurb},
-			{"content", &row.Content}, {"area", &row.Area}, {"birth_area", &row.BirthArea},
-			{"starsign", &row.Starsign}, {"school", &row.School}, {"remarks", &row.Remarks},
-			{"works", &row.Works}, {"tag", &row.Tag}, {"class", &row.Class},
-		} {
-			if fv, present := fields[f.key]; present {
-				s, ok := fv.(string)
-				if !ok {
-					return nil, false
-				}
-				*f.dst = s
-			}
-		}
-		out = append(out, row)
+		out = append(out, s)
 	}
 	return out, true
 }

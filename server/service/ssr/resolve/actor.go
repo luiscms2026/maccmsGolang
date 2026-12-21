@@ -39,6 +39,7 @@ type ActorCard struct {
 	Blurb     string   `json:"blurb,omitempty"`
 	Content   string   `json:"content,omitempty"`
 	Classes   []string `json:"classes,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
 	Area      string   `json:"area,omitempty"`
 	Year      string   `json:"year,omitempty"`
 	VodName   string   `json:"vod_name,omitempty"`

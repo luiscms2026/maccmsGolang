@@ -375,3 +375,13 @@ func totalPages(total int64, perPage int) int {
 	}
 	return int((total + int64(perPage) - 1) / int64(perPage))
 }
+
+// langPrefix returns the leading language segment for a non-default language
+// ("" for the default language), so card/related/role links on a `/en/actor`
+// page keep the same language prefix (v11 LangPrefixedLinks, issue #1165).
+func (s *Service) langPrefix(lang string) string {
+	if lang == "" || lang == s.cfg.defaultLang() {
+		return ""
+	}
+	return "/" + lang
+}

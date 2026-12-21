@@ -31,7 +31,9 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachestore"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/domains"
@@ -146,6 +148,18 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 			PopedomFilter: snapshot.PopedomFilter,
 		})
 		resolveService = resolveService.WithLicenses(issuer)
+
+		// Read gate (v11 PageCacheGate read half): the resolve side replays a
+		// cache hit without reaching the SSR renderer, so cached pages are
+		// actually served (and BumpDomain can invalidate them). The reader is
+		// the same Valkey + prefix the cachewrite store uses.
+		reader := cachestore.NewRedis(valkey, cachestore.Config{
+			Enabled:                 snapshot.PageCache.Enabled,
+			DisableForAuthenticated: snapshot.PageCache.DisableForAuthenticated,
+			Prefix:                  prefix,
+		})
+		gate := cachegate.New(cachegate.Config{Policy: policy, Reader: reader})
+		resolveService = resolveService.WithGate(gate)
 	}
 
 	cacheService := cachewrite.New(cachewrite.Config{
@@ -495,9 +509,40 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 		EnabledLangs: snapshot.Langs,
 	}).WithAccessPolicy(policy).WithShowGate(gate)
 
+	seoName, seoKey, seoDes := loadActorSeo(context.Background(), db)
 	return actorwire.New(svc, identity, memberTokenSource, actorwire.Meta{
 		SiteName:     snapshot.SiteName,
 		DefaultLang:  cfg.DefaultLang,
 		EnabledLangs: snapshot.Langs,
+		ActorName:    seoName,
+		ActorKey:     seoKey,
+		ActorDes:     seoDes,
 	}), nil
+}
+
+// loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the
+// `config` table (actor_name / actor_key / actor_des), falling back to empty
+// (the Resolver then uses the factory defaults).
+func loadActorSeo(ctx context.Context, db *gorm.DB) (name, key, des string) {
+	if db == nil {
+		return "", "", ""
+	}
+	var rows []urlRuleConfigRow
+	if err := db.WithContext(ctx).Table("config").
+		Select("name", "value").
+		Where("scope = ? AND name IN ?", "seo", []string{"actor_name", "actor_key", "actor_des"}).
+		Find(&rows).Error; err != nil {
+		return "", "", ""
+	}
+	for _, r := range rows {
+		switch r.Name {
+		case "actor_name":
+			name = strValue(r.Value)
+		case "actor_key":
+			key = strValue(r.Value)
+		case "actor_des":
+			des = strValue(r.Value)
+		}
+	}
+	return name, key, des
 }

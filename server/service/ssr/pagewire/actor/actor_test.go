@@ -89,7 +89,7 @@ func TestResolverBuildPages(t *testing.T) {
 		},
 		Items: []resolve.ActorCard{{ID: 1, Name: "张三"}},
 	})
-	if listPage.Template != "default/actor/index" || listPage.Title != "演员 - 测试站" || listPage.Canonical != "/actor" {
+	if listPage.Template != "default/actor/index" || listPage.Title != "演员首页 - 测试站" || listPage.Canonical != "/actor" {
 		t.Fatalf("list page = %+v, want template/title/canonical", listPage)
 	}
 
@@ -381,6 +381,13 @@ var resolverTables = map[string]string{
 	)`,
 	"class": `CREATE TABLE class (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT '', mid INTEGER NOT NULL DEFAULT 0
+	)`,
+	"content_tag": `CREATE TABLE content_tag (
+		mid INTEGER NOT NULL, rid INTEGER NOT NULL, tag_id INTEGER NOT NULL, sort INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (mid, rid, tag_id)
+	)`,
+	"tag": `CREATE TABLE tag (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT ''
 	)`,
 	"config": `CREATE TABLE config (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL DEFAULT '',

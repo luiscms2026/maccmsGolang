@@ -83,7 +83,13 @@ export function emptyForm() {
     jump_url: '',
     content: '',
     made_at: '',
-    status: 0
+    status: 0,
+    // v11 ActorWriteRequest tags/classes name lists and the actor_i18n map
+    // (lang -> {field: value}). tags/classes are comma-edited in the UI and
+    // submitted as arrays; i18n is submitted as the lang map.
+    tags: [],
+    classes: [],
+    i18n: {}
   }
 }
 
@@ -97,6 +103,10 @@ export function fromDetail(detail) {
     const v = detail[key]
     if (key === 'made_at' && (v === null || v === undefined)) {
       f[key] = ''
+    } else if (key === 'tags' || key === 'classes') {
+      f[key] = Array.isArray(v) ? v.slice() : []
+    } else if (key === 'i18n') {
+      f[key] = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
     } else if (key === 'level' || key === 'is_locked' || key === 'status' || key === 'type_id') {
       f[key] = v === null || v === undefined ? '' : Number(v)
     } else {
@@ -203,6 +213,8 @@ export function validateForm(form, { isCreate = false } = {}) {
 // buildPayload assembles the POST/PUT body from a form. Scalar strings are
 // trimmed; int fields are numbers; `made_at` is omitted when empty; `type_id`
 // is omitted when empty (the backend keeps the current value on update).
+// tags/classes are submitted as arrays of trimmed names; i18n is submitted as
+// the lang map verbatim (empty entries are omitted).
 export function buildPayload(form, { isCreate = false } = {}) {
   const payload = {}
   for (const key of ['name', 'en', 'alias', 'sex', 'color', 'pic', 'blurb', 'remarks', 'area', 'height', 'weight', 'birthday', 'birth_area', 'blood', 'starsign', 'school', 'works', 'letter', 'tpl', 'jump_url', 'content']) {
@@ -214,6 +226,13 @@ export function buildPayload(form, { isCreate = false } = {}) {
   }
   if (form.type_id !== '' && form.type_id !== null && form.type_id !== undefined) {
     payload.type_id = Number(form.type_id)
+  }
+  const tags = Array.isArray(form.tags) ? form.tags.map((s) => String(s ?? '').trim()).filter((s) => s !== '') : []
+  const classes = Array.isArray(form.classes) ? form.classes.map((s) => String(s ?? '').trim()).filter((s) => s !== '') : []
+  payload.tags = tags
+  payload.classes = classes
+  if (form.i18n && typeof form.i18n === 'object' && !Array.isArray(form.i18n) && Object.keys(form.i18n).length > 0) {
+    payload.i18n = form.i18n
   }
   const madeAt = String(form.made_at ?? '')
   if (madeAt !== '') {

@@ -26,6 +26,7 @@ import (
 	"errors"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
@@ -71,7 +72,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		Lang:        a.Lang,
 		Base:        indexBase(m.Canonical, a.Lang),
 		Query:       a.ListQuery,
-		Items:       indexItems(a.Items),
+		Items:       indexItems(a.Items, indexBase(m.Canonical, a.Lang)),
 		Pager: actorindex.Pager{
 			Page:       a.Pagination.Page,
 			TotalPages: a.Pagination.TotalPages,
@@ -149,11 +150,18 @@ func detailAlternates(as []page.ActorAlternate) []actordetail.Alternate {
 	return out
 }
 
-func indexItems(items []page.ActorCard) []actorindex.Item {
+func indexItems(items []page.ActorCard, base string) []actorindex.Item {
 	out := make([]actorindex.Item, 0, len(items))
 	for _, c := range items {
+		u := c.URL
+		if u == "" && c.ID > 0 {
+			// v11 default theme vod_box mid=8: url_actor(id) — the actor detail
+			// path under the factory url_rule (the server leaves the list-card
+			// URL empty so themes pick their own target).
+			u = base + "/" + strconv.FormatInt(c.ID, 10) + ".html"
+		}
 		out = append(out, actorindex.Item{
-			Item:    page.Item{Title: c.Name, URL: c.URL},
+			Item:    page.Item{Title: c.Name, URL: u},
 			Remarks: c.Remarks,
 			Sub:     c.Sub,
 			Thumb:   thumb(c),

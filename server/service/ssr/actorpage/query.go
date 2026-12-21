@@ -1,6 +1,7 @@
 package actorpage
 
 import (
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,30 +85,41 @@ func newRawValues(q map[string][]string) rawValues {
 }
 
 // parseListQuery validates and normalizes the actor list query, mirroring
-// ActorPublicService::assertNoUnknownKeys + normalizeFilters + queryInt. An
-// unknown key or an out-of-range value yields ErrValidationFailed (422). It
-// also reports isShow — whether the request carries a non-paging filter
-// parameter (v11 isShowRequest), which drives the show verification wall.
+// ActorPublicService::assertNoUnknownKeys + ActorPublicListValidate +
+// normalizeFilters + queryInt. An unknown key or an out-of-range value yields
+// ErrValidationFailed (422). It also reports isShow — whether the request
+// carries a non-paging filter parameter (v11 isShowRequest), which drives the
+// show verification wall.
 func parseListQuery(q rawValues) (lq listQuery, isShow bool, err error) {
+	// issue #1409: v10 `by`/`order` aliases → v11 `order`/`sort` before any
+	// validation (ContentListQuery::normalizeV10ListParams).
+	q = normalizeV10Params(q)
+
 	for k := range q {
 		if !pageQueryKeySet[k] {
 			return listQuery{}, false, ErrValidationFailed
 		}
 	}
 
-	// page / per_page are v11 queryInt (unchecked cast), but the validate
-	// layer already bounds them: page 1..1e9, per_page 1..100.
-	page := intValue(q, "page", 1)
-	if page < 1 || page > pageMax {
+	// page / per_page: v11 integer|egt:1|elt:PAGE_MAX and integer|between:1,100
+	// (a non-integer value is 422, not a silent default).
+	page, ok := strictInt(q, "page", 1)
+	if !ok || page < 1 || page > pageMax {
 		return listQuery{}, false, ErrValidationFailed
 	}
-	perPage := intValue(q, "per_page", listPerPageDefault)
-	if perPage < 1 || perPage > listPerPageMax {
+	perPage, ok := strictInt(q, "per_page", listPerPageDefault)
+	if !ok || perPage < 1 || perPage > listPerPageMax {
 		return listQuery{}, false, ErrValidationFailed
 	}
 
-	order := orderValue(q, "order")
-	sortDir := sortValue(q, "sort")
+	order, ok := orderValue(q, "order")
+	if !ok {
+		return listQuery{}, false, ErrValidationFailed
+	}
+	sortDir, ok := sortValue(q, "sort")
+	if !ok {
+		return listQuery{}, false, ErrValidationFailed
+	}
 
 	lq = listQuery{
 		Page:    page,
@@ -116,16 +128,15 @@ func parseListQuery(q rawValues) (lq listQuery, isShow bool, err error) {
 		Sort:    sortDir,
 	}
 
-	// type_id (v11 normalizeFilters: (int) value).
-	if v, ok := nonEmptyScalar(q, "type_id"); ok {
+	// type_id (v11 integer|gt:0): absent → no filter, present must be a
+	// positive integer; 0/negative/non-integer is 422.
+	if v, present := q["type_id"]; present {
 		n, convErr := strconv.ParseUint(v, 10, 16)
-		if convErr != nil {
+		if convErr != nil || n == 0 {
 			return listQuery{}, false, ErrValidationFailed
 		}
-		if n > 0 {
-			u := uint16(n)
-			lq.TypeID = &u
-		}
+		u := uint16(n)
+		lq.TypeID = &u
 	}
 
 	// wd: trimmed, only when non-empty after trim.
@@ -145,10 +156,21 @@ func parseListQuery(q rawValues) (lq listQuery, isShow bool, err error) {
 		lq.Tag = &v
 	}
 
-	// letter: v10 comma IN, "0-9" -> 0..9, otherwise uppercase terms.
-	lq.Letters = parseLetter(q)
-	// level: "all" -> 1..9, otherwise int IN terms (deduped).
-	lq.Levels = parseLevels(q)
+	// letter / level: v11 ActorPublicListValidate regex (a non-matching value
+	// is 422, never silently dropped).
+	if v, ok := q["letter"]; ok && v != "" {
+		if !v10LetterRegex.MatchString(v) {
+			return listQuery{}, false, ErrValidationFailed
+		}
+		lq.Letters = parseLetter(q)
+	}
+	if v, ok := q["level"]; ok && v != "" {
+		if !v10LevelRegex.MatchString(v) {
+			return listQuery{}, false, ErrValidationFailed
+		}
+		lq.Levels = parseLevels(q)
+	}
+
 	// ids: comma-separated positive ids (all/empty -> nil; no valid -> empty).
 	lq.IDs = parseIDs(q)
 	// area / blood / starsign: comma IN.
@@ -170,6 +192,35 @@ func parseListQuery(q rawValues) (lq listQuery, isShow bool, err error) {
 	}
 
 	return lq, isShow, nil
+}
+
+// v10LetterRegex / v10LevelRegex mirror v11 ActorPublicListValidate::regex.
+var (
+	v10LetterRegex = regexp.MustCompile(`^(?:0[-~,]9|[A-Za-z0-9](?:,[A-Za-z0-9]){0,49})$`)
+	v10LevelRegex  = regexp.MustCompile(`^(?:all|[0-9](?:,[0-9]){0,9})$`)
+)
+
+// normalizeV10Params applies v11 ContentListQuery::normalizeV10ListParams: a
+// v10 `order` value of asc/desc is the sort direction (→ `sort`), and a v10
+// `by` value is the order field (→ `order`).
+func normalizeV10Params(q rawValues) rawValues {
+	if v, ok := q["order"]; ok {
+		orderRaw := strings.ToLower(strings.TrimSpace(v))
+		if orderRaw == "asc" || orderRaw == "desc" {
+			if _, has := q["sort"]; !has {
+				q["sort"] = orderRaw
+			}
+			delete(q, "order")
+		}
+	}
+	if v, ok := q["by"]; ok {
+		by := strings.TrimSpace(v)
+		if by != "" {
+			q["order"] = strings.ToLower(by)
+		}
+		delete(q, "by")
+	}
+	return q
 }
 
 // listQueryMap builds the v11 listQuery(map) — the whitelisted, non-paging,
@@ -235,47 +286,50 @@ func urlQueryEscape(s string) string {
 	return b.String()
 }
 
-// orderValue maps the v11 order param to the actor order column key, falling
-// back to "time" for unknown values (ContentListOrder::order). duration/
-// episodes are vod-only and fall back to time for actor, matching v11
-// ContentListOrder::apply's non-vod branch.
-func orderValue(q rawValues, key string) string {
+// orderValue maps the v11 order param to the actor order column key. v11
+// ActorPublicListValidate restricts it to the known set (ContentListOrder::
+// order); an unknown value is 422, not a fallback.
+func orderValue(q rawValues, key string) (string, bool) {
 	v, ok := q[key]
 	if !ok || v == "" {
-		return "time"
+		return "time", true
 	}
 	switch v {
-	case "rnd":
-		return "rnd"
-	case "time", "time_add", "id", "hits", "hits_day", "hits_week",
+	case "rnd", "time", "time_add", "id", "hits", "hits_day", "hits_week",
 		"hits_month", "score", "up", "down", "level":
-		return v
+		return v, true
 	default:
-		return "time"
+		return "", false
 	}
 }
 
-// sortValue mirrors ContentListOrder::sort: only "asc" is honoured, anything
-// else (including "desc" and empty) is "desc".
-func sortValue(q rawValues, key string) string {
-	if v, ok := q[key]; ok && v == "asc" {
-		return "asc"
-	}
-	return "desc"
-}
-
-// intValue mirrors v11 queryInt (PHP cast): absent -> default, otherwise the
-// integer value of the first scalar.
-func intValue(q rawValues, key string, def int) int {
+// sortValue mirrors v11 ActorPublicListValidate 'sort' in:asc,desc. Only asc/
+// desc are accepted; anything else (or empty) defaults to desc when absent,
+// but a present non-asc/desc value is 422.
+func sortValue(q rawValues, key string) (string, bool) {
 	v, ok := q[key]
-	if !ok {
-		return def
+	if !ok || v == "" {
+		return "desc", true
+	}
+	if v == "asc" || v == "desc" {
+		return v, true
+	}
+	return "", false
+}
+
+// strictInt mirrors v11 integer validation (ActorPublicListValidate): an absent
+// key yields def; a present key must parse as a base-10 integer, otherwise ok
+// is false (422).
+func strictInt(q rawValues, key string, def int) (int, bool) {
+	v, ok := q[key]
+	if !ok || v == "" {
+		return def, true
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil {
-		return def
+		return 0, false
 	}
-	return n
+	return n, true
 }
 
 // nonEmptyScalar reports whether key is present with a non-empty scalar value

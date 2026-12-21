@@ -2,6 +2,7 @@ package actor
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -126,31 +127,38 @@ func (w *gormTaxonomyWriter) attachClasses(tx *gorm.DB, actorID int32, classes [
 // actorI18nRow is the actor_i18n columns the write touches (I18N_FIELDS + the
 // bookkeeping status/source).
 type actorI18nRow struct {
-	ActorID   int32  `gorm:"column:actor_id;primaryKey"`
-	Lang      string `gorm:"column:lang;primaryKey"`
-	Name      string `gorm:"column:name"`
-	Alias     string `gorm:"column:alias"`
-	Blurb     string `gorm:"column:blurb"`
-	Content   string `gorm:"column:content"`
-	Area      string `gorm:"column:area"`
-	BirthArea string `gorm:"column:birth_area"`
-	Starsign  string `gorm:"column:starsign"`
-	School    string `gorm:"column:school"`
-	Remarks   string `gorm:"column:remarks"`
-	Works     string `gorm:"column:works"`
-	Tag       string `gorm:"column:tag"`
-	Class     string `gorm:"column:class"`
-	Status    int8   `gorm:"column:status"`
-	Source    string `gorm:"column:source"`
-	UpdatedAt int64  `gorm:"column:updated_at;autoUpdateTime:false"`
+	ActorID   int32     `gorm:"column:actor_id;primaryKey"`
+	Lang      string    `gorm:"column:lang;primaryKey"`
+	Name      string    `gorm:"column:name"`
+	Alias     string    `gorm:"column:alias"`
+	Blurb     string    `gorm:"column:blurb"`
+	Content   string    `gorm:"column:content"`
+	Area      string    `gorm:"column:area"`
+	BirthArea string    `gorm:"column:birth_area"`
+	Starsign  string    `gorm:"column:starsign"`
+	School    string    `gorm:"column:school"`
+	Remarks   string    `gorm:"column:remarks"`
+	Works     string    `gorm:"column:works"`
+	Tag       string    `gorm:"column:tag"`
+	Class     string    `gorm:"column:class"`
+	Status    int8      `gorm:"column:status"`
+	Source    string    `gorm:"column:source"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
 }
 
 func (actorI18nRow) TableName() string { return "actor_i18n" }
 
 // upsertI18n upserts the actor_i18n rows (v11 ContentI18nRepository::write:
-// insert or update per (actor_id, lang), never deleting rows for absent langs).
+// insert or update per (actor_id, lang); a Delete-marked lang is removed
+// (issue #790), and languages absent from i18n are never touched).
 func (w *gormTaxonomyWriter) upsertI18n(tx *gorm.DB, actorID int32, i18n []I18nRow) error {
 	for _, r := range i18n {
+		if r.Delete {
+			if err := tx.Where("actor_id = ? AND lang = ?", actorID, r.Lang).Delete(&actorI18nRow{}).Error; err != nil {
+				return err
+			}
+			continue
+		}
 		row := actorI18nRow{
 			ActorID: actorID, Lang: r.Lang,
 			Name: r.Name, Alias: r.Alias, Blurb: r.Blurb, Content: r.Content,
@@ -171,4 +179,47 @@ func (w *gormTaxonomyWriter) upsertI18n(tx *gorm.DB, actorID int32, i18n []I18nR
 var i18nUpdateColumns = []string{
 	"name", "alias", "blurb", "content", "area", "birth_area", "starsign",
 	"school", "remarks", "works", "tag", "class", "status", "source", "updated_at",
+}
+
+// ReadActorTaxonomy reads the actor's persisted tags / classes / i18n (ordered
+// by content_tag/content_class sort). A nil db returns empty slices (no-op).
+func (w *gormTaxonomyWriter) ReadActorTaxonomy(ctx context.Context, actorID int32) ([]string, []string, []I18nRow, error) {
+	if w.db == nil {
+		return nil, nil, nil, nil
+	}
+	db := w.db.WithContext(ctx)
+
+	var tags []string
+	if err := db.Table("content_tag").
+		Select("tag.name").
+		Joins("JOIN tag ON tag.id = content_tag.tag_id").
+		Where("content_tag.mid = ? AND content_tag.rid = ?", MID, actorID).
+		Order("content_tag.sort ASC").
+		Pluck("tag.name", &tags).Error; err != nil {
+		return nil, nil, nil, err
+	}
+
+	var classes []string
+	if err := db.Table("content_class").
+		Select("class.name").
+		Joins("JOIN class ON class.id = content_class.class_id").
+		Where("content_class.mid = ? AND content_class.rid = ?", MID, actorID).
+		Order("content_class.sort ASC").
+		Pluck("class.name", &classes).Error; err != nil {
+		return nil, nil, nil, err
+	}
+
+	var rows []actorI18nRow
+	if err := db.Where("actor_id = ?", actorID).Find(&rows).Error; err != nil {
+		return nil, nil, nil, err
+	}
+	i18n := make([]I18nRow, 0, len(rows))
+	for _, r := range rows {
+		i18n = append(i18n, I18nRow{
+			Lang: r.Lang, Name: r.Name, Alias: r.Alias, Blurb: r.Blurb, Content: r.Content,
+			Area: r.Area, BirthArea: r.BirthArea, Starsign: r.Starsign, School: r.School,
+			Remarks: r.Remarks, Works: r.Works, Tag: r.Tag, Class: r.Class,
+		})
+	}
+	return tags, classes, i18n, nil
 }

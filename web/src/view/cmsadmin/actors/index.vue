@@ -328,6 +328,25 @@
               <el-input v-model="form.made_at" placeholder="YYYY-MM-DD HH:mm:ss" clearable />
             </el-form-item>
           </el-col>
+          <el-col :span="12">
+            <el-form-item label="标签" prop="tags">
+              <el-select v-model="form.tags" multiple filterable allow-create default-first-option placeholder="回车创建标签（最多 50）" style="width: 100%">
+                <el-option v-for="t in form.tags" :key="t" :label="t" :value="t" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="扩展分类" prop="classes">
+              <el-select v-model="form.classes" multiple filterable allow-create default-first-option placeholder="回车创建分类（最多 20）" style="width: 100%">
+                <el-option v-for="c in form.classes" :key="c" :label="c" :value="c" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="译文 (i18n)" prop="i18n">
+              <el-input v-model="i18nText" type="textarea" :rows="4" placeholder='{"en": {"name": "Actor", "blurb": "..."}}' />
+            </el-form-item>
+          </el-col>
         </el-row>
       </el-form>
       <template #footer>
@@ -424,6 +443,7 @@
   const editingId = ref(null)
   const form = reactive(emptyForm())
   const formRef = ref(null)
+  const i18nText = ref('')
 
   const formRules = {
     name: [{ required: true, message: '姓名不能为空', trigger: 'blur' }],
@@ -433,6 +453,7 @@
   const openCreate = () => {
     editingId.value = null
     Object.assign(form, emptyForm())
+    i18nText.value = '{}'
     dialogVisible.value = true
   }
 
@@ -442,6 +463,7 @@
     try {
       const detail = await fetchActorDetail(row.id)
       Object.assign(form, fromDetail(detail))
+      i18nText.value = JSON.stringify(form.i18n || {}, null, 2)
       dialogVisible.value = true
     } catch (err) {
       const e = classifyError(err)
@@ -452,11 +474,30 @@
   const onDialogClosed = () => {
     editingId.value = null
     Object.assign(form, emptyForm())
+    i18nText.value = '{}'
     formRef.value?.clearValidate()
   }
 
   const onSubmitForm = async () => {
     const isCreate = !editingId.value
+    // Parse the i18n JSON textarea into the form's i18n map before validation.
+    let i18n = {}
+    const rawI18n = i18nText.value.trim()
+    if (rawI18n !== '' && rawI18n !== '{}') {
+      try {
+        const parsed = JSON.parse(rawI18n)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          i18n = parsed
+        } else {
+          ElMessage.error('译文 (i18n) 必须是 JSON 对象')
+          return
+        }
+      } catch {
+        ElMessage.error('译文 (i18n) 不是合法 JSON')
+        return
+      }
+    }
+    form.i18n = i18n
     const check = validateForm(form, { isCreate })
     if (!check.ok) {
       ElMessage.error(check.errors[0].message)

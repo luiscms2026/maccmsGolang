@@ -138,6 +138,7 @@ var testTables = map[string]string{
 		mid INTEGER NOT NULL,
 		rid INTEGER NOT NULL,
 		tag_id INTEGER NOT NULL,
+		sort INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (mid, rid, tag_id)
 	)`,
 	"tag": `CREATE TABLE tag (
@@ -197,6 +198,44 @@ func TestListPageBoundsValidationFailed(t *testing.T) {
 	}
 }
 
+// TestListStrictValidationFailed covers v11 ActorPublicListValidate: a
+// non-integer page/per_page, an unknown order/sort, a non-positive type_id and
+// a non-matching letter/level are all 422 (never a silent default).
+func TestListStrictValidationFailed(t *testing.T) {
+	s := newService(t, newTestDB(t))
+	cases := []map[string][]string{
+		{"page": {"abc"}},
+		{"per_page": {"abc"}},
+		{"order": {"bogus"}},
+		{"sort": {"sideways"}},
+		{"type_id": {"0"}},
+		{"type_id": {"abc"}},
+		{"letter": {"abcdef"}},
+		{"letter": {"A,B,"}},
+		{"level": {"1,3,"}},
+		{"level": {"10"}},
+	}
+	for _, q := range cases {
+		if _, err := s.List(context.Background(), "zh-Hans", q, ""); !errors.Is(err, ErrValidationFailed) {
+			t.Fatalf("query %v err = %v, want validation_failed", q, err)
+		}
+	}
+}
+
+// TestListV10ParamNormalization covers issue #1409: v10 `by`→`order` and a v10
+// `order` of asc/desc → `sort`, before validation.
+func TestListV10ParamNormalization(t *testing.T) {
+	db := newTestDB(t)
+	seedActor(t, db, 1, "演员1", "女", "中国内地", 1, nil)
+	s := newService(t, db).WithShowGate(fakeShowGate{})
+	if _, err := s.List(context.Background(), "zh-Hans", map[string][]string{"by": {"id"}, "order": {"asc"}}, ""); err != nil {
+		t.Fatalf("by/order v10 aliases: %v", err)
+	}
+	if _, err := s.List(context.Background(), "zh-Hans", map[string][]string{"by": {"id"}}, ""); err != nil {
+		t.Fatalf("by v10 alias: %v", err)
+	}
+}
+
 func TestListFilterSortPagination(t *testing.T) {
 	db := newTestDB(t)
 	for _, id := range []uint32{1, 2, 3, 4, 5} {
@@ -221,8 +260,11 @@ func TestListFilterSortPagination(t *testing.T) {
 	if len(data.Items) != 2 || data.Items[0].ID != 3 || data.Items[1].ID != 4 {
 		t.Fatalf("page 2 items = %+v, want ids [3,4]", data.Items)
 	}
-	if data.Items[0].URL != "/actor/3.html" {
-		t.Fatalf("item url = %q, want /actor/3.html", data.Items[0].URL)
+	// v11 formatListItem omits `url` for the actor list card: the theme
+	// renderer derives the target (default url_actor(id), kanju/lulu
+	// url_play(id,1,1)), so the server leaves the list-card URL empty.
+	if data.Items[0].URL != "" {
+		t.Fatalf("item url = %q, want empty (theme-derived)", data.Items[0].URL)
 	}
 	if len(data.ListQuery) != 3 || data.ListQuery["type_id"] != "1" || data.ListQuery["order"] != "id" || data.ListQuery["sort"] != "asc" {
 		t.Fatalf("list_query = %v, want type_id/order/sort (no paging)", data.ListQuery)

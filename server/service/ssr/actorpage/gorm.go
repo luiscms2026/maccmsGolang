@@ -251,6 +251,26 @@ func (s *Service) classNames(ctx context.Context, id uint32) ([]string, error) {
 	return out, nil
 }
 
+// tagNames returns the actor's tag names in display order (v11
+// ContentTaxonomyReader::tagNames for mid=8: content_tag.sort ASC).
+func (s *Service) tagNames(ctx context.Context, id uint32) ([]string, error) {
+	var rows []tagRow
+	err := s.db.WithContext(ctx).Table("content_tag ct").
+		Select("t.name").
+		Joins("JOIN tag t ON t.id = ct.tag_id").
+		Where("ct.mid = ? AND ct.rid = ?", MID, id).
+		Order("ct.sort ASC").
+		Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("actorpage: tag names: %w", err)
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.Name)
+	}
+	return out, nil
+}
+
 // buildContentPath renders the url_rule content path for a detail kind + id +
 // raw en alias (v11 UrlRuleService::build + resolveAlias). The path is
 // unprefixed (no language segment); the SSR renderer prefixes the language
@@ -318,6 +338,7 @@ func (s *Service) relatedVods(ctx context.Context, actorName, lang string, hidde
 		if err != nil {
 			return nil, err
 		}
+		card.URL = s.langPrefix(lang) + card.URL
 		out = append(out, card)
 	}
 	return out, nil
@@ -365,6 +386,7 @@ func (s *Service) relatedRoles(ctx context.Context, actorID uint32, actorName, l
 		if err != nil {
 			return nil, err
 		}
+		card.URL = s.langPrefix(lang) + card.URL
 		out = append(out, card)
 	}
 	return out, nil

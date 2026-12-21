@@ -68,17 +68,18 @@ func (s *Service) projectActors(ctx context.Context, rows []actorRow, lang strin
 
 	out := make([]resolve.ActorCard, 0, len(rows))
 	for _, r := range rows {
-		path, err := s.actorContentPath(ctx, r)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, s.cardFromActor(r, i18n[r.ID], path, false, nil))
+		// v11 formatListItem omits `url` for the actor list card: the theme
+		// renderer derives the card target (default url_actor(id), kanju/lulu
+		// url_play(id,1,1)). The server therefore leaves the URL empty so the
+		// per-theme fallback branch is reachable, never bypassed.
+		card := s.cardFromActor(r, i18n[r.ID], "", false, nil, nil)
+		out = append(out, card)
 	}
 	return out, nil
 }
 
 // projectActor projects one detail actor row into a resolve.ActorCard,
-// including the i18n overlay and the extension-class names.
+// including the i18n overlay, the extension-class names and the tag names.
 func (s *Service) projectActor(ctx context.Context, row actorRow, lang, contentPath string) (*resolve.ActorCard, error) {
 	i18n, err := s.actorI18n(ctx, []uint32{row.ID}, lang)
 	if err != nil {
@@ -88,14 +89,19 @@ func (s *Service) projectActor(ctx context.Context, row actorRow, lang, contentP
 	if err != nil {
 		return nil, err
 	}
-	card := s.cardFromActor(row, i18n[row.ID], contentPath, true, classes)
+	tags, err := s.tagNames(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	card := s.cardFromActor(row, i18n[row.ID], contentPath, true, classes, tags)
+	card.URL = s.langPrefix(lang) + card.URL
 	return &card, nil
 }
 
 // cardFromActor builds one actor card. For list cards (detail=false) the
 // remarks/area stay in the main-table form; for detail cards they are overlaid
 // by the translation and the remaining detail fields are filled.
-func (s *Service) cardFromActor(row actorRow, tr actorI18nRow, contentPath string, detail bool, classes []string) resolve.ActorCard {
+func (s *Service) cardFromActor(row actorRow, tr actorI18nRow, contentPath string, detail bool, classes, tags []string) resolve.ActorCard {
 	card := resolve.ActorCard{
 		ID:     int64(row.ID),
 		TypeID: int64(row.TypeID),
@@ -116,6 +122,7 @@ func (s *Service) cardFromActor(row actorRow, tr actorI18nRow, contentPath strin
 		card.School = overlay(tr.School, row.School)
 		card.Works = overlay(tr.Works, row.Works)
 		card.Classes = overlayNames(tr.Class, classes)
+		card.Tags = overlayNames(tr.Tag, tags)
 		// height/weight/birthday/blood are never overlaid (v11 buildDetail).
 		card.Height = row.Height
 		card.Weight = row.Weight

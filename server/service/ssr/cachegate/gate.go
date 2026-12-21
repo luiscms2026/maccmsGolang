@@ -270,6 +270,36 @@ func (g *Gate) renderOnly(ctx context.Context, render RenderFn) (Result, error) 
 	return Result{Body: rr.Body, ContentType: rr.ContentType}, nil
 }
 
+// Read is the read-only half of Remember for the split server/SSR topology:
+// the server resolve side checks the cache for a licence-shaped key and, on a
+// hit, returns the replayed body without rendering. It reproduces the same
+// bypass conditions and key assembly Remember uses; a nil reader, a degraded
+// read, a corrupt payload or a bypass always yields hit=false (never an error).
+func (g *Gate) Read(ctx context.Context, lic cachewrite.License) (body []byte, contentType string, hit bool) {
+	if g.reader == nil {
+		return nil, "", false
+	}
+	// order=rnd bypass (cache.md §2 condition 6).
+	if contains(lic.AllowedKeys, "order") && queryScalar(lic.Query, "order") == OrderRandom {
+		return nil, "", false
+	}
+	key, err := pagekey.KeyFromDomain(
+		lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys,
+		lic.Req.Authenticated, pagekey.TemplateKeyComponent(lic.TemplatePack, lic.HTMLDir, lic.AdsVariant),
+	)
+	if err != nil {
+		return nil, "", false
+	}
+	value, found, _ := g.reader.Get(ctx, key)
+	if !found {
+		return nil, "", false
+	}
+	if b, ct, ok := decodePayload(value); ok {
+		return b, ct, true
+	}
+	return nil, "", false
+}
+
 // cachedPayload is the v11 page-cache value shape {body, response_type}
 // (cache.md §4). The pointer fields mirror v11 PageCacheGate::isCachedPayload,
 // which requires body and response_type to both be present strings.

@@ -60,6 +60,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
@@ -71,13 +72,47 @@ import (
 var tagRe = regexp.MustCompile(`<[^>]*>`)
 
 // Meta is the page-level SEO context the Resolver needs (site name + the
-// default/enabled language set). It is the same data the integrator passes to
-// actorpage.New's Config; keeping a copy here lets the Resolver assemble the
-// title/canonical without reaching into the actorpage service internals.
+// default/enabled language set + the actor SEO config). It is the same data
+// the integrator passes to actorpage.New's Config; keeping a copy here lets
+// the Resolver assemble the title/canonical without reaching into the
+// actorpage service internals.
 type Meta struct {
 	SiteName     string
 	DefaultLang  string
 	EnabledLangs []string
+	// ActorName / ActorKey / ActorDes are the v11 `seo.actor_name` /
+	// `seo.actor_key` / `seo.actor_des` config values (the actor index page
+	// title/keywords/description). Empty falls back to the factory defaults.
+	ActorName string
+	ActorKey  string
+	ActorDes  string
+}
+
+// ActorNameOrDefault returns the configured actor index title, falling back to
+// the v11 factory default "演员首页".
+func (m Meta) ActorNameOrDefault() string {
+	if m.ActorName != "" {
+		return m.ActorName
+	}
+	return "演员首页"
+}
+
+// ActorKeyOrDefault returns the configured actor index keywords, falling back
+// to the v11 factory default.
+func (m Meta) ActorKeyOrDefault() string {
+	if m.ActorKey != "" {
+		return m.ActorKey
+	}
+	return "大陆明星,港台明星,日韩明星,欧美明星,最火明星"
+}
+
+// ActorDesOrDefault returns the configured actor index description, falling
+// back to the v11 factory default.
+func (m Meta) ActorDesOrDefault() string {
+	if m.ActorDes != "" {
+		return m.ActorDes
+	}
+	return "明星个人信息介绍"
 }
 
 // TokenSource extracts the raw member token from the resolve request. It is
@@ -209,22 +244,19 @@ func (r *Resolver) effectiveLang(lang string) string {
 	return lang
 }
 
-// buildListPage assembles the actor index page model with the SEO fields.
+// buildListPage assembles the actor index page model with the SEO fields
+// (v11 default theme actor/index.twig: maccms.seo.actor.name/key/des + the
+// site name; kanju/lulu fall back to the same seo.actor chain).
 func (r *Resolver) buildListPage(site *resolve.Site, lang string, data resolve.ActorData) *resolve.Page {
-	title := "演员"
+	title := r.meta.ActorNameOrDefault()
 	if r.meta.SiteName != "" {
-		title = "演员 - " + r.meta.SiteName
-	}
-	var keywords, description string
-	if site != nil {
-		keywords = site.Keywords
-		description = site.Description
+		title = title + " - " + r.meta.SiteName
 	}
 	return &resolve.Page{
 		Template:    r.theme(site) + "/actor/index",
 		Title:       title,
-		Keywords:    keywords,
-		Description: description,
+		Keywords:    r.meta.ActorKeyOrDefault(),
+		Description: r.meta.ActorDesOrDefault(),
 		Canonical:   r.canonicalFor(lang, data),
 		Data:        resolve.PageData{Actors: &data},
 	}
@@ -234,14 +266,18 @@ func (r *Resolver) buildListPage(site *resolve.Site, lang string, data resolve.A
 func (r *Resolver) buildDetailPage(site *resolve.Site, lang string, data resolve.ActorData) *resolve.Page {
 	title := ""
 	description := ""
+	keywords := ""
 	if data.Actor != nil {
 		title = data.Actor.Name
-		// v11 detail meta description is actor.content|striptags|substring(150),
-		// falling back to blurb when the content is empty.
-		description = actorMetaDescription(data.Actor.Content)
+		// v11 kanju/lulu seo_meta detail description is blurb → content (the
+		// default theme uses content|striptags|substring(150)); a blurb-first
+		// fallback serves both, and the SSR adapters may override per theme.
+		description = data.Actor.Blurb
 		if description == "" {
-			description = data.Actor.Blurb
+			description = actorMetaDescription(data.Actor.Content)
 		}
+		// v11 kanju/lulu detail keywords are the actor's tags.
+		keywords = strings.Join(data.Actor.Tags, ",")
 	}
 	if title != "" && r.meta.SiteName != "" {
 		title = title + " - " + r.meta.SiteName
@@ -249,6 +285,7 @@ func (r *Resolver) buildDetailPage(site *resolve.Site, lang string, data resolve
 	return &resolve.Page{
 		Template:    r.theme(site) + "/actor/detail",
 		Title:       title,
+		Keywords:    keywords,
 		Description: description,
 		Canonical:   r.canonicalFor(lang, data),
 		Data:        resolve.PageData{Actors: &data},

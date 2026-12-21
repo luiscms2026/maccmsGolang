@@ -138,3 +138,8 @@ type vodPersonRow struct {
 type classRow struct {
 	Name string `gorm:"column:name"`
 }
+
+// tagRow is the resolved actor tag name (content_tag join).
+type tagRow struct {
+	Name string `gorm:"column:name"`
+}

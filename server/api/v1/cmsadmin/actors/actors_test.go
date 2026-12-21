@@ -398,6 +398,29 @@ func TestCreateAcceptsTagsClassesI18n(t *testing.T) {
 	}
 }
 
+func TestCreateRejectsInvalidI18n(t *testing.T) {
+	h := newHarness(nil, nil)
+	cases := []string{
+		`{"type_id":1,"name":"x","i18n":{"zh-Hans":{"name":"X"}}}`, // default lang
+		`{"type_id":1,"name":"x","i18n":{"en":{"bogus":"X"}}}`,     // unknown field
+		`{"type_id":1,"name":"x","i18n":{"xx":{"name":"X"}}}`,      // unsupported lang
+		`{"type_id":1,"name":"x","i18n":{"en":{"name":42}}}`,        // non-string
+		`{"type_id":1,"name":"x","tags":["a","b","c"]}`,           // (valid, tags ≤ 50)
+	}
+	for i, body := range cases {
+		w, _ := do(t, h.router, http.MethodPost, "/admin/actors", body)
+		if i == 4 {
+			if w.Code == http.StatusUnprocessableEntity {
+				t.Fatalf("case %d tags must be accepted, got 422", i)
+			}
+			continue
+		}
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("case %d got %d, want 422", i, w.Code)
+		}
+	}
+}
+
 func TestCreateRejectsNonIntegerTypeID(t *testing.T) {
 	h := newHarness(nil, nil)
 	// type_id as a string must be rejected (v11 strict JSON int).

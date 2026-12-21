@@ -38,6 +38,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 )
@@ -179,6 +180,7 @@ type Service struct {
 	content  ContentResolver
 	chrome   ChannelNavRenderer
 	licenses *LicenseIssuer
+	gate     *cachegate.Gate
 }
 
 // New returns a Service. A nil provider is treated as its safe default: a nil
@@ -195,6 +197,15 @@ func New(sites SiteResolver, content ContentResolver) *Service {
 // to the cache write endpoint.
 func (s *Service) WithLicenses(l *LicenseIssuer) *Service {
 	s.licenses = l
+	return s
+}
+
+// WithGate attaches the optional page-cache read gate. With it, a cacheable
+// miss is first checked against the cache reader: a hit is replayed as
+// Kind=hit without reaching the SSR renderer; a miss falls through to the
+// page model + licence. Without it every request renders (the F00 behaviour).
+func (s *Service) WithGate(g *cachegate.Gate) *Service {
+	s.gate = g
 	return s
 }
 
@@ -287,7 +298,22 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 		// A licence is granted only for a real content miss (res.Page != nil),
 		// never for the synthetic home, and only when the issuer is configured.
 		if res.Page != nil && s.licenses != nil {
-			resp.License = s.licenses.Issue(ctx, site, lang, rest, req, res.PageType, res.Tags)
+			lic := s.licenses.Issue(ctx, site, lang, rest, req, res.PageType, res.Tags)
+			if lic != nil {
+				// Read path (v11 PageCacheGate::remember read half): a cache
+				// hit replays the stored bytes without reaching the SSR render.
+				if s.gate != nil {
+					if body, ct, hit := s.gate.Read(ctx, *lic); hit {
+						return Response{
+							Kind:        KindHit,
+							Status:      http.StatusOK,
+							ContentType: ct,
+							Body:        body,
+						}, nil
+					}
+				}
+				resp.License = lic
+			}
 		}
 		return resp, nil
 	default:
