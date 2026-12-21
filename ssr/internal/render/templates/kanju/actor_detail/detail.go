@@ -88,12 +88,19 @@ type DetailPage struct {
 	// Description is the SEO meta description (v11 seo_meta.twig, resolved by
 	// the page API from actor.seo_des/blurb/content and the site fallback).
 	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta.twig _sm_key, resolved
+	// by the page API from actor tags/seo_key and the site fallback).
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL.
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
+	// Alternates are the hreflang alternates for the languages in which the
+	// actor has a non-empty name translation (v11 page.alternates from
+	// ActorPublicService::translatedLangs).
+	Alternates []Alternate `json:"alternates,omitempty"`
 	// SiteName is the site name used as the document-title suffix.
 	SiteName string `json:"site_name,omitempty"`
 
@@ -103,6 +110,12 @@ type DetailPage struct {
 	// v11 actor detail page never passes `related`, so this is empty in the
 	// faithful render; it is kept for fidelity to _generic/detail.twig.
 	Related []RelatedItem `json:"related,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates entry).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // Actor is the actor content shown on the detail page. It carries the fields
