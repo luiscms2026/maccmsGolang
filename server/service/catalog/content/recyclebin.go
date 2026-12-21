@@ -146,18 +146,64 @@ type Store interface {
 	PurgeRecycled(ctx context.Context, table string, ids []int32) (deleted []int32, hasLive bool, err error)
 }
 
+// WriteInvalidator is the write-after cache/index invalidation sink for
+// recycle/restore/delete, mirroring v11 RecycleBinService::recycle/restore and
+// the per-entity delete tail (ActorService::delete etc.):
+//
+//   - CacheKey::bumpDomain($domain) — bumps the content-list cache version;
+//   - PageCacheInvalidator::invalidateContent($domain, $id, $categoryId) —
+//     drops content:{domain}:{id}, category:{domain}:{categoryId} and home
+//     page-cache tags;
+//   - MeiliSyncService::syncMany($mid, $ids) — best-effort incremental sync.
+//
+// recycle/restore only bump the domain + Meili (v11 RecycleBinService does not
+// touch the page cache); delete additionally invalidates the content/home tags
+// per deleted id. The category tag on delete is NOT covered here because the
+// Store contract returns only the deleted ids, not each row's type_id — the
+// per-entity type_id enrichment (invalidateContentMany with category_id) is a
+// contract gap the integrator must close (see the delete call site).
+//
+// The real Valkey domain bumper, page-cache invalidator and Meili client are
+// wired by the integrator (待联调); a nil WriteInvalidator is a no-op and a
+// failed invalidation is swallowed (the write is already committed).
+type WriteInvalidator interface {
+	// BumpDomain bumps the named cache-version domain (v11 CacheKey::bumpDomain).
+	BumpDomain(ctx context.Context, domain string) error
+	// InvalidateContent drops the content/category/home page-cache tags for one
+	// content id (v11 PageCacheInvalidator::invalidateContent). categoryID may
+	// be nil when no category is known.
+	InvalidateContent(ctx context.Context, domain string, id int32, categoryID *int32) error
+	// SyncMeili triggers the best-effort incremental Meili sync for the given
+	// module and ids (v11 MeiliSyncService::syncOne/syncMany). It never fails.
+	SyncMeili(ctx context.Context, mid int, ids []int32)
+}
+
 // Service implements the D03 shared recycle-bin service. The now function is
 // the injected clock so recycle timestamps are deterministic in tests; it
 // defaults to time.Now.
 type Service struct {
-	store Store
-	now   func() time.Time
+	store       Store
+	now         func() time.Time
+	invalidator WriteInvalidator
+}
+
+// Option customizes a Service.
+type Option func(*Service)
+
+// WithInvalidator injects the write-after cache/index invalidation sink. A nil
+// sink is a no-op.
+func WithInvalidator(w WriteInvalidator) Option {
+	return func(s *Service) { s.invalidator = w }
 }
 
 // New returns a Service backed by store. A nil store must not be passed; tests
 // may override the unexported now field to fix the clock.
-func New(store Store) *Service {
-	return &Service{store: store, now: time.Now}
+func New(store Store, opts ...Option) *Service {
+	s := &Service{store: store, now: time.Now}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // Recycle moves the given rows of entity e into the recycle bin by setting
@@ -169,7 +215,14 @@ func (s *Service) Recycle(ctx context.Context, e Entity, ids []int32) (int64, er
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	return s.store.Recycle(ctx, e.Name, ids, s.now())
+	n, err := s.store.Recycle(ctx, e.Name, ids, s.now())
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		s.bumpAndSync(ctx, e, ids)
+	}
+	return n, nil
 }
 
 // Restore moves the given rows of entity e back to visible by clearing
@@ -180,7 +233,14 @@ func (s *Service) Restore(ctx context.Context, e Entity, ids []int32) (int64, er
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	return s.store.Restore(ctx, e.Name, ids)
+	n, err := s.store.Restore(ctx, e.Name, ids)
+	if err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		s.bumpAndSync(ctx, e, ids)
+	}
+	return n, nil
 }
 
 // Delete physically removes the given rows of entity e. Only rows already in
@@ -199,7 +259,35 @@ func (s *Service) Delete(ctx context.Context, e Entity, ids []int32) (int64, err
 	if hasLive {
 		return 0, &NotInRecycleError{Code: e.NotInRecycle}
 	}
+	if len(deleted) > 0 {
+		s.bumpAndSync(ctx, e, ids)
+		s.invalidateContents(ctx, e, deleted)
+	}
 	return int64(len(deleted)), nil
+}
+
+// bumpAndSync fires the domain bump + Meili sync shared by recycle/restore/delete
+// (v11 RecycleBinService::recycle/restore: bumpDomain($domain) + syncMeili).
+func (s *Service) bumpAndSync(ctx context.Context, e Entity, ids []int32) {
+	if s.invalidator == nil {
+		return
+	}
+	_ = s.invalidator.BumpDomain(ctx, e.Name)
+	s.invalidator.SyncMeili(ctx, int(e.Mid), ids)
+}
+
+// invalidateContents fires the per-id content/home page-cache invalidation after
+// a physical delete. The category tag is NOT covered here: the Store contract
+// returns only ids, not each deleted row's type_id, so categoryID is nil. The
+// per-entity category enrichment (v11 invalidateContentMany with category_id)
+// is a contract gap the integrator must close when the Store can supply type_id.
+func (s *Service) invalidateContents(ctx context.Context, e Entity, deleted []int32) {
+	if s.invalidator == nil {
+		return
+	}
+	for _, id := range deleted {
+		_ = s.invalidator.InvalidateContent(ctx, e.Name, id, nil)
+	}
 }
 
 // Row is the minimal content-row state the recycle/restore/delete/visibility
