@@ -265,11 +265,13 @@ func TestListFilterSortPagination(t *testing.T) {
 	if len(data.Items) != 2 || data.Items[0].ID != 3 || data.Items[1].ID != 4 {
 		t.Fatalf("page 2 items = %+v, want ids [3,4]", data.Items)
 	}
-	// v11 formatListItem omits `url` for the actor list card: the theme
-	// renderer derives the target (default url_actor(id), kanju/lulu
-	// url_play(id,1,1)), so the server leaves the list-card URL empty.
-	if data.Items[0].URL != "" {
-		t.Fatalf("item url = %q, want empty (theme-derived)", data.Items[0].URL)
+	// The server resolves the actor detail URL (default url_actor) and the play
+	// URL (kanju/lulu url_play(id,1,1)) so custom url_rule/id_mode is honoured.
+	if data.Items[0].URL != "/actor/3.html" {
+		t.Fatalf("item url = %q, want /actor/3.html", data.Items[0].URL)
+	}
+	if data.Items[0].PlayURL != "/play/3/1/1.html" {
+		t.Fatalf("item play_url = %q, want /play/3/1/1.html", data.Items[0].PlayURL)
 	}
 	if len(data.ListQuery) != 3 || data.ListQuery["type_id"] != "1" || data.ListQuery["order"] != "id" || data.ListQuery["sort"] != "asc" {
 		t.Fatalf("list_query = %v, want type_id/order/sort (no paging)", data.ListQuery)

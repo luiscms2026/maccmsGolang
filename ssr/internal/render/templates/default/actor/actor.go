@@ -153,11 +153,10 @@ func detailAlternates(as []page.ActorAlternate) []actordetail.Alternate {
 func indexItems(items []page.ActorCard, base string) []actorindex.Item {
 	out := make([]actorindex.Item, 0, len(items))
 	for _, c := range items {
+		// The server resolves the actor detail URL (url_rule.actor + lang
+		// prefix); the base fallback is only for a nil model (never in prod).
 		u := c.URL
 		if u == "" && c.ID > 0 {
-			// v11 default theme vod_box mid=8: url_actor(id) — the actor detail
-			// path under the factory url_rule (the server leaves the list-card
-			// URL empty so themes pick their own target).
 			u = base + "/" + strconv.FormatInt(c.ID, 10) + ".html"
 		}
 		out = append(out, actorindex.Item{

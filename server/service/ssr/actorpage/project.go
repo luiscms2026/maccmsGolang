@@ -68,11 +68,21 @@ func (s *Service) projectActors(ctx context.Context, rows []actorRow, lang strin
 
 	out := make([]resolve.ActorCard, 0, len(rows))
 	for _, r := range rows {
-		// v11 formatListItem omits `url` for the actor list card: the theme
-		// renderer derives the card target (default url_actor(id), kanju/lulu
-		// url_play(id,1,1)). The server therefore leaves the URL empty so the
-		// per-theme fallback branch is reachable, never bypassed.
-		card := s.cardFromActor(r, i18n[r.ID], "", false, nil, nil)
+		// The server generates the actor detail URL (url_rule.actor → default
+		// theme) and the play URL (url_rule.play → kanju/lulu content_card), both
+		// language-prefixed, so a custom url_rule or id_mode is honoured instead
+		// of a hardcoded template fallback.
+		actorPath, err := s.actorContentPath(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		playPath, err := s.playContentPath(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		card := s.cardFromActor(r, i18n[r.ID], actorPath, false, nil, nil)
+		card.URL = s.langPrefix(lang) + card.URL
+		card.PlayURL = s.langPrefix(lang) + playPath
 		out = append(out, card)
 	}
 	return out, nil

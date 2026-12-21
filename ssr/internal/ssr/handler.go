@@ -164,6 +164,11 @@ func (h *Handler) renderMiss(ctx context.Context, w http.ResponseWriter, resp *p
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if resp.Page.NoStore {
+		// v11 VerifyWall::page: 200 no-store, never browser/CDN cached.
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		w.Header().Set("Pragma", "no-cache")
+	}
 	if err := h.api.Cache(ctx, resp.License, buf.Bytes()); err != nil {
 		h.logger.Warn("page cache write failed")
 	}

@@ -16,7 +16,10 @@ type Model struct {
 	Keywords    string `json:"keywords,omitempty"`
 	Canonical   string `json:"canonical,omitempty"`
 	Robots      string `json:"robots,omitempty"`
-	Data        Data   `json:"data"`
+	// NoStore marks a page that must be served with Cache-Control: no-store
+	// (v11 VerifyWall::page).
+	NoStore bool `json:"no_store,omitempty"`
+	Data    Data `json:"data"`
 }
 
 // Data is the first-screen content used by the template. It must not require

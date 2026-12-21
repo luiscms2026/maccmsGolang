@@ -142,6 +142,15 @@ func (p Page) base() string {
 	return "/actor"
 }
 
+// HomeHref returns the header brand home link, language-prefixed for a
+// non-default language (v11 LangPrefixedLinks: /en/... brand stays on /en/).
+func (p Page) HomeHref() string {
+	if p.Lang != "" && p.Lang != "zh-Hans" {
+		return "/" + p.Lang
+	}
+	return "/"
+}
+
 // queryValues returns the current filter selection as a sorted query string
 // source (v11 `_q`), dropping empty values. Unknown keys are preserved so they
 // are re-applied by filter/pager links even though the filter bar only renders

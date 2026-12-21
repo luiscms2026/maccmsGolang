@@ -404,8 +404,8 @@ func TestCreateRejectsInvalidI18n(t *testing.T) {
 		`{"type_id":1,"name":"x","i18n":{"zh-Hans":{"name":"X"}}}`, // default lang
 		`{"type_id":1,"name":"x","i18n":{"en":{"bogus":"X"}}}`,     // unknown field
 		`{"type_id":1,"name":"x","i18n":{"xx":{"name":"X"}}}`,      // unsupported lang
-		`{"type_id":1,"name":"x","i18n":{"en":{"name":42}}}`,        // non-string
-		`{"type_id":1,"name":"x","tags":["a","b","c"]}`,           // (valid, tags ≤ 50)
+		`{"type_id":1,"name":"x","i18n":{"en":{"name":42}}}`,       // non-string
+		`{"type_id":1,"name":"x","tags":["a","b","c"]}`,            // (valid, tags ≤ 50)
 	}
 	for i, body := range cases {
 		w, _ := do(t, h.router, http.MethodPost, "/admin/actors", body)

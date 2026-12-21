@@ -46,7 +46,7 @@ func TestRenderIndexFullPage(t *testing.T) {
 					{Lang: "zh-Hant", Href: "/zh-Hant/actor"},
 				},
 				Items: []page.ActorCard{
-					{ID: 42, TypeID: 8, Name: "张三", URL: "/actor/42.html", Pic: "/p/42.jpg", Remarks: "演员", Blurb: "代表作《第一集》", Area: "内地"},
+					{ID: 42, TypeID: 8, Name: "张三", PlayURL: "/play/42/1/1.html", Pic: "/p/42.jpg", Remarks: "演员", Blurb: "代表作《第一集》", Area: "内地"},
 					{ID: 43, Name: "李四", Pic: "/p/43.jpg"},
 				},
 				Pagination: page.ActorPagination{Page: 2, PerPage: 20, Total: 60, TotalPages: 3},
@@ -72,7 +72,7 @@ func TestRenderIndexFullPage(t *testing.T) {
 		`<link rel="alternate" hreflang="zh-Hans" href="/actor">`,
 		`<link rel="alternate" hreflang="zh-Hant" href="/zh-Hant/actor">`,
 		`<h1 class="k-page__title">演员</h1>`,
-		`href="/actor/42.html"`,
+		`href="/play/42/1/1.html"`,
 		`<span class="k-lcard__title">张三</span>`,
 		`<span class="k-lcard__meta">代表作《第一集》</span>`,
 		// Server resolved URL is absent for the second card, so the

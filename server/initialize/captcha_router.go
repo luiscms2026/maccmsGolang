@@ -15,14 +15,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// mountCaptchaRouter wires the anonymous captcha endpoints. It shares the same
-// Valkey + empty prefix as the internal page listener's ShowGate captcha
-// (pagewire.New passes prefix ""), so a token issued here verifies there.
+// mountCaptchaRouter wires the anonymous captcha endpoints. The v11 contract
+// (and the frontend JS) address them at /api/captcha and /api/verify/check, so
+// they are mounted under an explicit /api group (the public group's base path
+// is the empty router-prefix). It shares the same Valkey + empty prefix as the
+// internal page listener's ShowGate captcha (pagewire.New passes prefix ""),
+// so a token issued here verifies there.
 func mountCaptchaRouter(publicGroup *gin.RouterGroup) {
 	if global.GVA_REDIS == nil {
 		global.GVA_LOG.Error("captcha router: valkey not ready, /api/captcha and /api/verify/check not mounted")
 		return
 	}
 	svc := actorwire.NewShowCaptchaService(global.GVA_REDIS, "", nil)
-	captchaapi.InitRouter(publicGroup, captchaapi.NewApi(svc))
+	captchaapi.InitRouter(publicGroup.Group("/api"), captchaapi.NewApi(svc))
 }

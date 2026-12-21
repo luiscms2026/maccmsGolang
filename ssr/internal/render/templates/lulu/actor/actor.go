@@ -136,7 +136,7 @@ func indexCards(in []page.ActorCard) []actor_index.Card {
 			ID:      c.ID,
 			TypeID:  c.TypeID,
 			Name:    c.Name,
-			URL:     c.URL,
+			URL:     c.PlayURL,
 			Pic:     c.Pic,
 			Blurb:   c.Blurb,
 			Remarks: c.Remarks,

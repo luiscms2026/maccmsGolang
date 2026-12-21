@@ -223,6 +223,15 @@ func (p Page) BarTitle() string {
 	return defaultPageTitle
 }
 
+// BackHref returns the back link target, language-prefixed for a non-default
+// language (v11 LangPrefixedLinks: /en/... back stays on /en/).
+func (p Page) BackHref() string {
+	if p.Lang != "" && p.Lang != defaultLang {
+		return "/" + p.Lang
+	}
+	return "/"
+}
+
 // CoverStyleAttr returns the resolved cover aspect-ratio style attribute value
 // (v11 cover_ratio.twig `style_attr`), or "" when the dimensions are not both
 // positive (no style attribute is rendered then). It is composed only from the

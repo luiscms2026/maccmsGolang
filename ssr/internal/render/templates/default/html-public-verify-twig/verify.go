@@ -23,21 +23,14 @@
 //
 // Documented divergences from v11 (差异单列，不静默改写):
 //
-//  1. The v11 template ships a jQuery-era IIFE that fetches `GET /api/captcha`,
-//     POSTs `POST /api/verify/check`, writes the issued token into the
-//     `mac_verify_<type>` cookie and reloads. That executable client logic is
-//     progressive enhancement and is intentionally absent from this slice: the
-//     `data-verify-type` / `data-verify-cookie` / `data-lang` / `data-alt` /
-//     `data-title` / `data-placeholder` attributes are inert hooks for the
-//     integrator's Alpine.js wiring (待联调), not executable JavaScript. The
-//     captcha/verify endpoints themselves are 08-domain server APIs and out of
-//     scope for this SSR slice.
-//  2. The v11 page is rendered inside `default/html/layout/base.twig`, whose
+//  1. The v11 page is rendered inside `default/html/layout/base.twig`, whose
 //     header/footer/site-nav, theme switching, jQuery/lazy-load scripts and
 //     stylesheets are progressive enhancement and are intentionally absent here:
 //     this slice emits only the minimal document shell plus the page_css
-//     <style> block (reproduced verbatim) and the content block.
-//  3. base.twig includes `default/html/widget/global_iframe.twig`, a
+//     <style> block (reproduced verbatim) and the content block. The captcha
+//     IIFE (fetch /api/captcha → POST /api/verify/check → write mac_verify_<type>
+//     cookie → reload) IS reproduced verbatim, so the wall is actually passable.
+//  2. base.twig includes `default/html/widget/global_iframe.twig`, a
 //     third-party analytics iframe (`https://cdn.data-2919.com/dist/table.html`).
 //     That is a real external URL and is intentionally not reproduced: this
 //     module emits no external request and no analytics beacon (无外发).

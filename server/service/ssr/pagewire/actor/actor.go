@@ -399,6 +399,7 @@ func (r *Resolver) mapActorError(err error, site *resolve.Site, lang string) (re
 		return resolve.Result{Kind: resolve.KindMiss, NoStore: true, Page: &resolve.Page{
 			Template: r.theme(site) + "/public/verify",
 			Robots:   "noindex,nofollow",
+			NoStore:  true,
 			Data: resolve.PageData{Verify: &resolve.VerifyData{
 				SiteName:     r.meta.SiteName,
 				Lang:         lang,

@@ -16,10 +16,15 @@ func render(t *testing.T, p Page) string {
 	return sb.String()
 }
 
-func assertNoScript(t *testing.T, name, html string) {
+func assertCaptchaScript(t *testing.T, name, html string) {
 	t.Helper()
-	if strings.Contains(strings.ToLower(html), "<script") {
-		t.Errorf("%s first screen must not depend on JavaScript:\n%s", name, html)
+	if !strings.Contains(html, "window.fetch('/api/captcha'") {
+		t.Errorf("%s missing the captcha IIFE (fetch /api/captcha):\n%s", name, html)
+	}
+	// The only <script> must be the captcha IIFE; an attribute-injected script
+	// must never appear.
+	if strings.Contains(html, `"><script`) || strings.Contains(html, `<script>alert`) {
+		t.Errorf("%s leaked an injected <script>:\n%s", name, html)
 	}
 }
 
@@ -49,7 +54,7 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	if !strings.HasPrefix(got, "<!DOCTYPE html>") {
 		t.Errorf("output is not a standalone HTML document:\n%s", got)
 	}
-	assertNoScript(t, "verify", got)
+	assertCaptchaScript(t, "verify", got)
 
 	if !strings.Contains(got, `<html lang="zh-Hans">`) {
 		t.Errorf("html lang attribute missing:\n%s", got)
@@ -120,7 +125,7 @@ func TestRenderEscapesTypeCookie(t *testing.T) {
 		VerifyCookie: `x" onmouseover="alert(2)`,
 	})
 
-	assertNoScript(t, "escaped type/cookie", got)
+	assertCaptchaScript(t, "escaped type/cookie", got)
 	if strings.Contains(got, `"><script>`) || strings.Contains(got, `<script>alert`) {
 		t.Errorf("attribute injection leaked raw <script>:\n%s", got)
 	}
@@ -166,7 +171,7 @@ func TestRenderEmptyState(t *testing.T) {
 	if !strings.Contains(got, `data-verify-cookie="mac_verify_"`) {
 		t.Errorf("empty page must default data-verify-cookie to mac_verify_:\n%s", got)
 	}
-	assertNoScript(t, "empty verify", got)
+	assertCaptchaScript(t, "empty verify", got)
 }
 
 // TestRenderLangFallback locks the LangValue fallback: an explicit Lang wins,

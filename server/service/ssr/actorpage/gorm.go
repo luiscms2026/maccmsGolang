@@ -344,6 +344,13 @@ func (s *Service) actorContentPath(ctx context.Context, row actorRow) (string, e
 	return s.buildContentPath(ctx, urlrule.KindActor, row.ID, row.En)
 }
 
+// playContentPath renders the v11 url_play(id,1,1) path (url_rule.play) used by
+// the kanju/lulu actor-list card target. sid/nid are fixed to 1 (the factory
+// play shape /play/{id}/{sid}/{nid}.html).
+func (s *Service) playContentPath(ctx context.Context, id uint32) (string, error) {
+	return s.urls.Build(ctx, urlrule.KindPlay, urlrule.Params{"id": int64(id), "sid": int64(1), "nid": int64(1)})
+}
+
 // vodContentPath renders the vod detail content path.
 func (s *Service) vodContentPath(ctx context.Context, row vodRow) (string, error) {
 	return s.buildContentPath(ctx, urlrule.KindVod, row.ID, row.En)

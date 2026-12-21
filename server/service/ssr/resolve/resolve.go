@@ -88,13 +88,17 @@ type Response struct {
 
 // Page mirrors ssr/internal/page.Model.
 type Page struct {
-	Template    string   `json:"template"`
-	Title       string   `json:"title"`
-	Description string   `json:"description,omitempty"`
-	Keywords    string   `json:"keywords,omitempty"`
-	Canonical   string   `json:"canonical,omitempty"`
-	Robots      string   `json:"robots,omitempty"`
-	Data        PageData `json:"data"`
+	Template    string `json:"template"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Keywords    string `json:"keywords,omitempty"`
+	Canonical   string `json:"canonical,omitempty"`
+	Robots      string `json:"robots,omitempty"`
+	// NoStore marks a page that must be served with Cache-Control: no-store
+	// (v11 VerifyWall::page). It is separate from the licence skip on
+	// resolve.Result so the SSR can emit the HTTP header.
+	NoStore bool     `json:"no_store,omitempty"`
+	Data    PageData `json:"data"`
 }
 
 // PageData mirrors ssr/internal/page.Data.

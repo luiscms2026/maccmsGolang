@@ -186,8 +186,14 @@ func (p DetailPage) BarTitleOr() string { return DefaultBarTitle }
 // BackLabelOr returns the back link aria-label (page_back).
 func (p DetailPage) BackLabelOr() string { return DefaultBackLabel }
 
-// BackHref returns the back link target (/actor).
-func (p DetailPage) BackHref() string { return DefaultBackHref }
+// BackHref returns the back link target, language-prefixed for a non-default
+// language (v11 LangPrefixedLinks: /en/actor stays on the en list).
+func (p DetailPage) BackHref() string {
+	if l := p.LangOr(); l != DefaultLang {
+		return "/" + l + "/actor"
+	}
+	return DefaultBackHref
+}
 
 // RelatedTitleOr returns the related section heading (ais_related).
 func (p DetailPage) RelatedTitleOr() string { return DefaultRelatedTitle }

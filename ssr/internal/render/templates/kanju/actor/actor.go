@@ -111,7 +111,7 @@ func indexCards(items []page.ActorCard) []actor_index.Card {
 		out = append(out, actor_index.Card{
 			ID:      c.ID,
 			Name:    c.Name,
-			URL:     c.URL,
+			URL:     c.PlayURL,
 			Pic:     c.Pic,
 			Remarks: c.Remarks,
 			Blurb:   c.Blurb,
