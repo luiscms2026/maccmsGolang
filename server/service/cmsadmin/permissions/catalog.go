@@ -263,11 +263,12 @@ func DefaultCatalog() (*Catalog, error) {
 			},
 		},
 		// MOD01 演员管理（v11 app/admin/route/route.php:369-383）：read 覆盖列表/详情，
-		// create 覆盖新建，update 覆盖编辑+回收+还原，delete 覆盖删除。Menu 留空：
-		// 演员管理页的 GVA 菜单尚未播种（与 open_app/options 同一处理，待菜单种子落地）。
+		// create 覆盖新建，update 覆盖编辑+回收+还原，delete 覆盖删除。Menu 指向
+		// cmsadmin/actors 菜单（source/system/menu.go 播种的演员管理页）。
 		Point{
 			Name:  "actor.read",
 			Group: "actor",
+			Menu:  "cmsadmin",
 			Actions: []Action{
 				{Path: "/admin/actors", Method: "GET"},
 				{Path: "/admin/actors/:id", Method: "GET"},
@@ -276,6 +277,7 @@ func DefaultCatalog() (*Catalog, error) {
 		Point{
 			Name:  "actor.create",
 			Group: "actor",
+			Menu:  "cmsadmin",
 			Actions: []Action{
 				{Path: "/admin/actors", Method: "POST"},
 			},
@@ -283,6 +285,7 @@ func DefaultCatalog() (*Catalog, error) {
 		Point{
 			Name:  "actor.update",
 			Group: "actor",
+			Menu:  "cmsadmin",
 			Actions: []Action{
 				{Path: "/admin/actors/:id", Method: "PUT"},
 				{Path: "/admin/actors/recycle", Method: "POST"},
@@ -292,6 +295,7 @@ func DefaultCatalog() (*Catalog, error) {
 		Point{
 			Name:  "actor.delete",
 			Group: "actor",
+			Menu:  "cmsadmin",
 			Actions: []Action{
 				{Path: "/admin/actors", Method: "DELETE"},
 			},

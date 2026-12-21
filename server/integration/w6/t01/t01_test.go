@@ -83,6 +83,8 @@ func fullTree() []system.SysBaseMenu {
 		menu(4, 0, "config", "config", 20),
 		menu(5, 4, "config/mail", "configMail", 0),
 		menu(6, 0, "configDisplay", "configDisplay", 30),
+		menu(7, 0, "cmsadmin", "cmsadmin", 40),
+		menu(8, 7, "cmsadmin/actors", "cmsadminActors", 0),
 	}
 }
 
@@ -112,17 +114,18 @@ func testFullCatalogVisibilityMatchesTreeRoots(t *testing.T) {
 		t.Fatalf("Resolve(all points): %v", err)
 	}
 
-	want := []string{"admin", "config", "configDisplay"}
-	if got := cat.MenusFor(full); !reflect.DeepEqual(got, want) {
-		t.Fatalf("MenusFor(full) = %v, want %v", got, want)
+	menusWant := []string{"admin", "cmsadmin", "config", "configDisplay"}
+	if got := cat.MenusFor(full); !reflect.DeepEqual(got, menusWant) {
+		t.Fatalf("MenusFor(full) = %v, want %v", got, menusWant)
 	}
 
 	res := menus.BuildTree(fullTree())
-	if got := rootPaths(res.Tree); !reflect.DeepEqual(got, want) {
-		t.Fatalf("tree roots = %v, want %v", got, want)
+	treeWant := []string{"admin", "config", "configDisplay", "cmsadmin"} // by sort 10/20/30/40
+	if got := rootPaths(res.Tree); !reflect.DeepEqual(got, treeWant) {
+		t.Fatalf("tree roots = %v, want %v", got, treeWant)
 	}
 	if got, want := allPaths(res.Tree), []string{
-		"admin", "admin/users", "admin/roles", "config", "config/mail", "configDisplay",
+		"admin", "admin/users", "admin/roles", "config", "config/mail", "configDisplay", "cmsadmin", "cmsadmin/actors",
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("tree paths = %v, want %v", got, want)
 	}
@@ -157,7 +160,7 @@ func testCasbinRoundTripPreservesMapping(t *testing.T) {
 	if !back.Equal(full) {
 		t.Fatalf("round-trip set mismatch: %v != %v", back.Actions(), full.Actions())
 	}
-	if got, want := cat.MenusFor(back), []string{"admin", "config", "configDisplay"}; !reflect.DeepEqual(got, want) {
+	if got, want := cat.MenusFor(back), []string{"admin", "cmsadmin", "config", "configDisplay"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("MenusFor(round-trip) = %v, want %v", got, want)
 	}
 	if got := cat.PointsFor(back); !reflect.DeepEqual(got, cat.Names()) {

@@ -25,6 +25,8 @@ import (
 	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
+	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
+	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
 	vodperson "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_person"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"github.com/glebarez/sqlite"
@@ -81,6 +83,8 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, alertrule.Migrations()...)
 	want = append(want, aithread.Migrations()...)
 	want = append(want, airesponsefeedback.Migrations()...)
+	want = append(want, vodschema.Migrations()...)
+	want = append(want, vodi18n.Migrations()...)
 	want = append(want, roleschema.Migrations()...)
 	want = append(want, rolei18n.Migrations()...)
 	want = append(want, vodperson.Migrations()...)
