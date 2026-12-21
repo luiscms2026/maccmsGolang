@@ -74,6 +74,31 @@ func TestRenderArtIndexNoJSFirstScreen(t *testing.T) {
 	}
 }
 
+// TestRenderArtIndexAlternates locks the hreflang alternates (v11
+// page.alternates) rendered as escaped <link rel="alternate"> entries, absent
+// when the page carries none.
+func TestRenderArtIndexAlternates(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "默认站",
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/art?x=1&y=2"},
+			{Lang: "en", Href: "https://example.test/en/art"},
+		},
+	})
+
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/art?x=1&amp;y=2">`) {
+		t.Errorf("zh-Hans alternate missing or unescaped:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/art">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+
+	bare := render(t, Page{SiteName: "默认站"})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternates must be absent when none are supplied:\n%s", bare)
+	}
+}
+
 // TestRenderArtIndexDockAndCats asserts the 小说快捷入口 dock and the category
 // chip nav render server-side with real links, escaped, without JavaScript.
 func TestRenderArtIndexDockAndCats(t *testing.T) {

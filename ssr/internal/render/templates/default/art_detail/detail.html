@@ -3,11 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{{if .Password}}
+<title>{{.GateTitle}}</title>
+<meta name="robots" content="noindex,nofollow">
+{{else}}
 <title>{{.TitleOr}}</title>
 {{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
 {{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 <meta property="og:type" content="article">
 {{if .Art.Name}}<meta property="og:title" content="{{.Art.Name}}">{{end}}
 {{if .MetaDescription}}<meta property="og:description" content="{{.MetaDescription}}">{{end}}
@@ -17,9 +22,23 @@
 {{if .Art.Name}}<meta name="twitter:title" content="{{.Art.Name}}">{{end}}
 {{if .MetaDescription}}<meta name="twitter:description" content="{{.MetaDescription}}">{{end}}
 {{if .Art.Pic}}<meta name="twitter:image" content="{{.Art.Pic}}">{{end}}
+{{end}}
 </head>
 <body class="art-detail-csr-body" data-detail-id="{{.Art.ID}}">
 <main class="site-main art-detail-main">
+{{if .Password}}
+<div class="pwd-box" id="art-pwd-gate" data-action="{{.Art.PasswordAction}}">
+  <p>亲爱的，访问此数据需要密码哦</p>
+  <form method="post" action="{{.Art.PasswordAction}}">
+    <input type="password" name="pwd" placeholder="请在此输入访问密码" autocomplete="off">
+    <button type="submit">确认</button>
+  </form>
+  <div class="pwd-tip">
+    {{if .Password.URL}}<a href="{{.Password.URL}}" target="_blank" rel="nofollow noopener">点击获取密码</a>{{end}}
+    {{if .Password.Text}}<span><span>密码：</span>{{.Password.Text}}</span>{{end}}
+  </div>
+</div>
+{{else}}
 <div id="artcon_page" class="content-detail-app content-detail-app--novel{{if not .Art.Pic}} content-detail-app--nopic{{end}}">
 <div class="container">
 <div class="art_list_row">
@@ -108,6 +127,7 @@
 </div>
 </div>
 </div>
+{{end}}
 </main>
 </body>
 </html>
