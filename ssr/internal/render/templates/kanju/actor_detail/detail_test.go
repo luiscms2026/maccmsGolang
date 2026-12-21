@@ -84,19 +84,33 @@ func TestRenderDocTitleFallback(t *testing.T) {
 func TestRenderMeta(t *testing.T) {
 	got := render(t, DetailPage{
 		Description: "合成描述",
+		Keywords:    "演员,明星",
 		Canonical:   "https://example.test/actor/1.html",
 		Robots:      "index,follow",
+		Alternates:  []Alternate{{Lang: "en", Href: "/en/actor/1.html"}},
 		Actor:       Actor{Name: "演员名"},
 	})
 
 	if !strings.Contains(got, `<meta name="description" content="合成描述">`) {
 		t.Errorf("description meta missing:\n%s", got)
 	}
+	if !strings.Contains(got, `<meta name="keywords" content="演员,明星">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
 	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/actor/1.html">`) {
 		t.Errorf("canonical link missing:\n%s", got)
 	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="/en/actor/1.html">`) {
+		t.Errorf("alternate link missing:\n%s", got)
+	}
 	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
 		t.Errorf("robots meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
 	}
 }
 
@@ -252,9 +266,11 @@ func TestRenderLinkEscaping(t *testing.T) {
 func TestDetailPageJSONContract(t *testing.T) {
 	p := DetailPage{
 		Description: "简介",
+		Keywords:    "演员,明星",
 		Canonical:   "https://example.test/actor/1.html",
 		Robots:      "index,follow",
 		Lang:        "zh-Hans",
+		Alternates:  []Alternate{{Lang: "zh-Hans", Href: "/actor/1.html"}, {Lang: "en", Href: "/en/actor/1.html"}},
 		SiteName:    "看剧站",
 		Actor: Actor{
 			ID:      1,
@@ -277,7 +293,7 @@ func TestDetailPageJSONContract(t *testing.T) {
 	}
 	s := string(b)
 	for _, key := range []string{
-		`"description"`, `"canonical"`, `"robots"`, `"lang"`, `"site_name"`,
+		`"description"`, `"keywords"`, `"canonical"`, `"robots"`, `"lang"`, `"alternates"`, `"site_name"`,
 		`"actor"`, `"name"`, `"pic"`, `"remarks"`, `"tags"`, `"area"`, `"blurb"`,
 		`"content"`, `"related"`, `"year"`, `"href"`,
 	} {
