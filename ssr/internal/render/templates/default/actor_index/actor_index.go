@@ -70,6 +70,14 @@ type Page struct {
 	// Pager is the actor index pagination (v11 `pagination` + widget/pagination
 	// with an empty page-number window).
 	Pager Pager `json:"pager,omitempty"`
+	// Alternates are the hreflang alternate links (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // Item is one actor card in the index list. It embeds the shared page.Item so
