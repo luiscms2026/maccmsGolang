@@ -3,6 +3,7 @@ package pagebuilder
 import (
 	"fmt"
 	"io"
+	"sort"
 
 	channelstrip "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-template-twig"
 )
@@ -165,5 +166,79 @@ func RenderChannelStripPage(w io.Writer, page map[string]any, rt ChannelStripRun
 	if block == nil {
 		return false, nil
 	}
-	return true, RenderChannelStrip(w, block, rt)
+	return true, RenderBlock(w, block, rt)
+}
+
+// ComponentRenderer is the runtime render contract a page-tree component
+// registers against: it turns one JSON-shaped block ({"component":...,
+// "props":{...}}) into its final HTML, using the already-resolved runtime
+// context rt. Props validation must happen before any output is written, so an
+// illegal payload fails at the render boundary without emitting partial markup.
+type ComponentRenderer func(w io.Writer, block map[string]any, rt ChannelStripRuntime) error
+
+// runtimeRenderers is the pagebuilder runtime component registry: the
+// component-id -> renderer binding that turns a sanitized page-tree block into
+// its final HTML. Only components whose Go renderer exists are registered
+// here; a block whose component is absent is not renderable yet (e.g.
+// theme_ads is rendered by the ad server, not this runtime). This is the
+// runtime counterpart of the sanitize-time knownComponentIDs whitelist and the
+// componentSchemas props schema: a component is fully wired only when it is
+// present in all three.
+var runtimeRenderers = map[string]ComponentRenderer{
+	channelstrip.ComponentID: RenderChannelStrip,
+}
+
+// RegisteredComponents returns the sorted component ids that have a runtime
+// renderer (the runtime registration surface for the integrator's page
+// compiler and for tests).
+func RegisteredComponents() []string {
+	out := make([]string, 0, len(runtimeRenderers))
+	for id := range runtimeRenderers {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// IsRegisteredComponent reports whether a component id has a runtime renderer.
+func IsRegisteredComponent(id string) bool {
+	_, ok := runtimeRenderers[id]
+	return ok
+}
+
+// RenderBlock renders one page-tree block through the runtime component
+// registry. A component with no registered renderer is an error at the render
+// boundary: this runtime must never render an unregistered/untrusted block.
+func RenderBlock(w io.Writer, block map[string]any, rt ChannelStripRuntime) error {
+	comp := blockComponent(block)
+	renderer, ok := runtimeRenderers[comp]
+	if !ok {
+		return fmt.Errorf("pagebuilder: no runtime renderer registered for component %q", comp)
+	}
+	return renderer(w, block, rt)
+}
+
+// RenderChannelRegion renders every registered component block in a page's
+// channel region (in tree order) and returns the number of blocks rendered.
+// Blocks whose component has no runtime renderer (e.g. theme_ads, which the ad
+// server renders separately) are skipped, not errors, so a channel region
+// carrying the channel_strip plus banner/icon ads renders the nav and defers
+// the ads to their own renderer.
+func RenderChannelRegion(w io.Writer, page map[string]any, rt ChannelStripRuntime) (int, error) {
+	regions, _ := page["regions"].(map[string]any)
+	n := 0
+	for _, v := range regionBlocks(regions, "channel") {
+		b, ok := asBlock(v)
+		if !ok {
+			continue
+		}
+		if !IsRegisteredComponent(blockComponent(b)) {
+			continue
+		}
+		if err := RenderBlock(w, b, rt); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }

@@ -22,6 +22,8 @@ func TestPB01(t *testing.T) {
 	t.Run("illegal_props_rejected", testIllegalPropsRejected)
 	t.Run("escaping_chip_name_and_url", testEscaping)
 	t.Run("page_without_strip_is_noop", testPageWithoutStrip)
+	t.Run("runtime_registry_registers_channel_strip", testRuntimeRegistry)
+	t.Run("render_channel_region_dispatches_registered_blocks", testRenderChannelRegion)
 }
 
 // renderBlock is a test helper: render a channel_strip block with rt.
@@ -305,5 +307,79 @@ func testPageWithoutStrip(t *testing.T) {
 	}
 	if buf.Len() != 0 {
 		t.Fatalf("RenderChannelStripPage(np2) wrote %d bytes, want 0", buf.Len())
+	}
+}
+
+// testRuntimeRegistry locks the runtime component registration: channel_strip
+// is the registered renderer and RenderBlock dispatches through it, while an
+// unregistered component is rejected at the render boundary.
+func testRuntimeRegistry(t *testing.T) {
+	comps := RegisteredComponents()
+	if len(comps) != 1 || comps[0] != "channel_strip" {
+		t.Fatalf("RegisteredComponents() = %v, want [channel_strip]", comps)
+	}
+	if !IsRegisteredComponent("channel_strip") {
+		t.Fatal("channel_strip must be registered")
+	}
+	if IsRegisteredComponent("theme_ads") {
+		t.Fatal("theme_ads must not be registered in this runtime")
+	}
+
+	// RenderBlock dispatches the registered channel_strip renderer.
+	block := map[string]any{"component": "channel_strip", "props": map[string]any{"chip_limit": 5}}
+	var buf bytes.Buffer
+	if err := RenderBlock(&buf, block, runtimeWithChips()); err != nil {
+		t.Fatalf("RenderBlock(channel_strip): %v", err)
+	}
+	if !strings.Contains(buf.String(), `data-channel-nav`) {
+		t.Fatal("RenderBlock(channel_strip) did not render the nav")
+	}
+
+	// an unregistered component is an error, with no partial output.
+	var bad bytes.Buffer
+	if err := RenderBlock(&bad, map[string]any{"component": "theme_ads"}, runtimeWithChips()); err == nil {
+		t.Fatal("RenderBlock(theme_ads) must error: no registered renderer")
+	}
+	if bad.Len() != 0 {
+		t.Fatalf("RenderBlock(theme_ads) wrote %d bytes before erroring", bad.Len())
+	}
+	if err := RenderBlock(&bad, map[string]any{}, runtimeWithChips()); err == nil {
+		t.Fatal("RenderBlock(empty block) must error: no component id")
+	}
+}
+
+// testRenderChannelRegion renders a preset channel region through the runtime
+// registry: the channel_strip block is dispatched and the theme_ads ad blocks
+// are skipped (not errors), so the region renders exactly one nav.
+func testRenderChannelRegion(t *testing.T) {
+	seed, ok := HomepageSeed("preset-clean")
+	if !ok {
+		t.Fatal("preset-clean seed missing")
+	}
+	var buf bytes.Buffer
+	n, err := RenderChannelRegion(&buf, seed, runtimeWithChips())
+	if err != nil {
+		t.Fatalf("RenderChannelRegion: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("RenderChannelRegion rendered %d blocks, want 1 (only channel_strip registered)", n)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `data-channel-nav`) {
+		t.Fatal("RenderChannelRegion output missing the channel nav")
+	}
+	if strings.Contains(out, `bili-channel__ad`) {
+		t.Fatal("RenderChannelRegion must not render unregistered ad blocks")
+	}
+
+	// np2 (no channel_strip) renders zero registered blocks, no error.
+	var np2Buf bytes.Buffer
+	np2, _ := HomepageSeed("preset-np2")
+	n, err = RenderChannelRegion(&np2Buf, np2, runtimeWithChips())
+	if err != nil {
+		t.Fatalf("RenderChannelRegion(np2): %v", err)
+	}
+	if n != 0 || np2Buf.Len() != 0 {
+		t.Fatalf("RenderChannelRegion(np2) = (%d, %d bytes), want (0, 0)", n, np2Buf.Len())
 	}
 }
