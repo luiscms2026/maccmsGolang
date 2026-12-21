@@ -45,8 +45,11 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/openapp/credentials"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachestore"
 	"github.com/flipped-aurora/gin-vue-admin/server/utils"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -185,9 +188,16 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 
 	// MOD01 演员管理（/admin/actors 七操作）：真实 GORM actor CRUD + 回收/恢复/
 	// 删除走共享 content.GormStore；权限链复用 bizClaimsActor（JWT + casbin_rule）。
-	// invalidator（Valkey bumpDomain + page-cache 标签 + Meili mid=8）当前为 nil
-	// no-op（待联调），不降级写路径。
-	actorsAPI := actorsapi.NewProductionActorsApi(db, bizClaimsActor{src: bizCasbinSource{db: db}}, nil)
+	// invalidator 是 Valkey bumpDomain + page-cache 标签失效（Meili mid=8 仍为
+	// 跨域 no-op，见 actorWriteInvalidator）。
+	inv := actorWriteInvalidator{}
+	if global.GVA_REDIS != nil {
+		inv = actorWriteInvalidator{
+			cache:  cachegate.NewInvalidator(cachestore.NewRedis(global.GVA_REDIS, cachestore.Config{Enabled: true})),
+			valkey: global.GVA_REDIS,
+		}
+	}
+	actorsAPI := actorsapi.NewProductionActorsApi(db, bizClaimsActor{src: bizCasbinSource{db: db}}, inv)
 	actorsGroup := bizGroup.Group("admin")
 	actorsGroup.Use(buildBizIdentityGate(db))
 	actorsapi.InitActorsRouter(actorsGroup, actorsAPI)
@@ -266,3 +276,35 @@ func writeBizError(c *gin.Context, httpStatus int, code, msg string) {
 		Msg:  msg,
 	})
 }
+
+// actorWriteInvalidator implements the actor/content WriteInvalidator contract
+// (the structural method set NewProductionActorsApi accepts): a Valkey
+// cache-version bump + page-cache tag invalidation. Meili sync is a best-effort
+// no-op until the D15 search adapter is wired.
+type actorWriteInvalidator struct {
+	cache  *cachegate.Invalidator
+	valkey redis.UniversalClient
+}
+
+func (a actorWriteInvalidator) BumpDomain(ctx context.Context, domain string) error {
+	if a.valkey == nil {
+		return nil
+	}
+	return a.valkey.Incr(ctx, "cachever:"+domain).Err()
+}
+
+func (a actorWriteInvalidator) InvalidateContent(ctx context.Context, domain string, id int32, categoryID *int32) error {
+	if a.cache == nil {
+		return nil
+	}
+	var catID *int
+	if categoryID != nil {
+		v := int(*categoryID)
+		catID = &v
+	}
+	return a.cache.InvalidateContent(ctx, domain, int(id), catID)
+}
+
+// SyncMeili is a best-effort no-op: the Meili mid=8 search adapter (D15) is
+// not wired; a failed sync must never fail the write path.
+func (a actorWriteInvalidator) SyncMeili(context.Context, int, []int32) {}
