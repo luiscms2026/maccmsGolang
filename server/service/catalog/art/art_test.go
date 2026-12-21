@@ -396,10 +396,10 @@ func TestUpdateDoesNotPolluteI18nFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The Store interface has no i18n write method: Update is the only write
-	// path invoked during an update (plus the pre-read Find).
-	if len(spy.calls) != 2 || spy.calls[0] != "Find" || spy.calls[1] != "Update" {
-		t.Fatalf("update write path = %v, want [Find Update] (no art_i18n write)", spy.calls)
+	// The atomic main+related write path is used (Find pre-read + the links
+	// write). The absent i18n/en must be preserved, not wiped.
+	if len(spy.calls) != 2 || spy.calls[0] != "Find" || spy.calls[1] != "UpdateWithLinks" {
+		t.Fatalf("update write path = %v, want [Find UpdateWithLinks]", spy.calls)
 	}
 	// The submitted en kept (absent keeps existing), proving no field wipe.
 	if upd.En != "custom-en" {
@@ -466,4 +466,14 @@ func (s *spyStore) Create(ctx context.Context, a *Art) (*Art, error) {
 func (s *spyStore) Update(ctx context.Context, a *Art) (*Art, error) {
 	s.calls = append(s.calls, "Update")
 	return s.MemoryStore.Update(ctx, a)
+}
+
+func (s *spyStore) CreateWithLinks(ctx context.Context, a *Art, links Links) (*Art, error) {
+	s.calls = append(s.calls, "CreateWithLinks")
+	return s.MemoryStore.CreateWithLinks(ctx, a, links)
+}
+
+func (s *spyStore) UpdateWithLinks(ctx context.Context, a *Art, links Links) (*Art, error) {
+	s.calls = append(s.calls, "UpdateWithLinks")
+	return s.MemoryStore.UpdateWithLinks(ctx, a, links)
 }
