@@ -337,8 +337,16 @@ func mapActorError(err error) (resolve.Result, error) {
 		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusForbidden}, nil
 	case errors.Is(err, actorpage.ErrValidationFailed):
 		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusUnprocessableEntity}, nil
-	case errors.Is(err, actorpage.ErrContentListDisabled), errors.Is(err, actorpage.ErrVerificationRequired):
+	case errors.Is(err, actorpage.ErrContentListDisabled):
 		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusForbidden}, nil
+	case errors.Is(err, actorpage.ErrVerificationRequired):
+		// v11 VerifyWall::page: render the verification wall page (200 no-store)
+		// rather than a bare 403 when the show wall requires a verify token.
+		return resolve.Result{Kind: resolve.KindMiss, Page: &resolve.Page{
+			Template: "verify",
+			Title:    "验证",
+			Robots:   "noindex,nofollow",
+		}}, nil
 	default:
 		return resolve.Result{}, err
 	}

@@ -43,13 +43,17 @@ func TestMapActorError(t *testing.T) {
 		{actorpage.ErrForbidden, http.StatusForbidden},
 		{actorpage.ErrValidationFailed, http.StatusUnprocessableEntity},
 		{actorpage.ErrContentListDisabled, http.StatusForbidden},
-		{actorpage.ErrVerificationRequired, http.StatusForbidden},
 	}
 	for _, c := range cases {
 		res, err := mapActorError(c.err)
 		if err != nil || res.Kind != resolve.KindReject || res.Status != c.status {
 			t.Errorf("mapActorError(%v) = (%+v, %v), want reject %d", c.err, res, err, c.status)
 		}
+	}
+	// VerificationRequired renders the verify wall page (miss), not a 403.
+	res, err := mapActorError(actorpage.ErrVerificationRequired)
+	if err != nil || res.Kind != resolve.KindMiss || res.Page == nil || res.Page.Template != "verify" {
+		t.Errorf("mapActorError(VerificationRequired) = (%+v, %v), want miss + verify page", res, err)
 	}
 	if _, err := mapActorError(actorpage.ErrDependencyUnavailable); err == nil {
 		t.Fatalf("dependency_unavailable -> nil error, want a real error (502/503)")
