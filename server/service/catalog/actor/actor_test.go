@@ -441,6 +441,69 @@ func TestCodeUnknown(t *testing.T) {
 	}
 }
 
+// recordingInvalidator records every invalidation call for assertions.
+type recordingInvalidator struct {
+	bumps    []string
+	contents []contentInv
+	syncs    []syncInv
+}
+
+type contentInv struct {
+	domain     string
+	id         int32
+	categoryID *int32
+}
+
+type syncInv struct {
+	mid int
+	ids []int32
+}
+
+func (r *recordingInvalidator) BumpDomain(_ context.Context, domain string) error {
+	r.bumps = append(r.bumps, domain)
+	return nil
+}
+
+func (r *recordingInvalidator) InvalidateContent(_ context.Context, domain string, id int32, categoryID *int32) error {
+	r.contents = append(r.contents, contentInv{domain: domain, id: id, categoryID: categoryID})
+	return nil
+}
+
+func (r *recordingInvalidator) SyncMeili(_ context.Context, mid int, ids []int32) {
+	r.syncs = append(r.syncs, syncInv{mid: mid, ids: append([]int32(nil), ids...)})
+}
+
+func TestAfterWriteFiresInvalidation(t *testing.T) {
+	rec := &recordingInvalidator{}
+	m := NewManager(crudStore(), WithNow(fixedNow), WithTypes(crudTypes()), WithInvalidator(rec))
+
+	got, err := m.Create(context.Background(), Input{TypeID: Some[int32](200), Name: Some("new")})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if got.ID == 0 {
+		t.Fatalf("Create id = 0")
+	}
+
+	if len(rec.bumps) != 1 || rec.bumps[0] != CacheDomain {
+		t.Fatalf("bumps = %v, want [actor]", rec.bumps)
+	}
+	if len(rec.contents) != 1 || rec.contents[0].domain != CacheDomain || rec.contents[0].id != got.ID || rec.contents[0].categoryID == nil || *rec.contents[0].categoryID != 200 {
+		t.Fatalf("contents = %+v, want [actor/%d/type 200]", rec.contents, got.ID)
+	}
+	if len(rec.syncs) != 1 || rec.syncs[0].mid != int(MID) || len(rec.syncs[0].ids) != 1 || rec.syncs[0].ids[0] != got.ID {
+		t.Fatalf("syncs = %+v, want [mid=8 ids=[%d]]", rec.syncs, got.ID)
+	}
+}
+
+func TestNoInvalidatorIsNoOp(t *testing.T) {
+	// Without an invalidator wired, a create must not panic (nil is a no-op).
+	m := NewManager(crudStore(), WithNow(fixedNow), WithTypes(crudTypes()))
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("x")}); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+}
+
 // TestD03 is the actor-slice acceptance umbrella. It wires the four v11 admin
 // endpoints this slice backs (reference/raw/trace.tsv): V19155 (list), V19230
 // (create), V19359 (detail), V19390 (update). The HTTP routing, bearerAuth and

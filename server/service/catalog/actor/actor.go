@@ -68,6 +68,10 @@ import (
 // tables (v11 ActorService::MID = 8).
 const MID int8 = 8
 
+// CacheDomain is the cache-version / page-cache domain of the actor module
+// (v11 calls RecycleBinService / CacheKey::bumpDomain with 'actor').
+const CacheDomain = "actor"
+
 // Column widths of the writable `actor` fields, mirroring the v11 migration
 // (20260910000007_create_actor_topic_website_live_tables.php:15) and
 // ActorService::STRING_FIELDS / UINT_FIELDS / URL_OR_EMPTY.
@@ -199,6 +203,33 @@ type PinyinFunc func(name string, maxLen int) string
 // HtmlSanitizer::purify (used for content). A nil func means the sanitizer is
 // not wired yet and yields the raw value.
 type PurifyFunc func(s string) string
+
+// WriteInvalidator is the write-after cache/index invalidation sink for actor
+// create/update, mirroring v11 ActorService::save's tail:
+//
+//   - CacheKey::bumpDomain('actor') — bumps the actor content-list cache
+//     version (the domain here is always CacheDomain);
+//   - PageCacheInvalidator::invalidateContent('actor', id, type_id) — drops
+//     content:actor:{id}, category:actor:{type_id} and home page-cache tags;
+//   - MeiliSyncService::syncOne(MeiliMid::ACTOR, id) — best-effort mid=8
+//     incremental sync.
+//
+// The real Valkey domain bumper, page-cache invalidator and Meili client are
+// wired by the integrator (待联调); a nil WriteInvalidator is a no-op and a
+// failed invalidation is swallowed here (the write is already committed and
+// must not be undone by a cache failure — the public read path degrades to a
+// direct query).
+type WriteInvalidator interface {
+	// BumpDomain bumps the named cache-version domain (v11 CacheKey::bumpDomain).
+	BumpDomain(ctx context.Context, domain string) error
+	// InvalidateContent drops the content/category/home page-cache tags for one
+	// content id (v11 PageCacheInvalidator::invalidateContent). categoryID may
+	// be nil when no category is known.
+	InvalidateContent(ctx context.Context, domain string, id int32, categoryID *int32) error
+	// SyncMeili triggers the best-effort incremental Meili sync for the given
+	// module and ids (v11 MeiliSyncService::syncOne/syncMany). It never fails.
+	SyncMeili(ctx context.Context, mid int, ids []int32)
+}
 
 // Actor is the full `actor` main-table row. The writable scalar fields are
 // grouped first; the statistics and timestamps are read-only to this slice
@@ -353,11 +384,12 @@ type Store interface {
 
 // Manager implements the D03 actor CRUD slice.
 type Manager struct {
-	store      Store
-	typeLookup TypeLookup
-	pinyin     PinyinFunc
-	purify     PurifyFunc
-	now        func() time.Time
+	store       Store
+	typeLookup  TypeLookup
+	pinyin      PinyinFunc
+	purify      PurifyFunc
+	now         func() time.Time
+	invalidator WriteInvalidator
 }
 
 // Option customizes a Manager.
@@ -380,6 +412,12 @@ func WithPinyin(f PinyinFunc) Option { return func(m *Manager) { m.pinyin = f } 
 
 // WithPurify wires the content sanitizer. A nil func passes content through.
 func WithPurify(f PurifyFunc) Option { return func(m *Manager) { m.purify = f } }
+
+// WithInvalidator injects the write-after cache/index invalidation sink. A nil
+// sink is a no-op.
+func WithInvalidator(w WriteInvalidator) Option {
+	return func(m *Manager) { m.invalidator = w }
+}
 
 // NewManager returns a Manager over the given store. A nil store must not be
 // passed; the clock defaults to time.Now and the hooks default to un-wired
@@ -579,6 +617,7 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 		if err != nil {
 			return nil, err
 		}
+		m.afterWrite(ctx, created.ID, created.TypeID)
 		return created, nil
 	}
 
@@ -595,7 +634,20 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	if updated == nil {
 		return nil, ErrNotFound
 	}
+	m.afterWrite(ctx, updated.ID, updated.TypeID)
 	return updated, nil
+}
+
+// afterWrite fires the write-after invalidation for a committed create/update
+// (v11 ActorService::save tail): bumpDomain('actor'), invalidateContent and a
+// best-effort mid=8 Meili sync. A nil invalidator or any failure is ignored.
+func (m *Manager) afterWrite(ctx context.Context, id, typeID int32) {
+	if m.invalidator == nil {
+		return
+	}
+	_ = m.invalidator.BumpDomain(ctx, CacheDomain)
+	_ = m.invalidator.InvalidateContent(ctx, CacheDomain, id, &typeID)
+	m.invalidator.SyncMeili(ctx, int(MID), []int32{id})
 }
 
 // resolveType implements v11 ActorService::resolveType. On create an absent
