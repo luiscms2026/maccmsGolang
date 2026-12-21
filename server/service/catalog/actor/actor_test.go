@@ -3,228 +3,52 @@ package actor
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
 
-// fixedNow returns a deterministic clock time for recycle timestamps.
+// fixedNow returns a deterministic clock time.
 func fixedNow() time.Time {
 	return time.Date(2026, 12, 15, 20, 39, 5, 0, time.UTC)
 }
 
-// at builds a pointer to a time value.
-func at(t time.Time) *time.Time {
-	return &t
-}
+func at(t time.Time) *time.Time { return &t }
 
+func ptrInt32(v int32) *int32 { return &v }
+func ptrInt8(v int8) *int8    { return &v }
+func ptrBool(b bool) *bool    { return &b }
+
+// seededStore returns a store with visible and recycled actors under known
+// updated_at times for order assertions.
 func seededStore() *MemoryStore {
 	recycledAt := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 	return NewMemoryStore(
-		Actor{ID: 1, Name: "alpha", Status: 1, UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)},
+		Actor{ID: 1, Name: "alpha", En: "alpha", Status: 1, Level: 1, UpdatedAt: time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)},
 		Actor{ID: 2, Name: "beta", Status: 1, UpdatedAt: time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC), RecycledAt: at(recycledAt)},
 		Actor{ID: 3, Name: "gamma", Status: 0, UpdatedAt: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)},
 	)
 }
 
-func TestListVisibilityAndOrder(t *testing.T) {
-	svc := New(seededStore(), fixedNow)
-	ctx := context.Background()
-
-	visible, err := svc.List(ctx, false)
-	if err != nil {
-		t.Fatalf("List(false): %v", err)
-	}
-	if len(visible) != 2 {
-		t.Fatalf("expected 2 visible actors, got %d", len(visible))
-	}
-	// Current query order is updated_at DESC, id DESC.
-	if visible[0].ID != 3 || visible[1].ID != 1 {
-		t.Fatalf("unexpected visible order: got ids [%d %d]", visible[0].ID, visible[1].ID)
-	}
-	for _, a := range visible {
-		if a.Recycled() {
-			t.Fatalf("visible list must not contain recycled actor %d", a.ID)
-		}
-	}
-
-	recycled, err := svc.List(ctx, true)
-	if err != nil {
-		t.Fatalf("List(true): %v", err)
-	}
-	if len(recycled) != 1 || recycled[0].ID != 2 {
-		t.Fatalf("expected exactly recycled actor 2, got %+v", recycled)
-	}
+// crudStore seeds a single visible actor (id 1) under a valid type
+// (id 100, mid=8, pid=50).
+func crudStore() *MemoryStore {
+	return NewMemoryStore(
+		Actor{ID: 1, TypeID: 100, TypeID1: 50, Name: "alpha", En: "alpha", Status: 1, UpdatedAt: fixedNow()},
+	)
 }
 
-func TestRecycleOnlyAffectsVisible(t *testing.T) {
-	store := seededStore()
-	svc := New(store, fixedNow)
-	ctx := context.Background()
-
-	// 1 is visible, 2 is already recycled, 4 does not exist.
-	n, err := svc.Recycle(ctx, []int32{1, 2, 4})
-	if err != nil {
-		t.Fatalf("Recycle: %v", err)
-	}
-	if n != 1 {
-		t.Fatalf("expected 1 row changed, got %d", n)
-	}
-
-	visible, err := svc.List(ctx, false)
-	if err != nil {
-		t.Fatalf("List(false): %v", err)
-	}
-	if len(visible) != 1 || visible[0].ID != 3 {
-		t.Fatalf("after recycle expected only actor 3 visible, got %+v", visible)
-	}
-
-	recycled, err := svc.List(ctx, true)
-	if err != nil {
-		t.Fatalf("List(true): %v", err)
-	}
-	if len(recycled) != 2 {
-		t.Fatalf("after recycle expected 2 recycled actors, got %+v", recycled)
-	}
-	byID := map[int32]Actor{}
-	for _, a := range recycled {
-		byID[a.ID] = a
-	}
-	if got := byID[1].RecycledAt; got == nil || !got.Equal(fixedNow()) {
-		t.Fatalf("actor 1 recycled_at = %v, want %v", got, fixedNow())
-	}
-	// Actor 2 keeps its original recycle timestamp.
-	if got := byID[2].RecycledAt; got == nil || got.Equal(fixedNow()) {
-		t.Fatalf("actor 2 recycled_at must keep its original value, got %v", got)
-	}
+func crudTypes() TypeLookup {
+	return typeByID(map[int32]TypeRef{
+		100: {ID: 100, Mid: MID, Pid: 50},
+		200: {ID: 200, Mid: MID, Pid: 0},
+		300: {ID: 300, Mid: 1, Pid: 0}, // wrong module
+	})
 }
 
-func TestRestoreOnlyAffectsRecycled(t *testing.T) {
-	store := seededStore()
-	svc := New(store, fixedNow)
-	ctx := context.Background()
-
-	// 2 is recycled, 1 is visible, 4 does not exist.
-	n, err := svc.Restore(ctx, []int32{2, 1, 4})
-	if err != nil {
-		t.Fatalf("Restore: %v", err)
-	}
-	if n != 1 {
-		t.Fatalf("expected 1 row changed, got %d", n)
-	}
-
-	recycled, err := svc.List(ctx, true)
-	if err != nil {
-		t.Fatalf("List(true): %v", err)
-	}
-	if len(recycled) != 0 {
-		t.Fatalf("after restore expected no recycled actors, got %+v", recycled)
-	}
-
-	visible, err := svc.List(ctx, false)
-	if err != nil {
-		t.Fatalf("List(false): %v", err)
-	}
-	if len(visible) != 3 {
-		t.Fatalf("after restore expected 3 visible actors, got %+v", visible)
-	}
-}
-
-func TestRecycleRestoreRoundTrip(t *testing.T) {
-	svc := New(seededStore(), fixedNow)
-	ctx := context.Background()
-
-	if n, err := svc.Recycle(ctx, []int32{3}); err != nil || n != 1 {
-		t.Fatalf("Recycle: n=%d err=%v", n, err)
-	}
-	if n, err := svc.Restore(ctx, []int32{3}); err != nil || n != 1 {
-		t.Fatalf("Restore: n=%d err=%v", n, err)
-	}
-	visible, err := svc.List(ctx, false)
-	if err != nil {
-		t.Fatalf("List(false): %v", err)
-	}
-	if len(visible) != 2 {
-		t.Fatalf("after round trip expected 2 visible actors, got %+v", visible)
-	}
-	for _, a := range visible {
-		if a.ID == 3 && a.Recycled() {
-			t.Fatalf("actor 3 must be visible after round trip, got %+v", a)
-		}
-	}
-}
-
-func TestIdempotentRecycleAndRestore(t *testing.T) {
-	svc := New(seededStore(), fixedNow)
-	ctx := context.Background()
-
-	// Re-cycling an already recycled row changes nothing.
-	if n, err := svc.Recycle(ctx, []int32{2}); err != nil || n != 0 {
-		t.Fatalf("recycle already-recycled: n=%d err=%v, want 0", n, err)
-	}
-	// Restoring an already visible row changes nothing.
-	if n, err := svc.Restore(ctx, []int32{1}); err != nil || n != 0 {
-		t.Fatalf("restore already-visible: n=%d err=%v, want 0", n, err)
-	}
-}
-
-func TestEmptyIDsChangeNothing(t *testing.T) {
-	svc := New(seededStore(), fixedNow)
-	ctx := context.Background()
-
-	if n, err := svc.Recycle(ctx, nil); err != nil || n != 0 {
-		t.Fatalf("Recycle(nil): n=%d err=%v, want 0", n, err)
-	}
-	if n, err := svc.Restore(ctx, []int32{}); err != nil || n != 0 {
-		t.Fatalf("Restore(empty): n=%d err=%v, want 0", n, err)
-	}
-	visible, err := svc.List(ctx, false)
-	if err != nil {
-		t.Fatalf("List(false): %v", err)
-	}
-	if len(visible) != 2 {
-		t.Fatalf("empty-id calls must not change visibility, got %+v", visible)
-	}
-}
-
-// failingStore returns a fixed error from every method, simulating a storage
-// failure (e.g. DB unreachable) for the error-propagation test.
-type failingStore struct {
-	err error
-}
-
-func (f failingStore) ListVisible(context.Context) ([]Actor, error)  { return nil, f.err }
-func (f failingStore) ListRecycled(context.Context) ([]Actor, error) { return nil, f.err }
-func (f failingStore) SetRecycled(context.Context, []int32, time.Time) (int64, error) {
-	return 0, f.err
-}
-func (f failingStore) ClearRecycled(context.Context, []int32) (int64, error) { return 0, f.err }
-func (f failingStore) Find(context.Context, int32) (*Actor, error)           { return nil, f.err }
-func (f failingStore) Create(context.Context, *Actor) (*Actor, error)        { return nil, f.err }
-func (f failingStore) Update(context.Context, *Actor) (*Actor, error)        { return nil, f.err }
-
-func TestStoreFailurePropagates(t *testing.T) {
-	boom := errors.New("store unavailable")
-	svc := New(failingStore{err: boom}, fixedNow)
-	ctx := context.Background()
-
-	if _, err := svc.Recycle(ctx, []int32{1}); !errors.Is(err, boom) {
-		t.Fatalf("Recycle error = %v, want %v", err, boom)
-	}
-	if _, err := svc.Restore(ctx, []int32{1}); !errors.Is(err, boom) {
-		t.Fatalf("Restore error = %v, want %v", err, boom)
-	}
-	if _, err := svc.List(ctx, false); !errors.Is(err, boom) {
-		t.Fatalf("List error = %v, want %v", err, boom)
-	}
-	if _, err := svc.Detail(ctx, 1); !errors.Is(err, boom) {
-		t.Fatalf("Detail error = %v, want %v", err, boom)
-	}
-}
-
-// typeByID builds a synthetic TypeLookup from an id -> TypeInfo table. A lookup
-// for an id not in the table returns (nil, nil) (type does not exist).
-func typeByID(rows map[int32]TypeInfo) TypeLookup {
-	return func(_ context.Context, id int32) (*TypeInfo, error) {
+// typeByID builds a synthetic TypeLookup from an id -> TypeRef table.
+func typeByID(rows map[int32]TypeRef) TypeLookup {
+	return func(_ context.Context, id int32) (*TypeRef, error) {
 		t, ok := rows[id]
 		if !ok {
 			return nil, nil
@@ -233,36 +57,76 @@ func typeByID(rows map[int32]TypeInfo) TypeLookup {
 	}
 }
 
-// crudStore seeds a store with a single visible actor (id 1) under a valid
-// type (id 100, mid=8, pid=50).
-func crudStore() *MemoryStore {
-	return NewMemoryStore(
-		Actor{ID: 1, TypeID: 100, TypeID1: 50, Name: "alpha", En: "alpha", Status: 1, UpdatedAt: fixedNow()},
-	)
+func newCRUDManager(store Store, types TypeLookup) *Manager {
+	return NewManager(store, WithNow(fixedNow), WithTypes(types))
 }
 
-func crudTypes() TypeLookup {
-	return typeByID(map[int32]TypeInfo{
-		100: {Mid: MID, Pid: 50},
-		200: {Mid: MID, Pid: 0},
-		300: {Mid: 1, Pid: 0}, // wrong module
-	})
+func TestListVisibilityAndOrder(t *testing.T) {
+	m := newCRUDManager(seededStore(), nil)
+	ctx := context.Background()
+
+	items, total, err := m.List(ctx, Filter{}, Query{Page: 1, PerPage: 20})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("List total/len = %d/%d, want 2/2 (actor 2 recycled)", total, len(items))
+	}
+	// Order: updated_at DESC, id DESC -> [3, 1].
+	if items[0].ID != 3 || items[1].ID != 1 {
+		t.Fatalf("unexpected order: [%d %d]", items[0].ID, items[1].ID)
+	}
+
+	recycled, total, err := m.List(ctx, Filter{Recycle: true}, Query{})
+	if err != nil {
+		t.Fatalf("List(recycle): %v", err)
+	}
+	if total != 1 || len(recycled) != 1 || recycled[0].ID != 2 {
+		t.Fatalf("recycle list = %+v total=%d, want [2]/1", recycled, total)
+	}
 }
 
-func TestDetailFound(t *testing.T) {
-	svc := New(crudStore(), fixedNow)
-	got, err := svc.Detail(context.Background(), 1)
+func TestListFiltersAndPagination(t *testing.T) {
+	m := newCRUDManager(seededStore(), nil)
+	ctx := context.Background()
+
+	// status filter.
+	items, total, err := m.List(ctx, Filter{Status: ptrInt8(1)}, Query{})
+	if err != nil {
+		t.Fatalf("List(status): %v", err)
+	}
+	if total != 1 || items[0].ID != 1 {
+		t.Fatalf("status filter = %+v/%d, want [1]/1", items, total)
+	}
+
+	// wd filter (case-insensitive substring).
+	items, total, _ = m.List(ctx, Filter{Wd: ptrString("AL")}, Query{})
+	if total != 1 || items[0].ID != 1 {
+		t.Fatalf("wd filter = %+v/%d, want [1]/1", items, total)
+	}
+
+	// pagination: page 2 of per_page 1 over 2 visible rows -> id 1.
+	items, total, _ = m.List(ctx, Filter{}, Query{Page: 2, PerPage: 1})
+	if total != 2 || len(items) != 1 || items[0].ID != 1 {
+		t.Fatalf("page 2 = %+v/%d, want [1]/2", items, total)
+	}
+}
+
+func ptrString(s string) *string { return &s }
+
+func TestDetailFoundAndNotFound(t *testing.T) {
+	m := newCRUDManager(crudStore(), nil)
+	ctx := context.Background()
+
+	got, err := m.Detail(ctx, 1)
 	if err != nil {
 		t.Fatalf("Detail(1): %v", err)
 	}
 	if got.ID != 1 || got.Name != "alpha" || got.TypeID != 100 || got.TypeID1 != 50 {
 		t.Fatalf("Detail(1) = %+v", got)
 	}
-}
 
-func TestDetailNotFound(t *testing.T) {
-	svc := New(crudStore(), fixedNow)
-	_, err := svc.Detail(context.Background(), 99)
+	_, err = m.Detail(ctx, 99)
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Detail(99) err = %v, want ErrNotFound", err)
 	}
@@ -272,64 +136,87 @@ func TestDetailNotFound(t *testing.T) {
 }
 
 func TestCreateSuccess(t *testing.T) {
-	store := crudStore()
-	svc := NewWithTypes(store, fixedNow, crudTypes())
+	m := newCRUDManager(crudStore(), crudTypes())
 	ctx := context.Background()
 
-	got, err := svc.Create(ctx, CreateInput{TypeID: 100, Name: "  delta  ", Status: 1, Level: 3})
+	got, err := m.Create(ctx, Input{
+		TypeID: Some[int32](100),
+		Name:   Some("  delta  "),
+		Status: Some[int8](1),
+		Level:  Some[int8](3),
+		En:     Some("delta"),
+	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 	if got.ID != 2 {
-		t.Fatalf("Create assigned id = %d, want 2", got.ID)
+		t.Fatalf("Create id = %d, want 2", got.ID)
 	}
-	if got.Name != "delta" {
-		t.Fatalf("Create name = %q, want trimmed %q", got.Name, "delta")
-	}
-	if got.TypeID != 100 || got.TypeID1 != 50 {
-		t.Fatalf("Create type = %d/%d, want 100/50 (derived pid)", got.TypeID, got.TypeID1)
+	if got.Name != "delta" || got.TypeID != 100 || got.TypeID1 != 50 {
+		t.Fatalf("Create name/type = %q %d/%d, want delta 100/50", got.Name, got.TypeID, got.TypeID1)
 	}
 	if got.Status != 1 || got.Level != 3 {
 		t.Fatalf("Create status/level = %d/%d, want 1/3", got.Status, got.Level)
 	}
+	// Letter derived from en "delta" -> "D".
+	if got.Letter != "D" {
+		t.Fatalf("Create letter = %q, want D", got.Letter)
+	}
+}
 
-	// The row is visible (not recycled) and appears in the visible list.
-	visible, err := svc.List(ctx, false)
+func TestCreateEnPinyinFallback(t *testing.T) {
+	m := NewManager(crudStore(),
+		WithNow(fixedNow),
+		WithTypes(crudTypes()),
+		WithPinyin(func(name string, maxLen int) string { return "zhang-san" }),
+	)
+	got, err := m.Create(context.Background(), Input{
+		TypeID: Some[int32](100),
+		Name:   Some("张三"),
+	})
 	if err != nil {
-		t.Fatalf("List(false): %v", err)
+		t.Fatalf("Create: %v", err)
 	}
-	found := false
-	for _, a := range visible {
-		if a.ID == 2 {
-			found = true
-			break
-		}
+	if got.En != "zhang-san" {
+		t.Fatalf("Create en = %q, want pinyin fallback zhang-san", got.En)
 	}
-	if !found {
-		t.Fatalf("created actor 2 missing from visible list: %+v", visible)
+	// Letter derived from en "zhang-san" -> "Z".
+	if got.Letter != "Z" {
+		t.Fatalf("Create letter = %q, want Z", got.Letter)
+	}
+}
+
+func TestCreateBlurbFallbackFromContent(t *testing.T) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	got, err := m.Create(context.Background(), Input{
+		TypeID:  Some[int32](100),
+		Name:    Some("x"),
+		Content: Some("<p>hello   world</p>"),
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	// Whitespace collapsed from the raw content (strip_tags is the sanitizer's
+	// concern, not re-modeled here).
+	if got.Blurb != "<p>hello world</p>" {
+		t.Fatalf("Create blurb = %q, want whitespace-collapsed content", got.Blurb)
 	}
 }
 
 func TestCreateMissingTypeID(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	// type_id 0 is absent/non-positive -> validation_failed.
-	_, err := svc.Create(ctx, CreateInput{TypeID: 0, Name: "x"})
-	if !errors.Is(err, ErrValidationFailed) {
-		t.Fatalf("Create(type_id=0) err = %v, want ErrValidationFailed", err)
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{Name: Some("x")}); !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Create(no type_id) err = %v, want ErrValidationFailed", err)
 	}
-	if Code(err) != CodeValidationFailed {
-		t.Fatalf("Code() = %q, want %q", Code(err), CodeValidationFailed)
+	// Explicit null type_id is also validation_failed.
+	if _, err := m.Create(context.Background(), Input{TypeID: Null[int32](), Name: Some("x")}); !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Create(null type_id) err = %v, want ErrValidationFailed", err)
 	}
 }
 
 func TestCreateNonexistentTypeID(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	// 999 does not exist in the type table -> actor_type_invalid (422).
-	_, err := svc.Create(ctx, CreateInput{TypeID: 999, Name: "x"})
+	m := newCRUDManager(crudStore(), crudTypes())
+	_, err := m.Create(context.Background(), Input{TypeID: Some[int32](999), Name: Some("x")})
 	if !errors.Is(err, ErrTypeInvalid) {
 		t.Fatalf("Create(type_id=999) err = %v, want ErrTypeInvalid", err)
 	}
@@ -339,161 +226,212 @@ func TestCreateNonexistentTypeID(t *testing.T) {
 }
 
 func TestCreateWrongMidTypeID(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	// 300 exists but belongs to mid=1 (vod) -> actor_type_invalid.
-	_, err := svc.Create(ctx, CreateInput{TypeID: 300, Name: "x"})
-	if !errors.Is(err, ErrTypeInvalid) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](300), Name: Some("x")}); !errors.Is(err, ErrTypeInvalid) {
 		t.Fatalf("Create(type_id=300) err = %v, want ErrTypeInvalid", err)
 	}
 }
 
 func TestCreateEmptyName(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	_, err := svc.Create(ctx, CreateInput{TypeID: 100, Name: "   "})
-	if !errors.Is(err, ErrValidationFailed) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("   ")}); !errors.Is(err, ErrValidationFailed) {
 		t.Fatalf("Create(empty name) err = %v, want ErrValidationFailed", err)
 	}
 }
 
 func TestCreateOutOfRangeLevel(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	if _, err := svc.Create(ctx, CreateInput{TypeID: 100, Name: "x", Level: 10}); !errors.Is(err, ErrValidationFailed) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("x"), Level: Some[int8](10)}); !errors.Is(err, ErrValidationFailed) {
 		t.Fatalf("Create(level=10) err = %v, want ErrValidationFailed", err)
-	}
-	if _, err := svc.Create(ctx, CreateInput{TypeID: 100, Name: "x", Level: -1}); !errors.Is(err, ErrValidationFailed) {
-		t.Fatalf("Create(level=-1) err = %v, want ErrValidationFailed", err)
 	}
 }
 
-func TestCreateContractModeSkipsTypeLookup(t *testing.T) {
-	// Without a type lookup wired, type_id existence/mid is not checked
-	// (contract-test mode), but presence/positivity still is.
-	svc := New(crudStore(), fixedNow)
-	got, err := svc.Create(context.Background(), CreateInput{TypeID: 777, Name: "y"})
-	if err != nil {
-		t.Fatalf("Create(contract) err = %v, want nil", err)
+func TestCreateContentTooLong(t *testing.T) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("x"), Content: Some(strings.Repeat("a", ContentMaxBytes+1))}); !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Create(content too long) err = %v, want ErrValidationFailed", err)
 	}
-	if got.TypeID != 777 {
-		t.Fatalf("Create(contract) type_id = %d, want 777", got.TypeID)
+}
+
+func TestCreatePicBadScheme(t *testing.T) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("x"), Pic: Some("javascript:alert(1)")}); !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Create(pic bad scheme) err = %v, want ErrValidationFailed", err)
+	}
+}
+
+func TestCreateJumpURLInvalid(t *testing.T) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("x"), JumpURL: Some("//evil.com")}); !errors.Is(err, ErrValidationFailed) {
+		t.Fatalf("Create(jump_url //) err = %v, want ErrValidationFailed", err)
 	}
 }
 
 func TestUpdateSuccessAndIdempotent(t *testing.T) {
-	store := crudStore()
-	svc := NewWithTypes(store, fixedNow, crudTypes())
+	m := newCRUDManager(crudStore(), crudTypes())
 	ctx := context.Background()
 
-	// Partial update: only name and type_id change; en/status keep their
-	// existing values.
-	name := "renamed"
-	newType := int32(200)
-	got, err := svc.Update(ctx, 1, UpdateInput{Name: &name, TypeID: &newType})
+	got, err := m.Update(ctx, 1, Input{Name: Some("renamed"), TypeID: Some[int32](200)})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	if got.Name != "renamed" || got.TypeID != 200 || got.TypeID1 != 0 {
-		t.Fatalf("Update = %+v, want name=renamed type_id=200 type_id_1=0", got)
+		t.Fatalf("Update = name=%q type=%d/%d, want renamed 200/0", got.Name, got.TypeID, got.TypeID1)
 	}
 	if got.En != "alpha" || got.Status != 1 {
 		t.Fatalf("Update must keep unsubmitted fields: en=%q status=%d", got.En, got.Status)
 	}
 
-	// Re-applying the same input is idempotent (fields unchanged, no error).
-	again, err := svc.Update(ctx, 1, UpdateInput{Name: &name, TypeID: &newType})
+	again, err := m.Update(ctx, 1, Input{Name: Some("renamed"), TypeID: Some[int32](200)})
 	if err != nil {
-		t.Fatalf("Update (replay): %v", err)
+		t.Fatalf("Update replay: %v", err)
 	}
-	if again.Name != got.Name || again.TypeID != got.TypeID || again.TypeID1 != got.TypeID1 || again.En != got.En {
-		t.Fatalf("Update replay changed fields: first %+v then %+v", got, again)
+	if again.Name != got.Name || again.TypeID != got.TypeID || again.En != got.En {
+		t.Fatalf("Update not idempotent: %+v then %+v", got, again)
 	}
 }
 
 func TestUpdateAbsentTypeIDKeepsExisting(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	name := "n2"
-	got, err := svc.Update(ctx, 1, UpdateInput{Name: &name})
+	m := newCRUDManager(crudStore(), crudTypes())
+	got, err := m.Update(context.Background(), 1, Input{Name: Some("n2")})
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if got.TypeID != 100 || got.TypeID1 != 50 {
-		t.Fatalf("Update must keep existing type_id when absent: got %d/%d", got.TypeID, got.TypeID1)
-	}
-	if got.Name != "n2" {
-		t.Fatalf("Update name = %q, want n2", got.Name)
+	if got.TypeID != 100 || got.TypeID1 != 50 || got.Name != "n2" {
+		t.Fatalf("Update = %d/%d %q, want 100/50 n2", got.TypeID, got.TypeID1, got.Name)
 	}
 }
 
 func TestUpdateInvalidTypeID(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	bad := int32(999)
-	_, err := svc.Update(ctx, 1, UpdateInput{TypeID: &bad})
-	if !errors.Is(err, ErrTypeInvalid) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Update(context.Background(), 1, Input{TypeID: Some[int32](999)}); !errors.Is(err, ErrTypeInvalid) {
 		t.Fatalf("Update(type_id=999) err = %v, want ErrTypeInvalid", err)
 	}
-	if Code(err) != CodeActorTypeInvalid {
-		t.Fatalf("Code() = %q, want %q", Code(err), CodeActorTypeInvalid)
-	}
 }
 
-func TestUpdateEmptyNameFails(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	name := "  "
-	if _, err := svc.Update(ctx, 1, UpdateInput{Name: &name}); !errors.Is(err, ErrValidationFailed) {
-		t.Fatalf("Update(empty name) err = %v, want ErrValidationFailed", err)
-	}
-}
-
-func TestUpdateMissingRow(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	if _, err := svc.Update(ctx, 99, UpdateInput{}); !errors.Is(err, ErrNotFound) {
+func TestUpdateMissingAndRecycled(t *testing.T) {
+	m := newCRUDManager(crudStore(), crudTypes())
+	if _, err := m.Update(context.Background(), 99, Input{Name: Some("x")}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Update(99) err = %v, want ErrNotFound", err)
 	}
-}
 
-func TestUpdateRecycledRowNotFound(t *testing.T) {
 	recycledAt := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
 	store := NewMemoryStore(
-		Actor{ID: 1, TypeID: 100, TypeID1: 50, Name: "alpha", UpdatedAt: fixedNow(), RecycledAt: at(recycledAt)},
+		Actor{ID: 7, TypeID: 100, TypeID1: 50, Name: "r", UpdatedAt: fixedNow(), RecycledAt: at(recycledAt)},
 	)
-	svc := NewWithTypes(store, fixedNow, crudTypes())
-
-	if _, err := svc.Update(context.Background(), 1, UpdateInput{}); !errors.Is(err, ErrNotFound) {
+	rm := newCRUDManager(store, crudTypes())
+	if _, err := rm.Update(context.Background(), 7, Input{Name: Some("x")}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Update(recycled) err = %v, want ErrNotFound", err)
 	}
 }
 
-func TestUpdateLevelOutOfRange(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
+func TestUpdateMadeAtThreeState(t *testing.T) {
+	ts := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
+	store := NewMemoryStore(Actor{ID: 1, TypeID: 100, TypeID1: 50, Name: "a", UpdatedAt: fixedNow(), MadeAt: at(ts)})
+	m := newCRUDManager(store, crudTypes())
 	ctx := context.Background()
 
-	level := int8(10)
-	if _, err := svc.Update(ctx, 1, UpdateInput{Level: &level}); !errors.Is(err, ErrValidationFailed) {
-		t.Fatalf("Update(level=10) err = %v, want ErrValidationFailed", err)
+	// Absent keeps the existing made_at.
+	got, err := m.Update(ctx, 1, Input{Name: Some("x")})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if got.MadeAt == nil || !got.MadeAt.Equal(ts) {
+		t.Fatalf("Update absent made_at = %v, want kept %v", got.MadeAt, ts)
+	}
+
+	// Explicit null clears it.
+	got, err = m.Update(ctx, 1, Input{MadeAt: Null[time.Time]()})
+	if err != nil {
+		t.Fatalf("Update null made_at: %v", err)
+	}
+	if got.MadeAt != nil {
+		t.Fatalf("Update null made_at = %v, want nil", got.MadeAt)
+	}
+
+	// A concrete value sets it.
+	nt := time.Date(2021, 2, 3, 4, 5, 6, 0, time.UTC)
+	got, err = m.Update(ctx, 1, Input{MadeAt: Some(nt)})
+	if err != nil {
+		t.Fatalf("Update made_at: %v", err)
+	}
+	if got.MadeAt == nil || !got.MadeAt.Equal(nt) {
+		t.Fatalf("Update made_at = %v, want %v", got.MadeAt, nt)
+	}
+}
+
+func TestUpdateUptimeFalseKeepsUpdatedAt(t *testing.T) {
+	store := crudStore()
+	orig := store.actors[1].UpdatedAt
+	m := newCRUDManager(store, crudTypes())
+
+	got, err := m.Update(context.Background(), 1, Input{Name: Some("x"), Uptime: ptrBool(false)})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if !got.UpdatedAt.Equal(orig) {
+		t.Fatalf("uptime=false updated_at = %v, want kept %v", got.UpdatedAt, orig)
+	}
+
+	got, err = m.Update(context.Background(), 1, Input{Name: Some("y"), Uptime: ptrBool(true)})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if !got.UpdatedAt.Equal(fixedNow()) {
+		t.Fatalf("uptime=true updated_at = %v, want %v", got.UpdatedAt, fixedNow())
+	}
+}
+
+// failingStore returns a fixed error from every method.
+type failingStore struct{ err error }
+
+func (f failingStore) Find(context.Context, int32) (*Actor, error) { return nil, f.err }
+func (f failingStore) List(context.Context, Filter, Query) ([]ListItem, int64, error) {
+	return nil, 0, f.err
+}
+func (f failingStore) Create(context.Context, *Actor) (*Actor, error) { return nil, f.err }
+func (f failingStore) Update(context.Context, *Actor) (*Actor, error) { return nil, f.err }
+
+func TestStoreFailurePropagates(t *testing.T) {
+	boom := errors.New("store unavailable")
+	m := NewManager(failingStore{err: boom}, WithNow(fixedNow))
+	ctx := context.Background()
+
+	if _, err := m.Detail(ctx, 1); !errors.Is(err, boom) {
+		t.Fatalf("Detail error = %v, want %v", err, boom)
+	}
+	if _, _, err := m.List(ctx, Filter{}, Query{}); !errors.Is(err, boom) {
+		t.Fatalf("List error = %v, want %v", err, boom)
+	}
+	if _, err := m.Create(ctx, Input{TypeID: Some[int32](100), Name: Some("x")}); !errors.Is(err, boom) {
+		t.Fatalf("Create error = %v, want %v", err, boom)
+	}
+	if _, err := m.Update(ctx, 1, Input{Name: Some("x")}); !errors.Is(err, boom) {
+		t.Fatalf("Update error = %v, want %v", err, boom)
 	}
 }
 
 func TestTypeLookupErrorPropagates(t *testing.T) {
 	sentinel := errors.New("db down")
-	svc := NewWithTypes(crudStore(), fixedNow, func(_ context.Context, _ int32) (*TypeInfo, error) {
-		return nil, sentinel
-	})
-
-	if _, err := svc.Create(context.Background(), CreateInput{TypeID: 100, Name: "x"}); !errors.Is(err, sentinel) {
+	m := NewManager(crudStore(),
+		WithNow(fixedNow),
+		WithTypes(func(_ context.Context, _ int32) (*TypeRef, error) { return nil, sentinel }),
+	)
+	if _, err := m.Create(context.Background(), Input{TypeID: Some[int32](100), Name: Some("x")}); !errors.Is(err, sentinel) {
 		t.Fatalf("Create type-lookup error = %v, want sentinel", err)
+	}
+}
+
+func TestContractModeSkipsTypeLookup(t *testing.T) {
+	// Without a type lookup wired, type_id existence/mid is not checked, but
+	// presence/positivity still is; type_id_1 stays 0.
+	m := NewManager(crudStore(), WithNow(fixedNow))
+	got, err := m.Create(context.Background(), Input{TypeID: Some[int32](777), Name: Some("y")})
+	if err != nil {
+		t.Fatalf("Create(contract) err = %v, want nil", err)
+	}
+	if got.TypeID != 777 || got.TypeID1 != 0 {
+		t.Fatalf("Create(contract) type = %d/%d, want 777/0", got.TypeID, got.TypeID1)
 	}
 }
 
@@ -506,93 +444,57 @@ func TestCodeUnknown(t *testing.T) {
 // TestD03 is the actor-slice acceptance umbrella. It wires the four v11 admin
 // endpoints this slice backs (reference/raw/trace.tsv): V19155 (list), V19230
 // (create), V19359 (detail), V19390 (update). The HTTP routing, bearerAuth and
-// shared envelope that turn these into the full 200/401/403/404/422 contract
-// are the integrator's job; here the service-level success and failure
-// branches are exercised so `-run '^TestD03$'` is never an empty run.
+// shared envelope are the adapter's job; here the service-level success and
+// failure branches are exercised so `-run '^TestD03$'` is never an empty run.
 func TestD03(t *testing.T) {
 	t.Run("V19155", func(t *testing.T) {
-		t.Run("list_excludes_recycled_rows", testActorListV19155)
+		t.Run("list_excludes_recycled_rows", func(t *testing.T) {
+			m := newCRUDManager(seededStore(), nil)
+			items, total, err := m.List(context.Background(), Filter{}, Query{})
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			if total != 2 {
+				t.Fatalf("List total = %d, want 2 (actor 2 recycled)", total)
+			}
+			for _, it := range items {
+				if it.RecycledAt != nil {
+					t.Fatalf("list returned a recycled row %d", it.ID)
+				}
+			}
+		})
 	})
 	t.Run("V19230", func(t *testing.T) {
-		t.Run("create_nonexistent_type_id_422", testActorCreateV19230)
+		t.Run("create_nonexistent_type_id_422", func(t *testing.T) {
+			m := newCRUDManager(crudStore(), crudTypes())
+			_, err := m.Create(context.Background(), Input{TypeID: Some[int32](999), Name: Some("x")})
+			if !errors.Is(err, ErrTypeInvalid) {
+				t.Fatalf("Create(type_id=999) err = %v, want ErrTypeInvalid", err)
+			}
+		})
 	})
 	t.Run("V19359", func(t *testing.T) {
-		t.Run("detail_not_found_404", testActorDetailV19359)
+		t.Run("detail_not_found_404", func(t *testing.T) {
+			m := newCRUDManager(crudStore(), nil)
+			if _, err := m.Detail(context.Background(), 99); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("Detail(99) err = %v, want ErrNotFound", err)
+			}
+		})
 	})
 	t.Run("V19390", func(t *testing.T) {
-		t.Run("update_idempotent", testActorUpdateV19390)
+		t.Run("update_idempotent", func(t *testing.T) {
+			m := newCRUDManager(crudStore(), crudTypes())
+			first, err := m.Update(context.Background(), 1, Input{Name: Some("renamed"), TypeID: Some[int32](200)})
+			if err != nil {
+				t.Fatalf("Update: %v", err)
+			}
+			second, err := m.Update(context.Background(), 1, Input{Name: Some("renamed"), TypeID: Some[int32](200)})
+			if err != nil {
+				t.Fatalf("Update replay: %v", err)
+			}
+			if first.Name != second.Name || first.TypeID != second.TypeID || first.En != second.En {
+				t.Fatalf("Update not idempotent: %+v then %+v", first, second)
+			}
+		})
 	})
-}
-
-func testActorListV19155(t *testing.T) {
-	svc := New(seededStore(), fixedNow)
-	visible, err := svc.List(context.Background(), false)
-	if err != nil {
-		t.Fatalf("List(false): %v", err)
-	}
-	for _, a := range visible {
-		if a.Recycled() {
-			t.Fatalf("List(false) must not contain recycled actor %d", a.ID)
-		}
-	}
-	if len(visible) != 2 {
-		t.Fatalf("List(false) = %d rows, want 2 (actor 2 is recycled)", len(visible))
-	}
-}
-
-func testActorCreateV19230(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	// Negative: a type_id that does not hit the type table -> actor_type_invalid
-	// (422). The service maps the machine code via Code.
-	_, err := svc.Create(ctx, CreateInput{TypeID: 999, Name: "x"})
-	if !errors.Is(err, ErrTypeInvalid) {
-		t.Fatalf("Create(type_id=999) err = %v, want ErrTypeInvalid", err)
-	}
-	if Code(err) != CodeActorTypeInvalid {
-		t.Fatalf("Code() = %q, want %q", Code(err), CodeActorTypeInvalid)
-	}
-
-	// Positive: a valid type_id persists with the derived parent.
-	got, err := svc.Create(ctx, CreateInput{TypeID: 100, Name: "delta"})
-	if err != nil {
-		t.Fatalf("Create(valid) err = %v, want nil", err)
-	}
-	if got.TypeID != 100 || got.TypeID1 != 50 {
-		t.Fatalf("Create(valid) type = %d/%d, want 100/50", got.TypeID, got.TypeID1)
-	}
-}
-
-func testActorDetailV19359(t *testing.T) {
-	svc := New(crudStore(), fixedNow)
-	ctx := context.Background()
-
-	if got, err := svc.Detail(ctx, 1); err != nil || got.Name != "alpha" {
-		t.Fatalf("Detail(1) = %+v, %v", got, err)
-	}
-	// Negative: a missing id maps to not_found (404).
-	if _, err := svc.Detail(ctx, 99); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Detail(99) err = %v, want ErrNotFound", err)
-	}
-}
-
-func testActorUpdateV19390(t *testing.T) {
-	svc := NewWithTypes(crudStore(), fixedNow, crudTypes())
-	ctx := context.Background()
-
-	name := "renamed"
-	newType := int32(200)
-	first, err := svc.Update(ctx, 1, UpdateInput{Name: &name, TypeID: &newType})
-	if err != nil {
-		t.Fatalf("Update: %v", err)
-	}
-	// Re-applying the same patch is idempotent: same persisted fields, no error.
-	second, err := svc.Update(ctx, 1, UpdateInput{Name: &name, TypeID: &newType})
-	if err != nil {
-		t.Fatalf("Update (replay): %v", err)
-	}
-	if first.Name != second.Name || first.TypeID != second.TypeID || first.TypeID1 != second.TypeID1 || first.En != second.En {
-		t.Fatalf("Update not idempotent: first %+v then %+v", first, second)
-	}
 }

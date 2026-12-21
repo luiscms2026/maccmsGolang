@@ -1,234 +1,560 @@
 <template>
-  <div class="cms-actors-page">
-    <!-- 查询区：契约筛选键 type_id/status/level/pic/wd/recycle -->
+  <div class="cms-actor-list">
     <div class="gva-search-box">
-      <el-form ref="searchForm" :inline="true" :model="searchInfo" @submit.prevent>
+      <el-form :inline="true" :model="filters" @submit.prevent>
         <el-form-item label="关键词">
           <el-input
-            v-model="searchInfo.wd"
+            v-model="filters.wd"
             placeholder="姓名 / 英文名 / 别名"
             clearable
-            @keyup.enter="onSubmit"
+            @keyup.enter="onSearch"
           />
         </el-form-item>
         <el-form-item label="分类 ID">
           <el-input
-            v-model="searchInfo.type_id"
+            v-model="filters.type_id"
             placeholder="type_id"
             clearable
-            @keyup.enter="onSubmit"
+            @keyup.enter="onSearch"
           />
         </el-form-item>
         <el-form-item label="状态">
-          <el-select v-model="searchInfo.status" placeholder="全部" clearable style="width: 110px">
+          <el-select v-model="filters.status" placeholder="全部" clearable>
             <el-option label="启用" :value="1" />
             <el-option label="禁用" :value="0" />
           </el-select>
         </el-form-item>
-        <el-form-item label="级别">
-          <el-input
-            v-model="searchInfo.level"
-            placeholder="0-9"
-            clearable
-            @keyup.enter="onSubmit"
-          />
+        <el-form-item label="等级">
+          <el-select v-model="filters.level" placeholder="全部" clearable>
+            <el-option v-for="n in 10" :key="n - 1" :label="String(n - 1)" :value="n - 1" />
+          </el-select>
         </el-form-item>
         <el-form-item label="图片">
-          <el-select v-model="searchInfo.pic" placeholder="全部" clearable style="width: 130px">
-            <el-option label="无图" value="empty" />
-            <el-option label="外链图" value="external" />
-            <el-option label="同步失败" value="sync_failed" />
+          <el-select v-model="filters.pic" placeholder="全部" clearable>
+            <el-option v-for="p in PIC_OPTIONS" :key="p" :label="picLabel(p)" :value="p" />
           </el-select>
         </el-form-item>
         <el-form-item label="回收站">
-          <el-select v-model="searchInfo.recycle" placeholder="否" clearable style="width: 90px">
-            <el-option label="是" :value="1" />
-            <el-option label="否" :value="0" />
-          </el-select>
+          <el-switch v-model="filters.recycle" />
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" icon="search" @click="onSubmit">查询</el-button>
+          <el-button type="primary" icon="search" @click="onSearch">查询</el-button>
           <el-button icon="refresh" @click="onReset">重置</el-button>
         </el-form-item>
       </el-form>
     </div>
 
-    <div class="gva-table-box">
-      <!-- 错误 / 无权限状态：403 视为权限态，其余按加载失败提示 -->
-      <el-alert
-        v-if="error"
-        :title="errorTitle"
-        :type="errorType"
-        :closable="false"
-        show-icon
-        class="cms-actors-alert"
-      />
+    <el-alert
+      v-if="state.phase === 'forbidden'"
+      title="无权限：缺少 actor.read 权限，无法查看演员列表"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="mb-3"
+    />
+    <el-alert
+      v-else-if="state.phase === 'error'"
+      :title="errorTitle"
+      type="error"
+      show-icon
+      :closable="false"
+      class="mb-3"
+    />
 
-      <el-table v-loading="loading" :data="tableData" row-key="id">
-        <el-table-column align="left" label="ID" min-width="70" prop="id" />
-        <el-table-column align="left" label="姓名" min-width="150" prop="name" />
-        <el-table-column align="left" label="英文名" min-width="150" prop="en" />
-        <el-table-column align="left" label="分类" min-width="80" prop="type_id" />
-        <el-table-column align="left" label="状态" min-width="90">
+    <div class="gva-table-box">
+      <div class="mb-3">
+        <el-button type="primary" icon="plus" @click="openCreate">
+          新建演员
+        </el-button>
+        <el-button
+          type="success"
+          icon="refresh-left"
+          :disabled="selection.length === 0"
+          @click="onRestore"
+        >
+          恢复
+        </el-button>
+        <el-button
+          type="warning"
+          icon="delete"
+          :disabled="selection.length === 0"
+          @click="onRecycle"
+        >
+          放入回收站
+        </el-button>
+        <el-button
+          type="danger"
+          icon="delete"
+          :disabled="selection.length === 0"
+          @click="onDelete"
+        >
+          物理删除
+        </el-button>
+      </div>
+
+      <el-table
+        v-loading="state.phase === 'loading'"
+        :data="state.items"
+        row-key="id"
+        element-loading-text="加载中..."
+        @selection-change="onSelectionChange"
+      >
+        <el-table-column type="selection" width="46" />
+        <el-table-column align="left" label="ID" prop="id" width="70" />
+        <el-table-column align="left" label="图片" width="80">
           <template #default="scope">
-            <el-tag :type="statusTagType(scope.row)">
-              {{ statusText(scope.row) }}
+            <el-image
+              v-if="scope.row.pic"
+              :src="scope.row.pic"
+              fit="cover"
+              style="width: 56px; height: 76px"
+              :preview-src-list="[scope.row.pic]"
+              :preview-teleported="true"
+            />
+            <span v-else class="text-gray-400">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column align="left" label="姓名" min-width="140" show-overflow-tooltip>
+          <template #default="scope">{{ scope.row.name }}</template>
+        </el-table-column>
+        <el-table-column align="left" label="英文名" prop="en" min-width="130" show-overflow-tooltip />
+        <el-table-column align="left" label="分类" prop="type_id" width="70" />
+        <el-table-column align="left" label="状态" width="80">
+          <template #default="scope">
+            <el-tag v-if="scope.row.recycled_at" type="info" disable-transitions>已回收</el-tag>
+            <el-tag v-else :type="scope.row.status ? 'success' : 'info'" disable-transitions>
+              {{ statusLabel(scope.row.status) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column align="left" label="级别" min-width="70" prop="level" />
-        <el-table-column align="left" label="点击" min-width="90" prop="hits" />
-        <el-table-column align="left" label="更新时间" min-width="170">
+        <el-table-column align="left" label="级别" prop="level" width="70" />
+        <el-table-column align="left" label="点击" prop="hits" width="90" />
+        <el-table-column align="left" label="更新时间" min-width="160">
+          <template #default="scope">{{ formatDate(scope.row.updated_at) }}</template>
+        </el-table-column>
+        <el-table-column align="left" label="操作" width="200" fixed="right">
           <template #default="scope">
-            {{ formatDate(scope.row.updated_at) }}
+            <el-button link type="primary" icon="edit" @click="openEdit(scope.row)">编辑</el-button>
+            <el-button
+              v-if="!scope.row.recycled_at"
+              link
+              type="warning"
+              icon="delete"
+              @click="onRecycle([scope.row.id])"
+            >
+              回收
+            </el-button>
+            <el-button
+              v-else
+              link
+              type="success"
+              icon="refresh-left"
+              @click="onRestore([scope.row.id])"
+            >
+              恢复
+            </el-button>
+            <el-button
+              v-if="scope.row.recycled_at"
+              link
+              type="danger"
+              icon="delete"
+              @click="onDelete([scope.row.id])"
+            >
+              删除
+            </el-button>
           </template>
         </el-table-column>
+
         <template #empty>
-          <el-empty v-if="!error" description="暂无演员数据" :image-size="80" />
+          <el-empty
+            v-if="state.phase !== 'loading'"
+            :description="state.phase === 'empty' ? '暂无演员数据' : '暂无演员数据'"
+          />
         </template>
       </el-table>
 
       <div class="gva-pagination">
         <el-pagination
-          :current-page="pagination.page"
-          :page-size="pagination.perPage"
+          :current-page="state.pagination.page"
+          :page-size="state.pagination.per_page"
           :page-sizes="[10, 20, 50, 100]"
-          :total="pagination.total"
+          :total="state.pagination.total"
           layout="total, sizes, prev, pager, next, jumper"
           @current-change="handleCurrentChange"
           @size-change="handleSizeChange"
         />
       </div>
     </div>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId ? '编辑演员' : '新建演员'"
+      width="720px"
+      destroy-on-close
+      @closed="onDialogClosed"
+    >
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="分类 ID" prop="type_id">
+              <el-input v-model="form.type_id" placeholder="必填（演员分类）" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="姓名" prop="name">
+              <el-input v-model="form.name" placeholder="必填" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="英文名" prop="en">
+              <el-input v-model="form.en" placeholder="留空自动转写" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="别名" prop="alias">
+              <el-input v-model="form.alias" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="性别" prop="sex">
+              <el-input v-model="form.sex" maxlength="1" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="首字母" prop="letter">
+              <el-input v-model="form.letter" maxlength="1" placeholder="留空自动派生" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="颜色" prop="color">
+              <el-input v-model="form.color" maxlength="6" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="级别" prop="level">
+              <el-input-number v-model="form.level" :min="0" :max="9" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="锁定" prop="is_locked">
+              <el-switch v-model="form.is_locked" :active-value="1" :inactive-value="0" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="状态" prop="status">
+              <el-select v-model="form.status">
+                <el-option label="启用" :value="1" />
+                <el-option label="禁用" :value="0" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="图片" prop="pic">
+              <el-input v-model="form.pic" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="简介" prop="blurb">
+              <el-input v-model="form.blurb" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="备注" prop="remarks">
+              <el-input v-model="form.remarks" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="地区" prop="area">
+              <el-input v-model="form.area" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="身高" prop="height">
+              <el-input v-model="form.height" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="体重" prop="weight">
+              <el-input v-model="form.weight" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="生日" prop="birthday">
+              <el-input v-model="form.birthday" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="出生地" prop="birth_area">
+              <el-input v-model="form.birth_area" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="血型" prop="blood">
+              <el-input v-model="form.blood" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="星座" prop="starsign">
+              <el-input v-model="form.starsign" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="学校" prop="school">
+              <el-input v-model="form.school" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="作品" prop="works">
+              <el-input v-model="form.works" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="模板" prop="tpl">
+              <el-input v-model="form.tpl" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="跳转地址" prop="jump_url">
+              <el-input v-model="form.jump_url" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="正文" prop="content">
+              <el-input v-model="form.content" type="textarea" :rows="3" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="生成时间" prop="made_at">
+              <el-input v-model="form.made_at" placeholder="YYYY-MM-DD HH:mm:ss" clearable />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="onSubmitForm">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-  import { computed, reactive, ref } from 'vue'
-  import service from '@/utils/request'
-  import { fetchActors, ActorListError } from './actors.js'
+  import { computed, onMounted, reactive, ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { formatDate } from '@/utils/format'
+  import {
+    fetchActorList,
+    fetchActorDetail,
+    saveActor,
+    recycleActors,
+    restoreActors,
+    deleteActors,
+    classifyError
+  } from './api.js'
+  import {
+    createListModel,
+    PIC_OPTIONS,
+    statusLabel,
+    picLabel,
+    formatErrorTitle
+  } from './listLogic.js'
+  import { emptyForm, fromDetail, validateForm, buildPayload } from './formLogic.js'
 
   defineOptions({
-    name: 'Actors'
+    name: 'CmsActorList'
   })
 
-  const loading = ref(false)
-  const error = ref(null)
-  const tableData = ref([])
-  const pagination = reactive({ page: 1, perPage: 20, total: 0, totalPages: 0 })
-
-  const searchInfo = reactive({
-    wd: '',
+  const filters = reactive({
     type_id: '',
     status: '',
     level: '',
     pic: '',
-    recycle: ''
-  })
-
-  const emptySearch = () => ({
     wd: '',
-    type_id: '',
-    status: '',
-    level: '',
-    pic: '',
-    recycle: ''
+    recycle: false
   })
 
-  // 只提交非空筛选键；0（status/recycle）也是有效值，不能丢弃。
-  const buildFilters = () => {
-    const filters = {}
-    for (const key of ['type_id', 'status', 'level', 'pic', 'wd', 'recycle']) {
-      const v = searchInfo[key]
-      if (v !== '' && v !== null && v !== undefined) filters[key] = v
-    }
-    return filters
-  }
-
-  const getTableData = async () => {
-    loading.value = true
-    error.value = null
-    try {
-      const result = await fetchActors(service, {
-        page: pagination.page,
-        perPage: pagination.perPage,
-        filters: buildFilters()
-      })
-      tableData.value = result.items
-      pagination.page = result.pagination.page
-      pagination.perPage = result.pagination.perPage
-      pagination.total = result.pagination.total
-      pagination.totalPages = result.pagination.totalPages
-    } catch (err) {
-      tableData.value = []
-      error.value =
-        err instanceof ActorListError
-          ? err
-          : { code: 'error', httpStatus: 0, message: String((err && err.message) || err) }
-    } finally {
-      loading.value = false
-    }
-  }
-
-  const isForbidden = computed(
-    () => error.value && (error.value.httpStatus === 403 || error.value.code === 'forbidden')
-  )
-
-  const errorTitle = computed(() => {
-    if (!error.value) return ''
-    if (isForbidden.value) return '无权限访问演员列表（缺少 actor.read 权限）'
-    if (error.value.httpStatus === 422) {
-      return `查询参数不合法：${error.value.message || error.value.code}`
-    }
-    return `加载失败：${error.value.message || error.value.code}`
+  const state = reactive({
+    phase: 'idle',
+    items: [],
+    pagination: { page: 1, per_page: 20, total: 0, total_pages: 0 },
+    error: null,
+    query: { page: 1, perPage: 20, filters: {} }
   })
 
-  const errorType = computed(() => (isForbidden.value ? 'warning' : 'error'))
+  const model = createListModel({ fetchPage: fetchActorList, state })
+  const load = () => model.load()
 
-  const statusText = (row) => {
-    if (row && row.recycled_at) return '已回收'
-    return row && row.status === 1 ? '启用' : '禁用'
+  const selection = ref([])
+
+  const onSelectionChange = (rows) => {
+    selection.value = rows
   }
 
-  const statusTagType = (row) => {
-    if (row && row.recycled_at) return 'info'
-    return row && row.status === 1 ? 'success' : 'info'
-  }
-
-  const onSubmit = () => {
-    pagination.page = 1
-    getTableData()
+  const onSearch = () => {
+    model.setQuery({ page: 1, filters: { ...filters } })
+    load()
   }
 
   const onReset = () => {
-    Object.assign(searchInfo, emptySearch())
-    pagination.page = 1
-    getTableData()
+    filters.type_id = ''
+    filters.status = ''
+    filters.level = ''
+    filters.pic = ''
+    filters.wd = ''
+    filters.recycle = false
+    onSearch()
   }
 
   const handleCurrentChange = (page) => {
-    pagination.page = page
-    getTableData()
+    model.setQuery({ page })
+    load()
   }
 
-  const handleSizeChange = (size) => {
-    pagination.perPage = size
-    pagination.page = 1
-    getTableData()
+  const handleSizeChange = (perPage) => {
+    model.setQuery({ page: 1, perPage })
+    load()
   }
 
-  const formatDate = (value) => {
-    if (!value) return '-'
-    const s = String(value)
-    if (s.includes('T')) return s.replace('T', ' ').slice(0, 19)
-    return s.slice(0, 19)
+  const errorTitle = computed(() => formatErrorTitle(state.error))
+
+  // ——— 新建 / 编辑表单 ———
+
+  const dialogVisible = ref(false)
+  const saving = ref(false)
+  const editingId = ref(null)
+  const form = reactive(emptyForm())
+  const formRef = ref(null)
+
+  const formRules = {
+    name: [{ required: true, message: '姓名不能为空', trigger: 'blur' }],
+    type_id: [{ required: true, message: '必须选择分类', trigger: 'blur' }]
   }
 
-  getTableData()
+  const openCreate = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    dialogVisible.value = true
+  }
+
+  const openEdit = async (row) => {
+    editingId.value = row.id
+    Object.assign(form, emptyForm())
+    try {
+      const detail = await fetchActorDetail(row.id)
+      Object.assign(form, fromDetail(detail))
+      dialogVisible.value = true
+    } catch (err) {
+      const e = classifyError(err)
+      ElMessage.error(e.message || '加载演员详情失败')
+    }
+  }
+
+  const onDialogClosed = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    formRef.value?.clearValidate()
+  }
+
+  const onSubmitForm = async () => {
+    const isCreate = !editingId.value
+    const check = validateForm(form, { isCreate })
+    if (!check.ok) {
+      ElMessage.error(check.errors[0].message)
+      return
+    }
+    saving.value = true
+    try {
+      const payload = buildPayload(form, { isCreate })
+      await saveActor(editingId.value, payload)
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      load()
+    } catch (err) {
+      const e = classifyError(err)
+      ElMessage.error(e.message || '保存失败')
+    } finally {
+      saving.value = false
+    }
+  }
+
+  // ——— 回收 / 恢复 / 删除（带确认） ———
+
+  const collectIds = (idsArg) => {
+    if (idsArg && Array.isArray(idsArg)) return idsArg
+    return selection.value.map((r) => r.id)
+  }
+
+  const onRecycle = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定将 ${target.length} 个演员放入回收站？`, '回收确认', {
+      type: 'warning',
+      confirmButtonText: '放入回收站',
+      cancelButtonText: '取消'
+    })
+      .then(async () => {
+        try {
+          await recycleActors(target)
+          ElMessage.success('已放入回收站')
+          load()
+        } catch (err) {
+          ElMessage.error(classifyError(err).message || '回收失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onRestore = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定恢复 ${target.length} 个演员？`, '恢复确认', {
+      type: 'info',
+      confirmButtonText: '恢复',
+      cancelButtonText: '取消'
+    })
+      .then(async () => {
+        try {
+          await restoreActors(target)
+          ElMessage.success('已恢复')
+          load()
+        } catch (err) {
+          ElMessage.error(classifyError(err).message || '恢复失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onDelete = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(
+      `确定永久删除 ${target.length} 个演员？仅回收站内的演员可被删除，删除后不可恢复。`,
+      '永久删除确认',
+      { type: 'error', confirmButtonText: '永久删除', cancelButtonText: '取消' }
+    )
+      .then(async () => {
+        try {
+          await deleteActors(target)
+          ElMessage.success('已删除')
+          load()
+        } catch (err) {
+          const e = classifyError(err)
+          ElMessage.error(e.code === 'actor_not_in_recycle' ? '仅回收站内的演员可删除' : e.message || '删除失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  onMounted(() => {
+    model.setQuery({ filters: { ...filters } })
+    load()
+  })
 </script>
 
 <style scoped>
-  .cms-actors-alert {
-    margin-bottom: 12px;
+  .cms-actor-list .gva-pagination {
+    margin-top: 16px;
+    display: flex;
+    justify-content: flex-end;
   }
 </style>

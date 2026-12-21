@@ -33,16 +33,16 @@ func (f fakeActor) Resolve(*gin.Context) (uint, *permissions.Set, error) {
 // store-level sentinel or a storage failure for the error-mapping tests.
 type failingActorService struct{ err error }
 
-func (f failingActorService) List(context.Context, bool) ([]actorsvc.Actor, error) {
-	return nil, f.err
+func (f failingActorService) List(context.Context, actorsvc.Filter, actorsvc.Query) ([]actorsvc.ListItem, int64, error) {
+	return nil, 0, f.err
 }
 func (f failingActorService) Detail(context.Context, int32) (*actorsvc.Actor, error) {
 	return nil, f.err
 }
-func (f failingActorService) Create(context.Context, actorsvc.CreateInput) (*actorsvc.Actor, error) {
+func (f failingActorService) Create(context.Context, actorsvc.Input) (*actorsvc.Actor, error) {
 	return nil, f.err
 }
-func (f failingActorService) Update(context.Context, int32, actorsvc.UpdateInput) (*actorsvc.Actor, error) {
+func (f failingActorService) Update(context.Context, int32, actorsvc.Input) (*actorsvc.Actor, error) {
 	return nil, f.err
 }
 
@@ -62,9 +62,9 @@ func fixedNow() time.Time {
 
 func at(t time.Time) *time.Time { return &t }
 
-// typeLookup builds a synthetic actor.TypeLookup from an id -> TypeInfo table.
-func typeLookup(rows map[int32]actorsvc.TypeInfo) actorsvc.TypeLookup {
-	return func(_ context.Context, id int32) (*actorsvc.TypeInfo, error) {
+// typeLookup builds a synthetic actor.TypeLookup from an id -> TypeRef table.
+func typeLookup(rows map[int32]actorsvc.TypeRef) actorsvc.TypeLookup {
+	return func(_ context.Context, id int32) (*actorsvc.TypeRef, error) {
 		t, ok := rows[id]
 		if !ok {
 			return nil, nil
@@ -75,15 +75,15 @@ func typeLookup(rows map[int32]actorsvc.TypeInfo) actorsvc.TypeLookup {
 
 // validTypes is a synthetic `type` catalogue with actor (mid=8) categories and
 // one non-actor category (mid=1) for the wrong-mid negative case.
-func validTypes() map[int32]actorsvc.TypeInfo {
-	return map[int32]actorsvc.TypeInfo{
-		1: {Mid: actorsvc.MID, Pid: 0},
-		2: {Mid: actorsvc.MID, Pid: 1},
-		3: {Mid: 1, Pid: 0}, // a vod category, not actor
+func validTypes() map[int32]actorsvc.TypeRef {
+	return map[int32]actorsvc.TypeRef{
+		1: {ID: 1, Mid: actorsvc.MID, Pid: 0},
+		2: {ID: 2, Mid: actorsvc.MID, Pid: 1},
+		3: {ID: 3, Mid: 1, Pid: 0}, // a vod category, not actor
 	}
 }
 
-// harness wires the adapter over a real actor service (in-memory store, type
+// harness wires the adapter over a real actor manager (in-memory store, type
 // lookup wired) and a real recycle-bin service (in-memory store), both seeded
 // from synthetic rows.
 type harness struct {
@@ -95,7 +95,7 @@ type harness struct {
 
 func newHarness(actorSeed []actorsvc.Actor, recycleSeed []content.Row) *harness {
 	astore := actorsvc.NewMemoryStore(actorSeed...)
-	asvc := actorsvc.NewWithTypes(astore, fixedNow, typeLookup(validTypes()))
+	asvc := actorsvc.NewManager(astore, actorsvc.WithNow(fixedNow), actorsvc.WithTypes(typeLookup(validTypes())))
 	cstore := content.NewMemoryStore()
 	cstore.Add("actor", recycleSeed...)
 	csvc := content.New(cstore)
@@ -148,6 +148,11 @@ func listItems(t *testing.T, env envelope) []any {
 		t.Fatalf("items missing or wrong type: %#v", env.Data)
 	}
 	return items
+}
+
+func pagination(env envelope) map[string]any {
+	p, _ := env.Data["pagination"].(map[string]any)
+	return p
 }
 
 func itemID(m map[string]any) int32 {
@@ -213,9 +218,12 @@ func TestListExcludesRecycledRows(t *testing.T) {
 		}
 	}
 	// Default order: updated_at DESC, id DESC → [2, 1].
-	first := itemID(items[0].(map[string]any))
-	if first != 2 {
+	if first := itemID(items[0].(map[string]any)); first != 2 {
 		t.Fatalf("first id = %d, want 2", first)
+	}
+	// pagination present with total.
+	if p := pagination(env); p == nil || p["total"].(float64) != 2 || p["per_page"].(float64) != 20 {
+		t.Fatalf("pagination = %#v, want total=2 per_page=20", p)
 	}
 }
 
@@ -236,19 +244,48 @@ func TestListRecycleDimension(t *testing.T) {
 	}
 }
 
+func TestListFilters(t *testing.T) {
+	h := newHarness([]actorsvc.Actor{
+		{ID: 1, Name: "alpha", En: "alpha-en", Status: 1, Level: 2, UpdatedAt: fixedNow()},
+		{ID: 2, Name: "beta", Status: 0, Level: 3, Pic: "https://x/b.jpg", UpdatedAt: fixedNow().Add(time.Minute)},
+	}, nil)
+
+	// status=1 → only alpha.
+	w, env := do(t, h.router, http.MethodGet, "/admin/actors?status=1", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d", w.Code)
+	}
+	items := listItems(t, env)
+	if len(items) != 1 || itemID(items[0].(map[string]any)) != 1 {
+		t.Fatalf("status=1 items = %#v, want [1]", items)
+	}
+
+	// wd=ALPHA → only alpha (case-insensitive substring).
+	w, env = do(t, h.router, http.MethodGet, "/admin/actors?wd=ALPHA", "")
+	items = listItems(t, env)
+	if len(items) != 1 || itemID(items[0].(map[string]any)) != 1 {
+		t.Fatalf("wd=ALPHA items = %#v, want [1]", items)
+	}
+
+	// pic=empty → only alpha (beta has a pic).
+	w, env = do(t, h.router, http.MethodGet, "/admin/actors?pic=empty", "")
+	items = listItems(t, env)
+	if len(items) != 1 || itemID(items[0].(map[string]any)) != 1 {
+		t.Fatalf("pic=empty items = %#v, want [1]", items)
+	}
+}
+
 func TestListRejectsUnknownQueryKey(t *testing.T) {
 	h := newHarness(nil, nil)
-	w, env := do(t, h.router, http.MethodGet, "/admin/actors?type_id=1", "")
+	w, env := do(t, h.router, http.MethodGet, "/admin/actors?order=id", "")
 	if w.Code != http.StatusUnprocessableEntity || errData(env) != "validation_failed" {
 		t.Fatalf("got %d/%q, want 422/validation_failed", w.Code, errData(env))
 	}
 }
 
-func TestListRejectsPaginationKey(t *testing.T) {
-	// The actor service slice does not paginate; page must be rejected rather
-	// than silently ignored.
+func TestListRejectsUnsupportedPicFilter(t *testing.T) {
 	h := newHarness(nil, nil)
-	w, env := do(t, h.router, http.MethodGet, "/admin/actors?page=1", "")
+	w, env := do(t, h.router, http.MethodGet, "/admin/actors?pic=external", "")
 	if w.Code != http.StatusUnprocessableEntity || errData(env) != "validation_failed" {
 		t.Fatalf("got %d/%q, want 422/validation_failed", w.Code, errData(env))
 	}
@@ -289,7 +326,7 @@ func TestDetailReadsRecycledRow(t *testing.T) {
 
 func TestCreateSuccess(t *testing.T) {
 	h := newHarness(nil, nil)
-	body := `{"type_id":2,"name":"  张三  ","en":"zhangsan","alias":"阿三","level":3,"status":1}`
+	body := `{"type_id":2,"name":"  张三  ","en":"zhangsan","alias":"阿三","sex":"女","level":3,"status":1}`
 	w, env := do(t, h.router, http.MethodPost, "/admin/actors", body)
 	if w.Code != http.StatusOK || env.Code != 0 {
 		t.Fatalf("create status=%d env=%+v", w.Code, env)
@@ -298,8 +335,12 @@ func TestCreateSuccess(t *testing.T) {
 	if m["name"] != "张三" || m["type_id"].(float64) != 2 || m["type_id_1"].(float64) != 1 {
 		t.Fatalf("create detail = %#v", m)
 	}
-	if m["alias"] != "阿三" || m["level"].(float64) != 3 || m["status"].(float64) != 1 {
+	if m["alias"] != "阿三" || m["sex"] != "女" || m["level"].(float64) != 3 || m["status"].(float64) != 1 {
 		t.Fatalf("create fields = %#v", m)
+	}
+	// letter derived from en "zhangsan" -> "Z".
+	if m["letter"] != "Z" {
+		t.Fatalf("create letter = %#v, want Z", m["letter"])
 	}
 }
 
@@ -341,9 +382,9 @@ func TestCreateEmptyName(t *testing.T) {
 
 func TestCreateRejectsUnknownField(t *testing.T) {
 	h := newHarness(nil, nil)
-	// `sex` is a valid v11 field the actor service slice does not persist; it
-	// must be rejected rather than silently dropped.
-	w, env := do(t, h.router, http.MethodPost, "/admin/actors", `{"type_id":1,"name":"x","sex":1}`)
+	// `tags` is a valid v11 key but out of scope for this slice; it must be
+	// rejected rather than silently dropped.
+	w, env := do(t, h.router, http.MethodPost, "/admin/actors", `{"type_id":1,"name":"x","tags":["a"]}`)
 	if w.Code != http.StatusUnprocessableEntity || errData(env) != "validation_failed" {
 		t.Fatalf("got %d/%q, want 422/validation_failed", w.Code, errData(env))
 	}
@@ -370,7 +411,6 @@ func TestUpdateSuccessAndIdempotent(t *testing.T) {
 	if m["name"] != "new" || m["status"].(float64) != 1 {
 		t.Fatalf("update detail = %#v", m)
 	}
-	// type kept when absent (existing type 1, type_id_1 0).
 	if m["type_id"].(float64) != 1 || m["en"] != "old" {
 		t.Fatalf("update must keep unsubmitted fields: %#v", m)
 	}
@@ -441,17 +481,14 @@ func TestRestoreIdempotent(t *testing.T) {
 		{ID: 2, Status: 1},
 	})
 
-	// Restore the recycled row.
 	w, env := do(t, h.router, http.MethodPost, "/admin/actors/restore", `{"ids":[1]}`)
 	if w.Code != http.StatusOK || env.Data["updated"].(float64) != 1 {
 		t.Fatalf("restore status=%d updated=%#v, want 1", w.Code, env.Data["updated"])
 	}
-	// A second restore (already visible) is a no-op.
 	w, env = do(t, h.router, http.MethodPost, "/admin/actors/restore", `{"ids":[1]}`)
 	if env.Data["updated"].(float64) != 0 {
 		t.Fatalf("restore replay updated = %#v, want 0", env.Data["updated"])
 	}
-	// Restoring an already-visible row changes nothing.
 	w, env = do(t, h.router, http.MethodPost, "/admin/actors/restore", `{"ids":[2]}`)
 	if env.Data["updated"].(float64) != 0 {
 		t.Fatalf("restore visible updated = %#v, want 0", env.Data["updated"])

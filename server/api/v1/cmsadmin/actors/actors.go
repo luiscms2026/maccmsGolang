@@ -1,52 +1,49 @@
-// Package actors is the HTTP adapter for the D03 catalog actor admin slice
+// Package actors is the HTTP adapter for the D03 后台演员管理 slice
 // (v11 app/admin/controller/Actor.php, reference/raw/routes.tsv 131-137). It
-// maps the already-implemented service slices — service/catalog/actor
-// (List/Detail/Create/Update on the `actor` table) and
-// service/catalog/content (the shared RecycleBinService Recycle/Restore/Delete)
-// — onto the /admin/actors route family:
+// maps the service slices — service/catalog/actor (List/Detail/Create/Update on
+// the `actor` table) and service/catalog/content (the shared RecycleBinService
+// Recycle/Restore/Delete) — onto the /admin/actors route family:
 //
-//	GET    /admin/actors         List    actor.read   — 列表（默认不含已回收行）
-//	POST   /admin/actors         Create  actor.create — 新建
-//	GET    /admin/actors/:id     Detail  actor.read   — 详情（回收站内也可读）
-//	PUT    /admin/actors/:id     Update  actor.update — 更新
-//	DELETE /admin/actors         Delete  actor.delete — 物理删除（仅回收站内）
-//	POST   /admin/actors/recycle Recycle actor.update — 批量放入回收站
-//	POST   /admin/actors/restore Restore actor.update — 批量恢复
+//	GET    /admin/actors         List     (actor.read)
+//	POST   /admin/actors         Create   (actor.create)
+//	GET    /admin/actors/:id     Detail   (actor.read)
+//	PUT    /admin/actors/:id     Update   (actor.update)
+//	DELETE /admin/actors         Delete   (actor.delete, physical, recycle-bin only)
+//	POST   /admin/actors/recycle Recycle  (actor.update)
+//	POST   /admin/actors/restore Restore  (actor.update)
 //
-// The actor.read/create/update/delete permission points are enforced here
-// BEFORE any service call, mirroring v11 AdminPermission: the adapter resolves
-// the actor's Casbin permission set (service/cmsadmin/permissions.Set) and
-// requires the specific (path, method) action for the endpoint. The canonical
-// Casbin actions for the actor.* points are declared locally (actorListAction,
-// actorDetailAction, …) — registering those points into the central permission
-// catalog stays with the integrator. A nil actor denies everything (403
-// forbidden); a failed Resolve maps to 401 unauthorized; a resolved set missing
-// the action maps to 403 forbidden.
+// Permission points follow v11 route.php:369-381 — actor.read/create/update/
+// delete. The canonical Casbin (path, method) actions for those points are
+// declared here and enforced against the actor's permission set before any
+// service call, mirroring v11 AdminPermission. The adapter maps the services'
+// sentinel errors to the v11 machine codes:
 //
-// Response envelope is the admin-side GVA envelope (code/data/msg), matching
-// cmsadmin/arts, cmsadmin/mangas and the other catalog adapters: success via
-// response.OkWithData (code=0), failure via writeError (code=7) with the v11
-// machine code kept in data.error and the correct HTTP status
-// (401/403/404/422), so machine code and human-readable text stay separate.
+//	actors.validation_failed / actors.actor_type_invalid → 422
+//	actors.not_found                                       → 404
+//	content.actor_not_in_recycle (RecycleBinService)       → 422
 //
-// Service-slice scope honesty: the actor service slice persists a subset of the
-// v11 actor row — type_id/type_id_1 (via the `type` lookup), name, en, alias,
-// letter, pic, level, is_locked, status and the recycle marker. The remaining
-// v11 writable fields (sex/color/blurb/remarks/area/height/weight/birthday/
-// birth_area/blood/starsign/school/works/tpl/jump_url/content/made_at, the en
-// pinyin fallback, the letter derivation and the hits/score counters) are NOT
-// persisted by the slice, so this adapter rejects them with 422 rather than
-// silently dropping them. The same applies to list filters/pagination the slice
-// does not model (page/per_page/type_id/status/level/pic/wd/order): the actor
-// service slice exposes a visibility-filtered list only (recycle=0|1), so GET
-// /admin/actors returns a plain `{items: [...]}` — no fabricated pagination.
+// The response envelope is the admin-side GVA envelope (code/data/msg), matching
+// cmsadmin/arts, cmsadmin/roles and the other catalog adapters: success via
+// response.OkWithData (code=0) carrying the v11 item/pagination or detail shape
+// inside data; failure via writeError (code=7) with the v11 machine code kept in
+// data.error and the correct HTTP status (401/403/404/422). The v11 shared
+// `{status,error,message,trace_id}` envelope is the frontend/public-API shape
+// and is NOT mixed in here (docs/reference/raw/gva.md).
 //
-// The batch endpoint (POST /admin/actors/batch) is out of scope for this slice
-// (owned by D16) and is deliberately not mounted here.
+// This file does not register routes into the global router (shared wiring stays
+// with the integrator); InitActorsRouter exposes the route group for mounting
+// and tests.
 //
-// This file does not register routes into the global router (shared wiring
-// stays with the integrator); InitActorsRouter exposes the route group for
-// mounting and tests.
+// Out of scope for this slice and deliberately not accepted by this adapter:
+//   - POST /admin/actors/batch (v11 Actor::batch) is D16, not this slice;
+//   - the `tags`/`classes`/`i18n` write keys (TagService/KlassService mid=8 /
+//     ContentI18nRepository) and the cloud `uptag` overwrite are cross-service
+//     and rejected as unknown keys (422) rather than silently dropped;
+//   - the `pic=external|sync_failed` list filters (disk image cleaner /
+//     image_sync_failure) are cross-domain and rejected with 422; `pic=empty`
+//     is honored;
+//   - the cache bumpDomain('actor') / Meili sync / page-cache invalidation after
+//     writes are cross-domain and left to the integrator.
 package actors
 
 import (
@@ -64,7 +61,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Canonical Casbin actions for the actor.* permission points (routes.tsv
+// Canonical Casbin actions for the actor.* permission points (v11 routes.tsv
 // 131-137: actor.read / actor.create / actor.update / actor.delete). A role
 // holding a point carries exactly these (path, method) policies; the super-admin
 // Wildcard authorizes all of them via Set.Allows. actor.read covers the list and
@@ -82,46 +79,55 @@ var (
 )
 
 // timeLayout is the v11 admin DATETIME rendering (Y-m-d H:i:s), matching the
-// sibling catalog adapter cmsadmin/arts.
+// sibling catalog adapters.
 const timeLayout = "2006-01-02 15:04:05"
 
-// Validation bounds mirroring v11 ActorIdsValidate / ActorListValidate and the
-// actor service slice's field ranges (actor.id is integer unsigned; type_id is
-// smallint unsigned per ActorListFilter).
+// Validation bounds mirroring v11 ActorIdsValidate / ActorListValidate /
+// ActorListFilter. actor.id is integer unsigned (the Go service keys int32, so
+// the upper bound is int32 max — the same limitation the arts adapter records).
 const (
-	maxIDs    = 1000 // ActorIdsValidate ids max items.
-	maxTypeID = math.MaxInt32
-	maxLevel  = 9
-	maxFlag   = 1 // is_locked / status.
-	enMaxLen  = 255
-	aliasMax  = 255
-	letterMax = 1
-	picMaxLen = 1024
+	maxIDs     = 1000          // ActorIdsValidate ids max items.
+	maxTypeID  = 65535         // actor.type_id is smallint unsigned (list filter bound).
+	maxID      = math.MaxInt32 // actor.id upper bound in the int32-keyed service.
+	pageMax    = 1000000000    // Pagination::PAGE_MAX.
+	perPageMax = 100           // ActorListValidate per_page upper bound.
+	maxLevel   = 9             // level 0..9.
+	maxFlag    = 1             // is_locked / status 0..1.
 )
 
-// writeKeys are the create/update body keys the actor service Input models.
-// v11's sex/color/blurb/remarks/area/height/weight/birthday/birth_area/blood/
-// starsign/school/works/tpl/jump_url/content/made_at and the counter fields are
-// out of scope for this slice and rejected as unknown keys (validation_failed)
-// rather than silently dropped.
+// writeKeys are the create/update body keys the actor service Input models
+// (v11 ActorWriteRequest minus tags/classes/i18n/uptag, which are cross-service
+// and out of scope here; plus the v11 `uptime` issue #798 switch).
 var writeKeys = map[string]bool{
-	"type_id": true, "name": true, "en": true, "alias": true, "letter": true,
-	"pic": true, "level": true, "is_locked": true, "status": true,
+	"uptime": true, "type_id": true, "name": true, "en": true, "alias": true,
+	"sex": true, "color": true, "pic": true, "blurb": true, "remarks": true,
+	"area": true, "height": true, "weight": true, "birthday": true,
+	"birth_area": true, "blood": true, "starsign": true, "school": true,
+	"works": true, "level": true, "is_locked": true, "letter": true,
+	"tpl": true, "jump_url": true, "content": true, "made_at": true,
+	"status": true,
 }
 
-// ActorService is the minimal slice of actorsvc.Service this adapter needs
-// (list/detail/create/update). A concrete *actorsvc.Service satisfies it;
-// defining the interface here keeps the adapter decoupled from the service's
-// full surface and lets tests inject a spy for the error path.
+// listFilterKeys are the GET /admin/actors filter query keys (ActorListFilter).
+// `pic` only honors "empty" here; external/sync_failed are rejected below.
+var listFilterKeys = map[string]bool{
+	"type_id": true, "status": true, "level": true, "pic": true, "wd": true,
+	"recycle": true,
+}
+
+// ActorService is the minimal slice of actorsvc.Manager this adapter needs
+// (list/detail/create/update). A concrete *actorsvc.Manager satisfies it;
+// defining the interface here keeps the adapter decoupled and lets tests inject
+// a spy for the error path.
 type ActorService interface {
-	List(ctx context.Context, recycle bool) ([]actorsvc.Actor, error)
+	List(ctx context.Context, f actorsvc.Filter, q actorsvc.Query) ([]actorsvc.ListItem, int64, error)
 	Detail(ctx context.Context, id int32) (*actorsvc.Actor, error)
-	Create(ctx context.Context, in actorsvc.CreateInput) (*actorsvc.Actor, error)
-	Update(ctx context.Context, id int32, in actorsvc.UpdateInput) (*actorsvc.Actor, error)
+	Create(ctx context.Context, in actorsvc.Input) (*actorsvc.Actor, error)
+	Update(ctx context.Context, id int32, in actorsvc.Input) (*actorsvc.Actor, error)
 }
 
 // RecycleBinService is the minimal slice of content.Service this adapter needs
-// for recycle/restore/physical-delete. A concrete *content.Service satisfies it.
+// for recycle/restore/physical-delete.
 type RecycleBinService interface {
 	Recycle(ctx context.Context, e content.Entity, ids []int32) (int64, error)
 	Restore(ctx context.Context, e content.Entity, ids []int32) (int64, error)
@@ -164,40 +170,134 @@ func InitActorsRouter(group *gin.RouterGroup, api *ActorsApi) {
 	group.POST("actors/restore", api.Restore)
 }
 
-// actorView is the wire shape of an actor row carrying only the fields the
-// service slice persists. It is deliberately smaller than v11's actor detail:
-// returning zero-filled placeholders for the unpersisted columns would imply
-// they were written. recycled_at is null for a visible row.
-type actorView struct {
+// actorListItemDTO is the wire shape of one admin actor list row (v11
+// ActorService::list items / ActorListItem schema).
+type actorListItemDTO struct {
+	ID         int32   `json:"id"`
+	TypeID     int32   `json:"type_id"`
+	TypeID1    int32   `json:"type_id_1"`
+	Name       string  `json:"name"`
+	En         string  `json:"en"`
+	Status     int8    `json:"status"`
+	Level      int8    `json:"level"`
+	IsLocked   int8    `json:"is_locked"`
+	Pic        string  `json:"pic"`
+	Hits       int32   `json:"hits"`
+	HitsDay    int32   `json:"hits_day"`
+	HitsWeek   int32   `json:"hits_week"`
+	HitsMonth  int32   `json:"hits_month"`
+	UpdatedAt  string  `json:"updated_at"`
+	RecycledAt *string `json:"recycled_at"`
+}
+
+func toListItemDTO(it actorsvc.ListItem) actorListItemDTO {
+	return actorListItemDTO{
+		ID:         it.ID,
+		TypeID:     it.TypeID,
+		TypeID1:    it.TypeID1,
+		Name:       it.Name,
+		En:         it.En,
+		Status:     it.Status,
+		Level:      it.Level,
+		IsLocked:   it.IsLocked,
+		Pic:        it.Pic,
+		Hits:       it.Hits,
+		HitsDay:    it.HitsDay,
+		HitsWeek:   it.HitsWeek,
+		HitsMonth:  it.HitsMonth,
+		UpdatedAt:  it.UpdatedAt.Format(timeLayout),
+		RecycledAt: formatTimePtr(it.RecycledAt),
+	}
+}
+
+// actorDetailDTO is the full actor detail view (v11 ActorService::detail /
+// Actor schema). tags/classes/i18n are left out: they need cross-table/cross-
+// service wiring not present in this slice.
+type actorDetailDTO struct {
 	ID         int32   `json:"id"`
 	TypeID     int32   `json:"type_id"`
 	TypeID1    int32   `json:"type_id_1"`
 	Name       string  `json:"name"`
 	En         string  `json:"en"`
 	Alias      string  `json:"alias"`
-	Letter     string  `json:"letter"`
-	Pic        string  `json:"pic"`
-	Level      int8    `json:"level"`
-	IsLocked   int8    `json:"is_locked"`
 	Status     int8    `json:"status"`
+	IsLocked   int8    `json:"is_locked"`
+	Letter     string  `json:"letter"`
+	Sex        string  `json:"sex"`
+	Color      string  `json:"color"`
+	Pic        string  `json:"pic"`
+	Blurb      string  `json:"blurb"`
+	Remarks    string  `json:"remarks"`
+	Area       string  `json:"area"`
+	Height     string  `json:"height"`
+	Weight     string  `json:"weight"`
+	Birthday   string  `json:"birthday"`
+	BirthArea  string  `json:"birth_area"`
+	Blood      string  `json:"blood"`
+	Starsign   string  `json:"starsign"`
+	School     string  `json:"school"`
+	Works      string  `json:"works"`
+	Level      int8    `json:"level"`
+	Hits       int32   `json:"hits"`
+	HitsDay    int32   `json:"hits_day"`
+	HitsWeek   int32   `json:"hits_week"`
+	HitsMonth  int32   `json:"hits_month"`
+	Score      float64 `json:"score"`
+	ScoreAll   int32   `json:"score_all"`
+	ScoreNum   int32   `json:"score_num"`
+	Up         int32   `json:"up"`
+	Down       int32   `json:"down"`
+	Tpl        string  `json:"tpl"`
+	JumpURL    string  `json:"jump_url"`
+	Content    string  `json:"content"`
+	HitsAt     *string `json:"hits_at"`
+	MadeAt     *string `json:"made_at"`
+	CreatedAt  string  `json:"created_at"`
 	UpdatedAt  string  `json:"updated_at"`
 	RecycledAt *string `json:"recycled_at"`
 }
 
-// toView projects a service Actor into the wire view.
-func toView(a actorsvc.Actor) actorView {
-	return actorView{
+func toDetailDTO(a actorsvc.Actor) actorDetailDTO {
+	return actorDetailDTO{
 		ID:         a.ID,
 		TypeID:     a.TypeID,
 		TypeID1:    a.TypeID1,
 		Name:       a.Name,
 		En:         a.En,
 		Alias:      a.Alias,
-		Letter:     a.Letter,
-		Pic:        a.Pic,
-		Level:      a.Level,
-		IsLocked:   a.IsLocked,
 		Status:     a.Status,
+		IsLocked:   a.IsLocked,
+		Letter:     a.Letter,
+		Sex:        a.Sex,
+		Color:      a.Color,
+		Pic:        a.Pic,
+		Blurb:      a.Blurb,
+		Remarks:    a.Remarks,
+		Area:       a.Area,
+		Height:     a.Height,
+		Weight:     a.Weight,
+		Birthday:   a.Birthday,
+		BirthArea:  a.BirthArea,
+		Blood:      a.Blood,
+		Starsign:   a.Starsign,
+		School:     a.School,
+		Works:      a.Works,
+		Level:      a.Level,
+		Hits:       a.Hits,
+		HitsDay:    a.HitsDay,
+		HitsWeek:   a.HitsWeek,
+		HitsMonth:  a.HitsMonth,
+		Score:      a.Score,
+		ScoreAll:   a.ScoreAll,
+		ScoreNum:   a.ScoreNum,
+		Up:         a.Up,
+		Down:       a.Down,
+		Tpl:        a.Tpl,
+		JumpURL:    a.JumpURL,
+		Content:    a.Content,
+		HitsAt:     formatTimePtr(a.HitsAt),
+		MadeAt:     formatTimePtr(a.MadeAt),
+		CreatedAt:  a.CreatedAt.Format(timeLayout),
 		UpdatedAt:  a.UpdatedAt.Format(timeLayout),
 		RecycledAt: formatTimePtr(a.RecycledAt),
 	}
@@ -205,36 +305,45 @@ func toView(a actorsvc.Actor) actorView {
 
 // ——— handlers ———
 
-// List handles GET /admin/actors. The actor service slice exposes a
-// visibility-filtered list only (recycle=0|1, default 0 = visible rows), so the
-// response is a plain `{items: [...]}` without fabricated pagination; the list
-// excludes recycle-bin rows unless recycle=1. Coarse point: actor.read. Any
-// query key other than `recycle` (including page/per_page and the unmodeled
-// filters type_id/status/level/pic/wd) is 422 because the slice cannot honor it.
+// List handles GET /admin/actors: filtered, paginated list with
+// {items, pagination:{page, per_page, total, total_pages}} (v11
+// ApiResponse::paginated). Recycle=false (default) returns only visible rows;
+// recycle=true returns only recycle-bin rows. Coarse point: actor.read.
 func (a *ActorsApi) List(c *gin.Context) {
 	if !a.authorized(c, actorListAction) {
 		return
 	}
-	recycle, ok := a.parseListQuery(c)
+	f, q, ok := a.parseListQuery(c)
 	if !ok {
 		return
 	}
-
-	items, err := a.actors.List(c.Request.Context(), recycle)
+	items, total, err := a.actors.List(c.Request.Context(), f, q)
 	if err != nil {
 		a.writeServiceError(c, err)
 		return
 	}
-	views := make([]actorView, 0, len(items))
+	out := make([]actorListItemDTO, 0, len(items))
 	for _, it := range items {
-		views = append(views, toView(it))
+		out = append(out, toListItemDTO(it))
 	}
-	response.OkWithData(gin.H{"items": views}, c)
+	totalPages := int64(0)
+	if q.PerPage > 0 {
+		totalPages = (total + int64(q.PerPage) - 1) / int64(q.PerPage)
+	}
+	response.OkWithData(gin.H{
+		"items": out,
+		"pagination": gin.H{
+			"page":        q.Page,
+			"per_page":    q.PerPage,
+			"total":       total,
+			"total_pages": totalPages,
+		},
+	}, c)
 }
 
-// Detail handles GET /admin/actors/:id: the single-row detail. Coarse point:
-// actor.read. A missing id returns 404 not_found; a recycled row is still
-// readable here (v11 detail reads the recycle bin).
+// Detail handles GET /admin/actors/:id: the full actor detail (recycle-bin rows
+// are readable, v11 ActorService::detail does not filter recycled_at). Coarse
+// point: actor.read.
 func (a *ActorsApi) Detail(c *gin.Context) {
 	if !a.authorized(c, actorDetailAction) {
 		return
@@ -248,18 +357,18 @@ func (a *ActorsApi) Detail(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toView(*got), c)
+	response.OkWithData(toDetailDTO(*got), c)
 }
 
-// Create handles POST /admin/actors. Coarse point: actor.create. A missing or
-// non-positive type_id or a missing/blank name is 422 validation_failed; a
-// type_id that does not hit the `type` table (or whose mid is not the actor
-// module) is 422 actor_type_invalid, with no side effect.
+// Create handles POST /admin/actors: create one actor from the write body and
+// return its detail. A missing/blank name, an absent/non-positive type_id or an
+// illegal field is 422 validation_failed; a type_id that does not hit a mid=8
+// `type` row is 422 actor_type_invalid. Coarse point: actor.create.
 func (a *ActorsApi) Create(c *gin.Context) {
 	if !a.authorized(c, actorCreateAction) {
 		return
 	}
-	in, ok := a.parseCreateInput(c)
+	in, ok := a.parseWriteInput(c)
 	if !ok {
 		return
 	}
@@ -268,13 +377,13 @@ func (a *ActorsApi) Create(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toView(*created), c)
+	response.OkWithData(toDetailDTO(*created), c)
 }
 
 // Update handles PUT /admin/actors/:id: partial update (only the submitted
-// fields change). Coarse point: actor.update. A missing or recycled id is 404
+// fields change) and return the detail. A missing or recycled id is 404
 // not_found; an invalid type_id is 422 actor_type_invalid; an empty name is 422
-// validation_failed. Re-applying the same patch is idempotent.
+// validation_failed. Coarse point: actor.update.
 func (a *ActorsApi) Update(c *gin.Context) {
 	if !a.authorized(c, actorUpdateAction) {
 		return
@@ -283,7 +392,7 @@ func (a *ActorsApi) Update(c *gin.Context) {
 	if !ok {
 		return
 	}
-	in, ok := a.parseUpdateInput(c)
+	in, ok := a.parseWriteInput(c)
 	if !ok {
 		return
 	}
@@ -292,7 +401,7 @@ func (a *ActorsApi) Update(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toView(*updated), c)
+	response.OkWithData(toDetailDTO(*updated), c)
 }
 
 // Delete handles DELETE /admin/actors: physical delete of {ids}, only for rows
@@ -356,10 +465,9 @@ func (a *ActorsApi) Restore(c *gin.Context) {
 // ——— permission gate ———
 
 // authorized resolves the actor (identity + permission set) and applies the
-// coarse permission-point check for the endpoint's action. It returns ok=true
-// when authorized, or writes the failure response (401 unauthorized / 403
-// forbidden) and returns false. It runs before any validation and before any
-// service call.
+// coarse permission-point check for the endpoint's action. It writes the
+// failure response (401 unauthorized / 403 forbidden) and returns ok=false
+// before any validation or service access.
 func (a *ActorsApi) authorized(c *gin.Context, action permissions.Action) bool {
 	if a.actor == nil {
 		a.writeError(c, http.StatusForbidden, "forbidden", "权限不足")
@@ -384,18 +492,18 @@ func (a *ActorsApi) authorized(c *gin.Context, action permissions.Action) bool {
 // 404; validation_failed / actor_type_invalid / actor_not_in_recycle → 422;
 // anything else → 500 internal_error.
 func (a *ActorsApi) writeServiceError(c *gin.Context, err error) {
+	if code := content.NotInRecycleCode(err); code != "" {
+		a.writeError(c, http.StatusUnprocessableEntity, code, "演员不在回收站")
+		return
+	}
 	switch actorsvc.Code(err) {
-	case "validation_failed":
+	case actorsvc.CodeValidationFailed:
 		a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
-	case "actor_type_invalid":
+	case actorsvc.CodeActorTypeInvalid:
 		a.writeError(c, http.StatusUnprocessableEntity, "actor_type_invalid", "演员分类无效")
-	case "not_found":
+	case actorsvc.CodeNotFound:
 		a.writeError(c, http.StatusNotFound, "not_found", "演员不存在")
 	default:
-		if code := content.NotInRecycleCode(err); code != "" {
-			a.writeError(c, http.StatusUnprocessableEntity, code, "演员不在回收站")
-			return
-		}
 		a.writeError(c, http.StatusInternalServerError, "internal_error", "内部错误")
 	}
 }
@@ -419,40 +527,104 @@ func (a *ActorsApi) writeError(c *gin.Context, httpStatus int, code, msg string)
 
 // ——— request parsing ———
 
-// parseListQuery parses the GET query for the single key the actor service
-// slice honors: recycle (0/1). Any other query key — including page/per_page
-// (pagination is not modelled by the slice) and the v11 filters type_id/status/
-// level/pic/wd/order — is rejected with 422 because the slice cannot honor it.
-func (a *ActorsApi) parseListQuery(c *gin.Context) (bool, bool) {
-	q := c.Request.URL.Query()
-	for k := range q {
-		if k != "recycle" {
+// parseListQuery validates the GET /admin/actors query string against
+// ActorListValidate + ActorListFilter and builds the actorsvc.Filter + Query.
+// pic=external/sync_failed are cross-domain and rejected; pic=empty is honored.
+func (a *ActorsApi) parseListQuery(c *gin.Context) (actorsvc.Filter, actorsvc.Query, bool) {
+	var f actorsvc.Filter
+	q := actorsvc.Query{Page: 1, PerPage: 20}
+	raw := c.Request.URL.Query()
+	for k := range raw {
+		if k == "page" || k == "per_page" {
+			continue
+		}
+		if !listFilterKeys[k] {
 			a.invalid(c)
-			return false, false
+			return f, q, false
 		}
 	}
-	recycle := false
-	if v, present := q["recycle"]; present {
-		switch v[0] {
-		case "0":
-			recycle = false
-		case "1":
-			recycle = true
-		default:
+
+	if v, present := raw["type_id"]; present {
+		n, ok := parseUintQuery(v, 1, maxTypeID)
+		if !ok {
 			a.invalid(c)
-			return false, false
+			return f, q, false
 		}
+		n32 := int32(n)
+		f.TypeID = &n32
 	}
-	return recycle, true
+	if v, present := raw["status"]; present {
+		n, ok := parseUintQuery(v, 0, maxFlag)
+		if !ok {
+			a.invalid(c)
+			return f, q, false
+		}
+		n8 := int8(n)
+		f.Status = &n8
+	}
+	if v, present := raw["level"]; present {
+		n, ok := parseUintQuery(v, 0, maxLevel)
+		if !ok {
+			a.invalid(c)
+			return f, q, false
+		}
+		n8 := int8(n)
+		f.Level = &n8
+	}
+	if v, present := raw["pic"]; present {
+		if v[0] != "empty" {
+			a.invalid(c)
+			return f, q, false
+		}
+		s := "empty"
+		f.Pic = &s
+	}
+	if v, present := raw["wd"]; present {
+		s := v[0]
+		if runeLen(s) > 100 {
+			a.invalid(c)
+			return f, q, false
+		}
+		f.Wd = &s
+	}
+	if v, present := raw["recycle"]; present {
+		b, ok := parseBoolFlag(v)
+		if !ok {
+			a.invalid(c)
+			return f, q, false
+		}
+		f.Recycle = b
+	}
+
+	if v, present := raw["page"]; present {
+		n, ok := parseUintQuery(v, 1, pageMax)
+		if !ok {
+			a.invalid(c)
+			return f, q, false
+		}
+		q.Page = int(n)
+	}
+	if v, present := raw["per_page"]; present {
+		n, ok := parseUintQuery(v, 1, perPageMax)
+		if !ok {
+			a.invalid(c)
+			return f, q, false
+		}
+		q.PerPage = int(n)
+	}
+	return f, q, true
 }
 
-// parseCreateInput parses and validates the POST body into an actorsvc.CreateInput.
-// type_id (strict positive int) and name (string) are required; en/alias/letter/
-// pic are optional strings; level/is_locked/status are optional integers in
-// their v11 ranges. Unknown keys are rejected with 422, never silently dropped.
-func (a *ActorsApi) parseCreateInput(c *gin.Context) (actorsvc.CreateInput, bool) {
-	var in actorsvc.CreateInput
-	body, ok := decodeObject(c)
+// parseWriteInput parses and validates the POST/PUT body into an actorsvc.Input.
+// Only the keys the actor service models are accepted; unknown keys (including
+// v11's tags/classes/i18n/uptag, which are out of scope here) are 422. Type
+// coercion is strict (JSON integers for int fields, strings for string fields,
+// a datetime string for made_at); the service enforces the business rules
+// (type_id required+existing, name required, field widths, status 0/1, URL
+// scheme, content byte length).
+func (a *ActorsApi) parseWriteInput(c *gin.Context) (actorsvc.Input, bool) {
+	var in actorsvc.Input
+	body, ok := decodeJSONObject(c)
 	if !ok {
 		a.invalid(c)
 		return in, false
@@ -464,190 +636,192 @@ func (a *ActorsApi) parseCreateInput(c *gin.Context) (actorsvc.CreateInput, bool
 		}
 	}
 
-	raw, present := body["type_id"]
-	if !present {
-		a.invalid(c)
-		return in, false
-	}
-	n, ok := strictInt(raw)
-	if !ok || n < 1 || n > maxTypeID {
-		a.invalid(c)
-		return in, false
-	}
-	in.TypeID = int32(n)
-
-	raw, present = body["name"]
-	if !present {
-		a.invalid(c)
-		return in, false
-	}
-	name, ok := raw.(string)
-	if !ok {
-		a.invalid(c)
-		return in, false
-	}
-	in.Name = name
-
-	if v, present := body["en"]; present {
-		s, ok := v.(string)
-		if !ok || runeLen(s) > enMaxLen {
+	if v, present := body["uptime"]; present {
+		b, ok := parseUptime(v)
+		if !ok {
 			a.invalid(c)
 			return in, false
 		}
-		in.En = s
-	}
-	if v, present := body["alias"]; present {
-		s, ok := v.(string)
-		if !ok || runeLen(s) > aliasMax {
-			a.invalid(c)
-			return in, false
-		}
-		in.Alias = s
-	}
-	if v, present := body["letter"]; present {
-		s, ok := v.(string)
-		if !ok || runeLen(s) > letterMax {
-			a.invalid(c)
-			return in, false
-		}
-		in.Letter = s
-	}
-	if v, present := body["pic"]; present {
-		s, ok := v.(string)
-		if !ok || runeLen(s) > picMaxLen {
-			a.invalid(c)
-			return in, false
-		}
-		in.Pic = s
-	}
-	if v, present := body["level"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 0 || n > maxLevel {
-			a.invalid(c)
-			return in, false
-		}
-		in.Level = int8(n)
-	}
-	if v, present := body["is_locked"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 0 || n > maxFlag {
-			a.invalid(c)
-			return in, false
-		}
-		in.IsLocked = int8(n)
-	}
-	if v, present := body["status"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 0 || n > maxFlag {
-			a.invalid(c)
-			return in, false
-		}
-		in.Status = int8(n)
-	}
-	return in, true
-}
-
-// parseUpdateInput parses and validates the PUT body into an actorsvc.UpdateInput.
-// Every field is optional; when present, type_id is a strict positive int and
-// the text/int fields carry the same range checks as create. Unknown keys are
-// rejected with 422.
-func (a *ActorsApi) parseUpdateInput(c *gin.Context) (actorsvc.UpdateInput, bool) {
-	var in actorsvc.UpdateInput
-	body, ok := decodeObject(c)
-	if !ok {
-		a.invalid(c)
-		return in, false
-	}
-	for k := range body {
-		if !writeKeys[k] {
-			a.invalid(c)
-			return in, false
-		}
+		in.Uptime = &b
 	}
 
 	if v, present := body["type_id"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 1 || n > maxTypeID {
+		opt, ok := parseIntOpt(v)
+		if !ok {
 			a.invalid(c)
 			return in, false
 		}
-		t := int32(n)
-		in.TypeID = &t
+		in.TypeID = opt
 	}
-	for _, key := range []string{"name", "en", "alias", "letter", "pic"} {
+
+	for _, key := range []string{"name", "en", "alias", "sex", "color", "pic", "blurb", "remarks", "area", "height", "weight", "birthday", "birth_area", "blood", "starsign", "school", "works", "letter", "tpl", "jump_url", "content"} {
 		if v, present := body[key]; present {
-			s, ok := v.(string)
+			opt, ok := parseStringOpt(v)
 			if !ok {
 				a.invalid(c)
 				return in, false
 			}
-			switch key {
-			case "name":
-				in.Name = &s
-			case "en":
-				if runeLen(s) > enMaxLen {
-					a.invalid(c)
-					return in, false
-				}
-				in.En = &s
-			case "alias":
-				if runeLen(s) > aliasMax {
-					a.invalid(c)
-					return in, false
-				}
-				in.Alias = &s
-			case "letter":
-				if runeLen(s) > letterMax {
-					a.invalid(c)
-					return in, false
-				}
-				in.Letter = &s
-			case "pic":
-				if runeLen(s) > picMaxLen {
-					a.invalid(c)
-					return in, false
-				}
-				in.Pic = &s
+			setStringOpt(&in, key, opt)
+		}
+	}
+	for _, key := range []string{"level", "is_locked", "status"} {
+		if v, present := body[key]; present {
+			opt, ok := parseInt8Opt(v)
+			if !ok {
+				a.invalid(c)
+				return in, false
 			}
+			setInt8Opt(&in, key, opt)
 		}
 	}
-	if v, present := body["level"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 0 || n > maxLevel {
+	if v, present := body["made_at"]; present {
+		opt, ok := parseMadeAtOpt(v)
+		if !ok {
 			a.invalid(c)
 			return in, false
 		}
-		l := int8(n)
-		in.Level = &l
-	}
-	if v, present := body["is_locked"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 0 || n > maxFlag {
-			a.invalid(c)
-			return in, false
-		}
-		l := int8(n)
-		in.IsLocked = &l
-	}
-	if v, present := body["status"]; present {
-		n, ok := strictInt(v)
-		if !ok || n < 0 || n > maxFlag {
-			a.invalid(c)
-			return in, false
-		}
-		l := int8(n)
-		in.Status = &l
+		in.MadeAt = opt
 	}
 	return in, true
 }
 
+// parseIntOpt parses a present integer field into a three-state Opt[int32]:
+// JSON null → explicit null, a strict integer → value, anything else → invalid.
+func parseIntOpt(v any) (actorsvc.Opt[int32], bool) {
+	if v == nil {
+		return actorsvc.Null[int32](), true
+	}
+	n, ok := int32Field(v)
+	if !ok {
+		return actorsvc.Opt[int32]{}, false
+	}
+	return actorsvc.Some(n), true
+}
+
+// parseInt8Opt parses a present uint8-shaped field into a three-state
+// Opt[int8].
+func parseInt8Opt(v any) (actorsvc.Opt[int8], bool) {
+	if v == nil {
+		return actorsvc.Null[int8](), true
+	}
+	n, ok := int8Field(v)
+	if !ok {
+		return actorsvc.Opt[int8]{}, false
+	}
+	return actorsvc.Some(n), true
+}
+
+// parseStringOpt parses a present scalar field: JSON null → explicit null, a
+// string → value, anything else → invalid.
+func parseStringOpt(v any) (actorsvc.Opt[string], bool) {
+	if v == nil {
+		return actorsvc.Null[string](), true
+	}
+	s, ok := v.(string)
+	if !ok {
+		return actorsvc.Opt[string]{}, false
+	}
+	return actorsvc.Some(s), true
+}
+
+// parseMadeAtOpt parses a present made_at field: JSON null → explicit null, a
+// non-empty datetime string matching the v11 storage layout → value, anything
+// else → invalid.
+func parseMadeAtOpt(v any) (actorsvc.Opt[time.Time], bool) {
+	if v == nil {
+		return actorsvc.Null[time.Time](), true
+	}
+	s, ok := v.(string)
+	if !ok || s == "" {
+		return actorsvc.Opt[time.Time]{}, false
+	}
+	t, err := time.Parse(timeLayout, s)
+	if err != nil {
+		return actorsvc.Opt[time.Time]{}, false
+	}
+	return actorsvc.Some(t), true
+}
+
+// parseUptime parses the v11 uptime switch: boolean or 0/1, anything else
+// invalid.
+func parseUptime(v any) (bool, bool) {
+	if b, ok := v.(bool); ok {
+		return b, true
+	}
+	n, ok := int8Field(v)
+	if !ok || (n != 0 && n != 1) {
+		return false, false
+	}
+	return n == 1, true
+}
+
+// setStringOpt assigns a parsed string Opt onto the matching Input field.
+func setStringOpt(in *actorsvc.Input, key string, opt actorsvc.Opt[string]) {
+	switch key {
+	case "name":
+		in.Name = opt
+	case "en":
+		in.En = opt
+	case "alias":
+		in.Alias = opt
+	case "sex":
+		in.Sex = opt
+	case "color":
+		in.Color = opt
+	case "pic":
+		in.Pic = opt
+	case "blurb":
+		in.Blurb = opt
+	case "remarks":
+		in.Remarks = opt
+	case "area":
+		in.Area = opt
+	case "height":
+		in.Height = opt
+	case "weight":
+		in.Weight = opt
+	case "birthday":
+		in.Birthday = opt
+	case "birth_area":
+		in.BirthArea = opt
+	case "blood":
+		in.Blood = opt
+	case "starsign":
+		in.Starsign = opt
+	case "school":
+		in.School = opt
+	case "works":
+		in.Works = opt
+	case "letter":
+		in.Letter = opt
+	case "tpl":
+		in.Tpl = opt
+	case "jump_url":
+		in.JumpURL = opt
+	case "content":
+		in.Content = opt
+	}
+}
+
+// setInt8Opt assigns a parsed int8 Opt onto the matching Input field.
+func setInt8Opt(in *actorsvc.Input, key string, opt actorsvc.Opt[int8]) {
+	switch key {
+	case "level":
+		in.Level = opt
+	case "is_locked":
+		in.IsLocked = opt
+	case "status":
+		in.Status = opt
+	}
+}
+
 // idsInput parses and validates the DELETE/POST body {ids} against
 // ActorIdsValidate: ids required, a JSON list (not an object) of 1..1000 strict
-// positive ints within 1..4294967295. Unknown keys are rejected (v11 has no
+// positive ints within 1..maxID. Unknown keys are rejected (v11 has no
 // array_diff_key guard, but the controller casts $data['ids'] and ignores the
 // rest; rejecting keeps the contract explicit).
 func (a *ActorsApi) idsInput(c *gin.Context) ([]int32, bool) {
-	body, ok := decodeObject(c)
+	body, ok := decodeJSONObject(c)
 	if !ok {
 		a.invalid(c)
 		return nil, false
@@ -670,12 +844,12 @@ func (a *ActorsApi) idsInput(c *gin.Context) ([]int32, bool) {
 	}
 	ids := make([]int32, 0, len(arr))
 	for _, e := range arr {
-		n, ok := strictInt(e)
-		if !ok || n < 1 || n > maxTypeID {
+		n, ok := int32Field(e)
+		if !ok || n < 1 {
 			a.invalid(c)
 			return nil, false
 		}
-		ids = append(ids, int32(n))
+		ids = append(ids, n)
 	}
 	return ids, true
 }
@@ -696,7 +870,7 @@ func (a *ActorsApi) pathID(c *gin.Context) (int32, bool) {
 		}
 	}
 	n, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || n > maxTypeID || n < 1 {
+	if err != nil || n > maxID || n < 1 {
 		a.writeError(c, http.StatusNotFound, "not_found", "演员不存在")
 		return 0, false
 	}
@@ -705,11 +879,11 @@ func (a *ActorsApi) pathID(c *gin.Context) (int32, bool) {
 
 // ——— value helpers ———
 
-// decodeObject reads the request body as a JSON object with numbers preserved
-// as json.Number (so integer type_id/level keep exactness and strict-JSON-int
-// checks can reject floats/strings). It returns (nil, false) for a malformed
-// body or a non-object top level.
-func decodeObject(c *gin.Context) (map[string]any, bool) {
+// decodeJSONObject reads the request body as a JSON object with numbers
+// preserved as json.Number (so integer type_id/level keep exactness and
+// strict-JSON-int checks can reject floats/strings). It returns (nil, false)
+// for a malformed body or a non-object top level.
+func decodeJSONObject(c *gin.Context) (map[string]any, bool) {
 	dec := json.NewDecoder(c.Request.Body)
 	dec.UseNumber()
 	var m map[string]any
@@ -719,22 +893,75 @@ func decodeObject(c *gin.Context) (map[string]any, bool) {
 	return m, true
 }
 
-// strictInt parses a JSON value as an exact integer (json.Number). It rejects
-// null, strings, and fractional/exponent numbers (v11 strict JSON int).
-func strictInt(v any) (int64, bool) {
+// int32Field parses a JSON value as an exact integer fitting int32 (rejects
+// fractional, exponent and negative forms, mirroring v11 ConcernsStrictIntegers).
+func int32Field(v any) (int32, bool) {
 	n, ok := v.(json.Number)
 	if !ok {
 		return 0, false
 	}
 	i, err := n.Int64()
-	if err != nil {
+	if err != nil || i < 1 || i > math.MaxInt32 {
 		return 0, false
 	}
-	return i, true
+	return int32(i), true
 }
 
-// runeLen returns the rune count of s (mirrors the service's UTF-8 length
-// guard).
+// int8Field parses a JSON value as an exact integer fitting int8.
+func int8Field(v any) (int8, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	i, err := n.Int64()
+	if err != nil || i < 0 || i > math.MaxInt8 {
+		return 0, false
+	}
+	return int8(i), true
+}
+
+// parseUintQuery parses a query string as a strict unsigned integer within
+// [min, max] (v11 ActorListFilter::isStrictUint).
+func parseUintQuery(v []string, min, max int64) (int64, bool) {
+	if len(v) == 0 {
+		return 0, false
+	}
+	raw := v[0]
+	if raw == "" {
+		return 0, false
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, false
+		}
+	}
+	// reject a leading zero (except the value "0" itself), mirroring isStrictUint.
+	if len(raw) > 1 && raw[0] == '0' {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < min || n > max {
+		return 0, false
+	}
+	return n, true
+}
+
+// parseBoolFlag parses the v11 boolFlag (0/1) query value.
+func parseBoolFlag(v []string) (bool, bool) {
+	if len(v) == 0 {
+		return false, false
+	}
+	switch v[0] {
+	case "0":
+		return false, true
+	case "1":
+		return true, true
+	default:
+		return false, false
+	}
+}
+
+// runeLen returns the rune count of s.
 func runeLen(s string) int {
 	n := 0
 	for range s {
