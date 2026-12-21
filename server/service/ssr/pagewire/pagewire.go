@@ -204,6 +204,8 @@ func (s *siteResolver) Resolve(ctx context.Context, host string) (*resolve.Site,
 		}
 		if row != nil {
 			site.Published = row.Status == 1
+			site.Keywords = row.Keywords
+			site.Description = row.Description
 		}
 	}
 	return site, nil

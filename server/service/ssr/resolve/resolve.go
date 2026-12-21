@@ -90,6 +90,7 @@ type Page struct {
 	Template    string   `json:"template"`
 	Title       string   `json:"title"`
 	Description string   `json:"description,omitempty"`
+	Keywords    string   `json:"keywords,omitempty"`
 	Canonical   string   `json:"canonical,omitempty"`
 	Robots      string   `json:"robots,omitempty"`
 	Data        PageData `json:"data"`
@@ -128,6 +129,11 @@ type Site struct {
 	// Langs are the enabled language tags. Empty means the single default
 	// language zh-Hans.
 	Langs []string
+	// Keywords / Description are the site-level SEO defaults (v11 site row
+	// keywords/description), used by listing pages that have no per-object
+	// SEO of their own.
+	Keywords    string
+	Description string
 }
 
 // SiteResolver resolves a normalized domain to its Site. It is the dependency

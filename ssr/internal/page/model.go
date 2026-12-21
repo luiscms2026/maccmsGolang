@@ -13,6 +13,7 @@ type Model struct {
 	Template    string `json:"template"`
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
+	Keywords    string `json:"keywords,omitempty"`
 	Canonical   string `json:"canonical,omitempty"`
 	Robots      string `json:"robots,omitempty"`
 	Data        Data   `json:"data"`

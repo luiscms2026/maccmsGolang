@@ -215,11 +215,18 @@ func (r *Resolver) buildListPage(site *resolve.Site, lang string, data resolve.A
 	if r.meta.SiteName != "" {
 		title = "演员 - " + r.meta.SiteName
 	}
+	var keywords, description string
+	if site != nil {
+		keywords = site.Keywords
+		description = site.Description
+	}
 	return &resolve.Page{
-		Template:  r.theme(site) + "/actor/index",
-		Title:     title,
-		Canonical: r.canonicalFor(lang, data),
-		Data:      resolve.PageData{Actors: &data},
+		Template:    r.theme(site) + "/actor/index",
+		Title:       title,
+		Keywords:    keywords,
+		Description: description,
+		Canonical:   r.canonicalFor(lang, data),
+		Data:        resolve.PageData{Actors: &data},
 	}
 }
 

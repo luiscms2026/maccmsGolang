@@ -62,7 +62,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		SiteName:    a.SiteName,
 		Title:       m.Title,
 		Description: m.Description,
-		Keywords:    a.Keywords,
+		Keywords:    firstNonEmpty(m.Keywords, a.Keywords),
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
@@ -91,7 +91,7 @@ func RenderDetail(w io.Writer, m page.Model) error {
 		SiteName:    a.SiteName,
 		Title:       m.Title,
 		Description: m.Description,
-		Keywords:    a.Keywords,
+		Keywords:    firstNonEmpty(m.Keywords, a.Keywords),
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
@@ -168,4 +168,12 @@ func detailActor(c *page.ActorCard) actor_detail.Actor {
 		Sub:      c.Sub,
 		Content:  c.Content,
 	}
+}
+
+// firstNonEmpty returns a when non-empty, else b.
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

@@ -64,7 +64,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 	p := actorindex.Page{
 		SiteName:    a.SiteName,
 		Title:       m.Title,
-		Keywords:    a.Keywords,
+		Keywords:    firstNonEmpty(m.Keywords, a.Keywords),
 		Description: m.Description,
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
@@ -213,4 +213,12 @@ func detailRoles(roles []page.ActorCard) []actordetail.Role {
 		})
 	}
 	return out
+}
+
+// firstNonEmpty returns a when non-empty, else b.
+func firstNonEmpty(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }
