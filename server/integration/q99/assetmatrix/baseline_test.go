@@ -137,9 +137,11 @@ func TestQ99(t *testing.T) {
 		assertPageDisposition(t, rep.Pages, Page{Theme: "default", Method: "GET", Route: "/player/:file", Action: "Player/js"}, DispositionExcluded)
 		assertPageDisposition(t, rep.Pages, Page{Theme: "lulu", Method: "GET", Route: "/", Action: "Index/index"}, DispositionImplemented)
 		assertPageDisposition(t, rep.Pages, Page{Theme: "default", Method: "GET", Route: "/", Action: "Index/index"}, DispositionUncovered)
-		// P1 regression locks: AiChat/thread is a distinct, unimplemented
-		// page (the SSR renders only AiChat/show), never folded into ai_chat.
-		assertPageDisposition(t, rep.Pages, Page{Theme: "default", Method: "GET", Route: "/ai-chat/:id", Action: "AiChat/thread"}, DispositionUncovered)
+		// A thread now has its own renderer. The chat landing page alone must not count.
+		thread := Page{Theme: "default", Method: "GET", Route: "/ai-chat/:id", Action: "AiChat/thread"}
+		assertPageDisposition(t, rep.Pages, thread, DispositionImplemented)
+		showOnly := ServerState{RenderEntries: map[string]map[string]bool{"default": {"ai_chat": true}}}
+		assertPageDisposition(t, ClassifyPages([]Page{thread}, showOnly), thread, DispositionUncovered)
 	})
 
 	t.Run("TemplateDispositions", func(t *testing.T) {

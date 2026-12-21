@@ -23,7 +23,7 @@
 //  1. both paths create the same example namespace (example.Exa* → exa_*);
 //  2. both paths create the core business namespace (sys_*), the business
 //     migration tables (open_app / admin_audit / schedule_* / buffer_flush_log)
-//     and the schema_migrations ledger with the same 5 versions, names and
+//     and the schema_migrations ledger with the same versions, names and
 //     applied timestamps;
 //  3. the example namespace and the business namespace are disjoint — an
 //     example table never appears in the business set and vice versa (示例表
@@ -72,6 +72,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -136,6 +137,11 @@ var businessMigrationTables = []string{
 	"schedule_run",
 	"buffer_flush_log",
 	"schema_migrations",
+	"sign_log", "sign_milestone", "sign_milestone_log",
+	"update_site_state", "update_task", "update_audit",
+	"actor", "alert_event", "access_log", "annex", "actor_i18n",
+	"annex_tool_task", "annex_tool_task_row", "annex_tool_execution",
+	"alert_rule", "ai_thread", "ai_response_feedback",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -149,15 +155,26 @@ type ledgerRow struct {
 // list wired by initialize.businessMigrations(), with the exact ledger names.
 func expectedLedger() []ledgerRow {
 	return []ledgerRow{
+		{Version: 20260910000007, Name: "create_actor_table"},
 		{Version: int64(openapp.Version), Name: "create_open_app_table"},
 		{Version: int64(adminbootstrap.Version), Name: "create_admin_audit_table"},
 		{Version: int64(adminbootstrap.VersionUsernameUK), Name: "add_sys_users_username_unique"},
+		{Version: 20260921000302, Name: "create_alert_event_table"},
+		{Version: 20260921000501, Name: "create_access_log_table"},
 		{Version: int64(schedule.ScheduleTablesVersion), Name: "create_schedule_tables"},
 		{Version: int64(bufferflush.BufferFlushLogVersion), Name: "create_buffer_flush_log"},
 		{Version: int64(signschema.VersionSignLog), Name: "create_sign_log"},
 		{Version: int64(signschema.VersionSignMilestone), Name: "create_sign_milestone"},
 		{Version: int64(signschema.VersionSignMilestoneLog), Name: "create_sign_milestone_log"},
 		{Version: int64(update.UpdateTablesVersion), Name: "create_update_task_tables"},
+		{Version: 20260925000105, Name: "create_annex_table"},
+		{Version: 20260925000106, Name: "create_actor_i18n"},
+		{Version: 20260925000110, Name: "create_annex_tool_task_table"},
+		{Version: 20260925000111, Name: "create_annex_tool_task_row_table"},
+		{Version: 20260925000112, Name: "create_annex_tool_execution_table"},
+		{Version: 20261010074701, Name: "create_alert_rule_table"},
+		{Version: 20261015117801, Name: "create_ai_thread_table"},
+		{Version: 20261016118102, Name: "create_ai_response_feedback_table"},
 	}
 }
 
@@ -169,14 +186,11 @@ func classifyTable(name string) (example, business, unknown bool) {
 	switch {
 	case strings.HasPrefix(name, "exa_"):
 		return true, false, false
-	case strings.HasPrefix(name, "sys_"):
+	case strings.HasPrefix(name, "sys_"), slices.Contains(businessMigrationTables, name):
 		return false, true, false
 	}
 	switch name {
-	case "casbin_rule", "gva_announcements_info", "jwt_blacklists",
-		"open_app", "admin_audit", "schedule_lock", "schedule_run", "buffer_flush_log", "schema_migrations",
-		"sign_log", "sign_milestone", "sign_milestone_log",
-		"update_site_state", "update_task", "update_audit":
+	case "casbin_rule", "gva_announcements_info", "jwt_blacklists":
 		return false, true, false
 	}
 	return false, false, true
