@@ -38,6 +38,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/artpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
@@ -103,10 +104,11 @@ type Page struct {
 
 // PageData mirrors ssr/internal/page.Data.
 type PageData struct {
-	Actors *ActorData `json:"actors,omitempty"`
-	Items  []PageItem `json:"items,omitempty"`
-	Prev   string     `json:"prev,omitempty"`
-	Next   string     `json:"next,omitempty"`
+	Actors *ActorData       `json:"actors,omitempty"`
+	Arts   *artpage.ArtData `json:"arts,omitempty"`
+	Items  []PageItem       `json:"items,omitempty"`
+	Prev   string           `json:"prev,omitempty"`
+	Next   string           `json:"next,omitempty"`
 	// Verify is the verification-wall page model (v11 VerifyWall::page). It
 	// is non-nil only for the content-list verify wall miss.
 	Verify *VerifyData `json:"verify,omitempty"`

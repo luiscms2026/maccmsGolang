@@ -118,6 +118,8 @@ func (i *initMenu) InitializeData(ctx context.Context) (next context.Context, er
 
 		// cmsadmin 内容管理子菜单（MOD01 演员管理，v11 /admin/actors）。
 		{MenuLevel: 1, Hidden: false, ParentId: menuNameMap["cmsadmin"], Path: "actors", Name: "actors", Component: "view/cmsadmin/actors/index.vue", Sort: 1, Meta: Meta{Title: "演员管理", Icon: "avatar"}},
+		// cmsadmin 内容管理子菜单（ART01 文章管理，v11 /admin/arts）。
+		{MenuLevel: 1, Hidden: false, ParentId: menuNameMap["cmsadmin"], Path: "arts", Name: "arts", Component: "view/cmsadmin/arts/index.vue", Sort: 2, Meta: Meta{Title: "文章管理", Icon: "document"}},
 	}
 
 	// 创建子菜单

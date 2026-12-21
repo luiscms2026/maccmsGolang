@@ -14,10 +14,13 @@ import (
 
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 	defaultactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/actor"
+	defaultart "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/art"
 	defaultverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-public-verify-twig"
 	kanjuactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/actor"
+	kanjuart "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/art"
 	kanjuverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/html-public-verify-twig"
 	luluactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/actor"
+	luluart "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/art"
 	luluverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-public-verify-twig"
 )
 
@@ -47,6 +50,30 @@ func Render(w io.Writer, m page.Model) error {
 		return luluactor.RenderIndex(w, m)
 	case "lulu/actor/detail":
 		return luluactor.RenderDetail(w, m)
+	case "default/art_index":
+		return defaultart.RenderIndex(w, m)
+	case "default/art_detail":
+		return defaultart.RenderDetail(w, m)
+	case "default/art_read":
+		return defaultart.RenderRead(w, m)
+	case "kanju/art_index":
+		return kanjuart.RenderIndex(w, m)
+	case "kanju/art_detail":
+		if isArtPassword(m) {
+			return kanjuart.RenderDetailPwd(w, m)
+		}
+		return kanjuart.RenderDetail(w, m)
+	case "kanju/art_read":
+		return kanjuart.RenderRead(w, m)
+	case "lulu/art_index":
+		return luluart.RenderIndex(w, m)
+	case "lulu/art_detail":
+		if isArtPassword(m) {
+			return luluart.RenderDetailPwd(w, m)
+		}
+		return luluart.RenderDetail(w, m)
+	case "lulu/art_read":
+		return luluart.RenderRead(w, m)
 	case "default/public/verify":
 		return renderDefaultVerify(w, m)
 	case "kanju/public/verify":
@@ -103,4 +130,11 @@ func renderLuluVerify(w io.Writer, m page.Model) error {
 		Title:     v.Title,
 		PageTitle: v.Title,
 	})
+}
+
+// isArtPassword reports whether the article detail page is in the password-wall
+// state (v11 Art.php::show detail_pwd branch), so kanju/lulu dispatch to their
+// detail_pwd shell instead of the normal detail renderer.
+func isArtPassword(m page.Model) bool {
+	return m.Data.Arts != nil && m.Data.Arts.Password != nil && m.Data.Arts.Password.Pending
 }

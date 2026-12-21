@@ -31,6 +31,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/artpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachestore"
@@ -38,6 +39,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/domains"
 	actorwire "github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire/actor"
+	artwire "github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire/art"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
@@ -122,7 +124,11 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	if err != nil {
 		return nil, fmt.Errorf("pagewire: wire actor resolver: %w", err)
 	}
-	content = &compositeContentResolver{actor: actorResolver, fallback: content}
+	artResolver, err := newArtResolver(db, valkey, prefix, snapshot)
+	if err != nil {
+		return nil, fmt.Errorf("pagewire: wire art resolver: %w", err)
+	}
+	content = &compositeContentResolver{actor: actorResolver, art: artResolver, fallback: content}
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
@@ -456,16 +462,21 @@ func (r redisVersionStore) Incr(ctx context.Context, key string) (int64, error) 
 }
 
 // compositeContentResolver dispatches by route kind: actor routes go to the
-// actor resolver, everything else to the home/vod fallback.
+// actor resolver, art routes to the art resolver, everything else to the
+// home/vod fallback.
 type compositeContentResolver struct {
 	actor    resolve.ContentResolver
+	art      resolve.ContentResolver
 	fallback resolve.ContentResolver
 }
 
 // Resolve implements resolve.ContentResolver.
 func (c *compositeContentResolver) Resolve(ctx context.Context, site *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
-	if r.Kind == "actor" {
+	switch r.Kind {
+	case "actor":
 		return c.actor.Resolve(ctx, site, r, req)
+	case "art":
+		return c.art.Resolve(ctx, site, r, req)
 	}
 	return c.fallback.Resolve(ctx, site, r, req)
 }
@@ -551,6 +562,44 @@ func actorCustomRoute(urls *urlrule.Service) func(ctx context.Context, path stri
 		}
 		return resolve.Route{Kind: "actor", ID: idStr}, true, nil
 	}
+}
+
+// newArtResolver wires the ART01 article browsing resolver with its production
+// boundaries: the artpage GORM service, the member-group AccessPolicy and the
+// member-auth IdentityResolver. Password unlock / purchase adapters stay
+// unwired (fail-closed: protected articles stay locked) until D09 lands their
+// production stores.
+func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot) (resolve.ContentResolver, error) {
+	cfg, err := actorwire.LoadConfig(context.Background(), db)
+	if err != nil {
+		return nil, err
+	}
+
+	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
+	policy := artwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, actorwire.NewTypeIDSource(db))
+
+	var identity artwire.IdentityResolver
+	if valkey != nil {
+		authSvc := auth.New(
+			auth.NewGormStore(db),
+			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)),
+			nil,
+			auth.Deps{},
+		)
+		identity = artwire.NewIdentityResolver(authSvc)
+	}
+
+	urls := urlrule.New(loadURLRuleConfig(context.Background(), db), newGormAliasStore(db))
+	svc := artpage.New(db, urls, artpage.Config{
+		SiteName:     snapshot.SiteName,
+		DefaultLang:  cfg.DefaultLang,
+		EnabledLangs: snapshot.Langs,
+	}).WithAccessPolicy(policy)
+
+	return artwire.New(svc, identity, memberTokenSource, artwire.Meta{
+		SiteName:    snapshot.SiteName,
+		DefaultLang: cfg.DefaultLang,
+	}), nil
 }
 
 // loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the

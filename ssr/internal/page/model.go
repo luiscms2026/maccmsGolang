@@ -26,6 +26,7 @@ type Model struct {
 // JavaScript to be visible or to navigate.
 type Data struct {
 	Actors *ActorData `json:"actors,omitempty"`
+	Arts   *ArtData   `json:"arts,omitempty"`
 	Items  []Item     `json:"items,omitempty"`
 	Prev   string     `json:"prev,omitempty"`
 	Next   string     `json:"next,omitempty"`

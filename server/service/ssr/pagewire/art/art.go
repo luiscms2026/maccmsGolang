@@ -89,6 +89,13 @@ func (r *Resolver) Resolve(ctx context.Context, site *resolve.Site, route resolv
 	if err != nil {
 		return mapArtError(err)
 	}
+	// Glue the Art data into the shared page envelope (page.data.arts).
+	fr.page.Data.Arts = fr.art
+	// v11 Art.php::show renders detail_pwd as no-store: a password-pending
+	// detail must never be licensed for caching.
+	if fr.art != nil && fr.art.Password != nil && fr.art.Password.Pending {
+		fr.page.NoStore = true
+	}
 	return resolve.Result{Kind: resolve.KindMiss, Page: fr.page}, nil
 }
 

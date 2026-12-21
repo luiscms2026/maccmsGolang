@@ -455,6 +455,7 @@ func TestDefaultCatalogAndScopePoint(t *testing.T) {
 	wantNames := []string{
 		"actor.create", "actor.delete", "actor.read", "actor.update",
 		"admin.delete", "admin.read", "admin.update",
+		"art.create", "art.delete", "art.read", "art.update",
 		"config.read", "config.update",
 		"open_app.delete", "open_app.read", "open_app.update",
 		"options.read", "options.update",

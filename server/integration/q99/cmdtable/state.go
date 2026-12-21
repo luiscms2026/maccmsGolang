@@ -27,9 +27,12 @@ import (
 	annextoolexecution "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_execution"
 	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
 	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
+	artschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/art"
+	arti18nschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/art_i18n"
 	classschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/class"
 	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
 	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
+	contentrelation "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_relation"
 	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
 	imagesyncfailure "github.com/flipped-aurora/gin-vue-admin/server/service/schema/image_sync_failure"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
@@ -228,6 +231,9 @@ func businessMigrationPackages() []versionledger.Migration {
 	ms = append(ms, userschema.Migrations()...)
 	ms = append(ms, usergroupmapschema.Migrations()...)
 	ms = append(ms, imagesyncfailure.Migrations()...)
+	ms = append(ms, artschema.Migrations()...)
+	ms = append(ms, arti18nschema.Migrations()...)
+	ms = append(ms, contentrelation.Migrations()...)
 	return ms
 }
 

@@ -120,6 +120,7 @@ func langEnabled(site *Site, lang string) bool {
 // list service (e.g. /actor -> Route{Kind:"actor", ID:""}).
 var singleSegmentListRoutes = map[string]bool{
 	"actor": true,
+	"art":   true,
 }
 
 // matchRoute parses a language-stripped path into a Route. It returns the
@@ -156,29 +157,35 @@ func matchRoute(path string) (Route, string, bool) {
 		}
 		return Route{}, "", false
 	}
-	if len(parts) != 2 {
-		return Route{}, "", false
-	}
-	kind, idPart := parts[0], parts[1]
-	if !detailKinds[kind] {
-		return Route{}, "", false
-	}
-	id, bare := stripHTMLExt(idPart)
-	if id == "" {
-		return Route{}, "", false
-	}
-	r := Route{Kind: kind, ID: id}
-	if bare {
-		// v11 gives actor (and role/topic/website/live) an explicit `:id` route
-		// that serves the bare numeric path with 200 (the canonical stays the
-		// url_rule .html form); only the legacy detail kinds keep the 301
-		// redirect to canonical.
-		if kind == "actor" {
-			return r, "", true
+	if len(parts) == 2 {
+		kind, idPart := parts[0], parts[1]
+		if !detailKinds[kind] {
+			return Route{}, "", false
 		}
-		return r, "/" + kind + "/" + id + ".html", true
+		id, bare := stripHTMLExt(idPart)
+		if id == "" {
+			return Route{}, "", false
+		}
+		r := Route{Kind: kind, ID: id}
+		if bare {
+			// v11 gives actor (and role/topic/website/live) an explicit `:id` route
+			// that serves the bare numeric path with 200 (the canonical stays the
+			// url_rule .html form); only the legacy detail kinds keep the 301
+			// redirect to canonical.
+			if kind == "actor" || kind == "art" {
+				return r, "", true
+			}
+			return r, "/" + kind + "/" + id + ".html", true
+		}
+		return r, "", true
 	}
-	return r, "", true
+	// Three-segment article read page: /art/{id}/{page} (and the language
+	// prefix is already stripped by splitLang). The resolver re-parses req.Path
+	// for the page number, so the route only carries the article id.
+	if len(parts) == 3 && parts[0] == "art" && parts[1] != "" {
+		return Route{Kind: "art", ID: parts[1]}, "", true
+	}
+	return Route{}, "", false
 }
 
 // stripHTMLExt removes a trailing ".html" suffix and reports whether the input

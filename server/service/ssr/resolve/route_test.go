@@ -21,3 +21,22 @@ func TestMatchRouteActorList(t *testing.T) {
 		t.Fatalf("matchRoute(/actor/42.html) = (%+v, %v), want actor detail 42", r, ok)
 	}
 }
+
+// TestMatchRouteArtShapes locks the ART01 route wiring: /art (channel home),
+// /art/{id} (detail) and /art/{id}/{page} (read page) all resolve to Kind "art".
+func TestMatchRouteArtShapes(t *testing.T) {
+	r, redirect, ok := matchRoute("/art")
+	if !ok || redirect != "" || r.Kind != "art" || r.ID != "" {
+		t.Fatalf("matchRoute(/art) = (%+v, %q, %v), want (art, \"\", true)", r, redirect, ok)
+	}
+
+	r, _, ok = matchRoute("/art/42")
+	if !ok || r.Kind != "art" || r.ID != "42" {
+		t.Fatalf("matchRoute(/art/42) = (%+v, %v), want art detail 42", r, ok)
+	}
+
+	r, _, ok = matchRoute("/art/42/3")
+	if !ok || r.Kind != "art" || r.ID != "42" {
+		t.Fatalf("matchRoute(/art/42/3) = (%+v, %v), want art read page (kind art, id 42)", r, ok)
+	}
+}

@@ -300,6 +300,44 @@ func DefaultCatalog() (*Catalog, error) {
 				{Path: "/admin/actors", Method: "DELETE"},
 			},
 		},
+		// ART01 文章管理（v11 app/admin/route/route.php:295-307）：read 覆盖列表/详情，
+		// create 覆盖新建，update 覆盖编辑+回收+还原，delete 覆盖删除。Menu 指向
+		// cmsadmin/arts 菜单（source/system/menu.go 播种的文章管理页）。
+		Point{
+			Name:  "art.read",
+			Group: "art",
+			Menu:  "cmsadmin",
+			Actions: []Action{
+				{Path: "/admin/arts", Method: "GET"},
+				{Path: "/admin/arts/:id", Method: "GET"},
+			},
+		},
+		Point{
+			Name:  "art.create",
+			Group: "art",
+			Menu:  "cmsadmin",
+			Actions: []Action{
+				{Path: "/admin/arts", Method: "POST"},
+			},
+		},
+		Point{
+			Name:  "art.update",
+			Group: "art",
+			Menu:  "cmsadmin",
+			Actions: []Action{
+				{Path: "/admin/arts/:id", Method: "PUT"},
+				{Path: "/admin/arts/recycle", Method: "POST"},
+				{Path: "/admin/arts/restore", Method: "POST"},
+			},
+		},
+		Point{
+			Name:  "art.delete",
+			Group: "art",
+			Menu:  "cmsadmin",
+			Actions: []Action{
+				{Path: "/admin/arts", Method: "DELETE"},
+			},
+		},
 	)
 }
 

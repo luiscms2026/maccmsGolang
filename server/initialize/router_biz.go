@@ -32,6 +32,7 @@ import (
 	"strconv"
 
 	actorsapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/actors"
+	artsapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/arts"
 	openappapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/openapp"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/integration/cmsusers"
@@ -203,6 +204,12 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 	actorsGroup := bizGroup.Group("admin")
 	actorsGroup.Use(buildBizIdentityGate(db))
 	actorsapi.InitActorsRouter(actorsGroup, actorsAPI)
+
+	// ART01 文章管理（/admin/arts 七操作）：真实 GORM art CRUD + 回收/恢复/删除
+	// 走共享 content.GormStore。invalidator 复用同一 Valkey bumpDomain + 页缓存
+	// 标签失效（Meili mid=2 由调用方传入，见 art write invalidator）。
+	artsAPI := artsapi.NewProductionArtsApi(db, bizClaimsActor{src: bizCasbinSource{db: db}}, inv)
+	artsapi.InitArtsRouter(actorsGroup, artsAPI)
 }
 
 // mountOpenAppRouter 用真实 credentials 服务（GORM Store + AES-GCM 受保护存储 +
