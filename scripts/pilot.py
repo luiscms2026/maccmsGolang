@@ -113,7 +113,7 @@ def review(module, base, head, docs, folder, attempt):
     check_tree(head)
     prompt = (docs/'reference/memory/shared/index.md').read_text()+f'''
 独立终审 {module}，最终候选 {head}、对比 {base}。只读，严禁改动、提交、推送、访问外网、真实数据、凭据或其他会话。先核实 HEAD，读 $DOCS/AGENTS.md 和开发规范、相关域、v11 原证、完整模块与实际调用链，不采信开发者结论。目标：{GOALS[module]}
-按项目 PR 模板逐项检查，必须在无外网的隔离容器内亲自复跑真实用例、至少一次仅在容器临时副本实施可逆故障注入并证明能检出，记录命令、退出码、用例数、复原和最终 SHA。源码只读挂载，合成数据，只用已有镜像。容器范例见 $DOCS/reference/prompts/modules.md 的容器段，其开发指令不适用于审核。输出 P0/P1/P2 与文件:行号，任何缺证、漏接、必需用例未跑须阻塞。不得自行启动其他 Agent。只在无未解决 P0/P1 且复跑和注入全部完成时单独一行输出 REVIEW_CLEAR {head}，否则单独一行输出 BLOCKED。'''
+按项目 PR 模板逐项检查，必须在无外网的隔离容器内亲自复跑真实用例、至少一次仅在容器临时副本实施可逆故障注入并证明能检出，记录命令、退出码、用例数、复原和最终 SHA；需要 MySQL/Valkey 的用例必须使用隔离合成实例实跑，不得把 skip 当通过。源码只读挂载，合成数据，只用已有镜像。容器范例见 $DOCS/reference/prompts/modules.md 的容器段，其开发指令不适用于审核。输出 P0/P1/P2 与文件:行号，任何缺证、漏接、必需用例未跑须阻塞。不得自行启动其他 Agent。只在无未解决 P0/P1 且复跑和注入全部完成时单独一行输出 REVIEW_CLEAR {head}，否则单独一行输出 BLOCKED。'''
     proc = sp.Popen(['pi','--offline','--no-extensions','--no-skills','--no-session','--mode','rpc',
                      '--model','packyapi/deepseek-flash','--tools','read,bash'],stdin=sp.PIPE,stdout=sp.PIPE)
     try:
@@ -175,7 +175,7 @@ def pilot(root):
                 print('REUSE_READY_HANDOFF', module, expected, flush=True)
             else:
                 attempt = info.get('attempts', 0) + 1
-                if attempt > 6:
+                if attempt > 12:
                     print('ESCALATE', module, 'too many integration/review attempts', flush=True)
                     return 1
                 if prev_review:
