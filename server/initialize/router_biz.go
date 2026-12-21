@@ -138,6 +138,7 @@ func initBizRouter(privateGroup, publicGroup *gin.RouterGroup, engine *gin.Engin
 		mountSignRouter(publicGroup, global.GVA_DB)
 		mountMailRouter(publicGroup, global.GVA_DB)
 		mountCaptchaRouter(publicGroup)
+		mountArtPasswordRouter(publicGroup, global.GVA_DB)
 		if engine != nil {
 			global.GVA_ROUTERS = engine.Routes()
 		}

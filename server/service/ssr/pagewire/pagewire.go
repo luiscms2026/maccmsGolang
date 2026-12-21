@@ -594,7 +594,7 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 		SiteName:     snapshot.SiteName,
 		DefaultLang:  cfg.DefaultLang,
 		EnabledLangs: snapshot.Langs,
-	}).WithAccessPolicy(policy)
+	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix))
 
 	return artwire.New(svc, identity, memberTokenSource, artwire.Meta{
 		SiteName:    snapshot.SiteName,

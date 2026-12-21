@@ -27,6 +27,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
+		Alternates:  indexAlts(a.Alternates),
 		Latest:      cards(a.LatestItems),
 		Hot:         cards(a.HotItems),
 		Types:       typeSections(a.TypeItems),
@@ -80,6 +81,7 @@ func RenderDetailPwd(w io.Writer, m page.Model) error {
 		Robots:      m.Robots,
 		Lang:        a.Lang,
 		PageTitle:   "文章",
+		Alternates:  pwdAlts(a.Alternates),
 	})
 }
 
@@ -112,13 +114,14 @@ func RenderRead(w io.Writer, m page.Model) error {
 		}
 	}
 	return artread.Render(w, artread.Page{
-		Title:     m.Title,
-		SiteName:  a.SiteName,
-		Canonical: m.Canonical,
-		Robots:    m.Robots,
-		Lang:      a.Lang,
-		Art:       art,
-		Read:      read,
+		Title:      m.Title,
+		SiteName:   a.SiteName,
+		Canonical:  m.Canonical,
+		Robots:     m.Robots,
+		Lang:       a.Lang,
+		Alternates: readAlts(a.Alternates),
+		Art:        art,
+		Read:       read,
 	})
 }
 
@@ -158,6 +161,30 @@ func readChapters(in []page.ArtPageMeta) []artread.Chapter {
 	out := make([]artread.Chapter, 0, len(in))
 	for _, p := range in {
 		out = append(out, artread.Chapter{Page: p.Page, Title: p.Title})
+	}
+	return out
+}
+
+func indexAlts(in []page.ArtAlternate) []artindex.Alternate {
+	out := make([]artindex.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artindex.Alternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
+}
+
+func pwdAlts(in []page.ArtAlternate) []artdetail.PwdAlternate {
+	out := make([]artdetail.PwdAlternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artdetail.PwdAlternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
+}
+
+func readAlts(in []page.ArtAlternate) []artread.Alternate {
+	out := make([]artread.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artread.Alternate{Lang: a.Lang, Href: a.Href})
 	}
 	return out
 }

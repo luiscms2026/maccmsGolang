@@ -33,6 +33,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		TypeItems:   typeLinks(a.TypeItems),
 		HotItems:    artItems(a.HotItems),
 		LatestItems: artItems(a.LatestItems),
+		Alternates:  alts(a.Alternates),
 	})
 }
 
@@ -75,6 +76,7 @@ func RenderDetail(w io.Writer, m page.Model) error {
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
+		Alternates:  detailAlts(a.Alternates),
 		Art:         ad,
 		Prev:        sibling(a.PrevNext, true),
 		Next:        sibling(a.PrevNext, false),
@@ -128,6 +130,7 @@ func RenderRead(w io.Writer, m page.Model) error {
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
+		Alternates:  readAlts(a.Alternates),
 		Art:         art,
 		Read:        read,
 	})
@@ -194,4 +197,28 @@ func sibling(pn *page.ArtPrevNext, prev bool) *artdetail.Sibling {
 		return nil
 	}
 	return &artdetail.Sibling{ID: n.ID, Name: n.Name}
+}
+
+func alts(in []page.ArtAlternate) []artindex.Alternate {
+	out := make([]artindex.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artindex.Alternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
+}
+
+func detailAlts(in []page.ArtAlternate) []artdetail.Alternate {
+	out := make([]artdetail.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artdetail.Alternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
+}
+
+func readAlts(in []page.ArtAlternate) []artread.Alternate {
+	out := make([]artread.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artread.Alternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
 }

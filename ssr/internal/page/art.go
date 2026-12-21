@@ -25,6 +25,14 @@ type ArtData struct {
 	ReadPage *ArtReadPage `json:"read_page,omitempty"`
 	Param    *ArtParam    `json:"param,omitempty"`
 	Popedom  *int         `json:"popedom,omitempty"`
+
+	Alternates []ArtAlternate `json:"alternates,omitempty"`
+}
+
+// ArtAlternate is one hreflang alternate link.
+type ArtAlternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // ArtCard is one article list/detail projection.

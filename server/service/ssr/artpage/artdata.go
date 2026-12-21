@@ -28,6 +28,18 @@ type ArtData struct {
 	ReadPage *ArtReadPage `json:"read_page,omitempty"`
 	Param    *ArtParam    `json:"param,omitempty"`
 	Popedom  *int         `json:"popedom,omitempty"`
+
+	// Alternates are the hreflang alternates (v11 page.alternates): the
+	// default language first, then the enabled languages with a non-empty name
+	// translation for the detail/read pages, or every enabled language for the
+	// channel/list pages.
+	Alternates []ArtAlternate `json:"alternates,omitempty"`
+}
+
+// ArtAlternate is one hreflang alternate link (v11 page.alternates entry).
+type ArtAlternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // ListResult is the paginated filtered-list result (v11 ArtPublicService::list).

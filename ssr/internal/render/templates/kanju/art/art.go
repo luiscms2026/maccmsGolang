@@ -26,6 +26,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		Robots:      m.Robots,
 		Lang:        a.Lang,
 		Canonical:   m.Canonical,
+		Alternates:  indexAlts(a.Alternates),
 		TypeItems:   typeItems(a.TypeItems),
 		LatestItems: items(a.LatestItems),
 		HotItems:    items(a.HotItems),
@@ -50,16 +51,17 @@ func RenderDetail(w io.Writer, m page.Model) error {
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
+		Alternates:  detailAlts(a.Alternates),
 		Art: artdetail.Art{
-			ID:      card.ID,
-			Name:    card.Name,
-			Sub:     card.Sub,
-			Pic:     card.Pic,
+			ID:       card.ID,
+			Name:     card.Name,
+			Sub:      card.Sub,
+			Pic:      card.Pic,
 			PicThumb: card.PicThumb,
-			Remarks: card.Remarks,
-			Blurb:   card.Blurb,
-			Classes: card.Classes,
-			Pages:   chapters(card.Pages),
+			Remarks:  card.Remarks,
+			Blurb:    card.Blurb,
+			Classes:  card.Classes,
+			Pages:    chapters(card.Pages),
 		},
 	})
 }
@@ -71,10 +73,11 @@ func RenderDetailPwd(w io.Writer, m page.Model) error {
 		a = &page.ArtData{}
 	}
 	return artdetail.RenderDetailPwd(w, artdetail.DetailPwdPage{
-		SiteName:  a.SiteName,
-		Title:     m.Title,
-		Lang:      a.Lang,
-		Canonical: m.Canonical,
+		SiteName:   a.SiteName,
+		Title:      m.Title,
+		Lang:       a.Lang,
+		Canonical:  m.Canonical,
+		Alternates: detailAlts(a.Alternates),
 	})
 }
 
@@ -108,6 +111,7 @@ func RenderRead(w io.Writer, m page.Model) error {
 		Keywords:    m.Keywords,
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
+		Alternates:  readAlts(a.Alternates),
 		Art:         art,
 		Body:        body,
 	})
@@ -125,14 +129,14 @@ func items(cards []page.ArtCard) []artindex.Item {
 	out := make([]artindex.Item, 0, len(cards))
 	for _, c := range cards {
 		out = append(out, artindex.Item{
-			ID:      c.ID,
-			Name:    c.Name,
-			Pic:     c.Pic,
+			ID:       c.ID,
+			Name:     c.Name,
+			Pic:      c.Pic,
 			PicThumb: c.PicThumb,
-			Remarks: c.Remarks,
-			Sub:     c.Sub,
-			Blurb:   c.Blurb,
-			Href:    c.URL,
+			Remarks:  c.Remarks,
+			Sub:      c.Sub,
+			Blurb:    c.Blurb,
+			Href:     c.URL,
 		})
 	}
 	return out
@@ -142,6 +146,30 @@ func chapters(pages []page.ArtPageMeta) []artdetail.Chapter {
 	out := make([]artdetail.Chapter, 0, len(pages))
 	for _, p := range pages {
 		out = append(out, artdetail.Chapter{Page: p.Page, Title: p.Title})
+	}
+	return out
+}
+
+func indexAlts(in []page.ArtAlternate) []artindex.Alternate {
+	out := make([]artindex.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artindex.Alternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
+}
+
+func detailAlts(in []page.ArtAlternate) []artdetail.Alternate {
+	out := make([]artdetail.Alternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artdetail.Alternate{Lang: a.Lang, Href: a.Href})
+	}
+	return out
+}
+
+func readAlts(in []page.ArtAlternate) []artread.ReadAlternate {
+	out := make([]artread.ReadAlternate, 0, len(in))
+	for _, a := range in {
+		out = append(out, artread.ReadAlternate{Lang: a.Lang, Href: a.Href})
 	}
 	return out
 }

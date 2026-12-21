@@ -231,6 +231,7 @@ func (s *Service) Channel(ctx context.Context, lang string, filter NovelFilter, 
 		TypeRoot:    root,
 		TypeItems:   items,
 		NovelFilter: &filter,
+		Alternates:  s.channelAlternates(),
 	}, nil
 }
 
@@ -294,15 +295,15 @@ func (s *Service) Detail(ctx context.Context, lang, idRaw string, identity Ident
 	if err != nil {
 		return ArtData{}, err
 	}
-	_ = translated // alternates are assembled by the pagewire adapter
 
 	return ArtData{
-		SiteName: s.cfg.SiteName,
-		Lang:     lang,
-		Art:      &card,
-		Type:     &typeRef,
-		PrevNext: &prevNext,
-		Password: password,
+		SiteName:   s.cfg.SiteName,
+		Lang:       lang,
+		Art:        &card,
+		Type:       &typeRef,
+		PrevNext:   &prevNext,
+		Password:   password,
+		Alternates: s.detailAlternates(translated, url),
 	}, nil
 }
 
@@ -388,6 +389,11 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 	card := cardFromArtRow(*row, tr, url, true, overlayNames(tr.Class, classes), overlayNames(tr.Tag, tags))
 	card.PageCount = len(pages)
 
+	translated, err := s.translatedLangs(ctx, id)
+	if err != nil {
+		return ArtData{}, err
+	}
+
 	popedom := 0
 	if restricted {
 		popedom = 0
@@ -396,13 +402,14 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 	}
 
 	return ArtData{
-		SiteName: s.cfg.SiteName,
-		Lang:     lang,
-		Art:      &card,
-		Type:     &typeRef,
-		ReadPage: &readPage,
-		Param:    &ArtParam{ID: int64(id), Page: page},
-		Popedom:  &popedom,
+		SiteName:   s.cfg.SiteName,
+		Lang:       lang,
+		Art:        &card,
+		Type:       &typeRef,
+		ReadPage:   &readPage,
+		Param:      &ArtParam{ID: int64(id), Page: page},
+		Popedom:    &popedom,
+		Alternates: s.detailAlternates(translated, "/art/"+idRaw+"/"+strconv.Itoa(page)),
 	}, nil
 }
 
@@ -575,6 +582,41 @@ func validateNovelFilter(f NovelFilter) (NovelFilter, error) {
 }
 
 // requireLang fails closed when the language is not enabled (v11 resolveLang).
+// channelAlternates builds the channel/list hreflang alternates: one per
+// enabled language (the default language first).
+func (s *Service) channelAlternates() []ArtAlternate {
+	out := make([]ArtAlternate, 0, len(s.cfg.enabledLangs()))
+	for _, alt := range s.cfg.enabledLangs() {
+		path := "/art"
+		if alt != s.cfg.defaultLang() {
+			path = "/" + alt + "/art"
+		}
+		out = append(out, ArtAlternate{Lang: alt, Href: path})
+	}
+	return out
+}
+
+// detailAlternates builds the detail/read hreflang alternates from the
+// translated-language set intersected with the enabled languages.
+func (s *Service) detailAlternates(translated []string, path string) []ArtAlternate {
+	enabled := map[string]bool{}
+	for _, l := range s.cfg.enabledLangs() {
+		enabled[l] = true
+	}
+	out := make([]ArtAlternate, 0, len(translated))
+	for _, alt := range translated {
+		if !enabled[alt] {
+			continue
+		}
+		href := path
+		if alt != s.cfg.defaultLang() {
+			href = "/" + alt + path
+		}
+		out = append(out, ArtAlternate{Lang: alt, Href: href})
+	}
+	return out
+}
+
 func (s *Service) requireLang(lang string) error {
 	if lang == "" {
 		lang = s.cfg.defaultLang()
