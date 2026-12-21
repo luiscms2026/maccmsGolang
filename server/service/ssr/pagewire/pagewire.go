@@ -134,7 +134,13 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
-			AllowedKeys:   []string{"page"},
+			// The actor list filter keys (v11 ActorPublicService::PAGE_QUERY_KEYS
+			// minus page/per_page, which the pagekey pager already folds) must
+			// survive into the cache key so different filters never share a page.
+			AllowedKeys: []string{
+				"page", "type_id", "letter", "class", "tag", "level", "order",
+				"wd", "sex", "sort", "ids", "area", "blood", "starsign",
+			},
 			HTMLDir:       snapshot.TemplateHTMLDir,
 			AdsVariant:    "",
 			PopedomFilter: snapshot.PopedomFilter,

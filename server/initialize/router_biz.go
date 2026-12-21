@@ -292,7 +292,13 @@ func (a actorWriteInvalidator) BumpDomain(ctx context.Context, domain string) er
 	if a.valkey == nil {
 		return nil
 	}
-	return a.valkey.Incr(ctx, "cachever:"+domain).Err()
+	key := "cachever:" + domain
+	// v11 CacheKey::bumpDomain: SETNX 1 then INCR, so the first bump from a
+	// missing key yields 2 (never colliding with the baseline 1).
+	if err := a.valkey.SetNX(ctx, key, "1", 0).Err(); err != nil {
+		return err
+	}
+	return a.valkey.Incr(ctx, key).Err()
 }
 
 func (a actorWriteInvalidator) InvalidateContent(ctx context.Context, domain string, id int32, categoryID *int32) error {

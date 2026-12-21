@@ -118,7 +118,7 @@ func (l *LicenseIssuer) Issue(ctx context.Context, site *Site, lang, routePath s
 	if l == nil || site == nil || site.Domain == "" {
 		return nil
 	}
-	cacheReq := cachepolicy.Request{PopedomFilter: l.popedomFilter}
+	cacheReq := cachepolicy.Request{PopedomFilter: l.popedomFilter, Authenticated: req.MemberToken != ""}
 	if l.policy.RenderOnly(cacheReq) || !l.policy.Shared(cacheReq) {
 		return nil
 	}

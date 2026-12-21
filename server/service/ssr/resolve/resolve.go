@@ -236,6 +236,11 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}
 	if redirect != "" {
+		// Re-prepend the language prefix that splitLang stripped, so
+		// /en/actor/42 redirects to /en/actor/42.html (never drops the lang).
+		if hasPrefix {
+			redirect = "/" + lang + redirect
+		}
 		return Response{Kind: KindRedirect, Status: http.StatusMovedPermanently, Location: redirect}, nil
 	}
 

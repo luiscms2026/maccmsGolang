@@ -59,10 +59,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 )
+
+// tagRe matches an HTML tag for the v11 striptags-equivalent meta description.
+var tagRe = regexp.MustCompile(`<[^>]*>`)
 
 // Meta is the page-level SEO context the Resolver needs (site name + the
 // default/enabled language set). It is the same data the integrator passes to
@@ -125,8 +131,10 @@ func (r *Resolver) list(ctx context.Context, site *resolve.Site, lang string, re
 		return mapActorError(err)
 	}
 	return resolve.Result{
-		Kind: resolve.KindMiss,
-		Page: r.buildListPage(site, lang, data),
+		Kind:     resolve.KindMiss,
+		Page:     r.buildListPage(site, lang, data),
+		PageType: cachepolicy.PageCategory,
+		Tags:     []string{cachegate.HomeTag},
 	}, nil
 }
 
@@ -142,9 +150,25 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 	if err != nil {
 		return mapActorError(err)
 	}
+	var typeID int64
+	var actorID int64
+	if data.Actor != nil {
+		typeID = data.Actor.TypeID
+		actorID = data.Actor.ID
+	}
+	var tags []string
+	if site != nil && site.Domain != "" && actorID > 0 {
+		tags = []string{
+			cachegate.ContentTag(site.Domain, int(actorID)),
+			cachegate.CategoryTag(site.Domain, int(typeID)),
+			cachegate.HomeTag,
+		}
+	}
 	return resolve.Result{
-		Kind: resolve.KindMiss,
-		Page: r.buildDetailPage(site, lang, data),
+		Kind:     resolve.KindMiss,
+		Page:     r.buildDetailPage(site, lang, data),
+		PageType: cachepolicy.PageDetail,
+		Tags:     tags,
 	}, nil
 }
 
@@ -198,7 +222,12 @@ func (r *Resolver) buildDetailPage(site *resolve.Site, lang string, data resolve
 	description := ""
 	if data.Actor != nil {
 		title = data.Actor.Name
-		description = data.Actor.Blurb
+		// v11 detail meta description is actor.content|striptags|substring(150),
+		// falling back to blurb when the content is empty.
+		description = actorMetaDescription(data.Actor.Content)
+		if description == "" {
+			description = data.Actor.Blurb
+		}
 	}
 	if title != "" && r.meta.SiteName != "" {
 		title = title + " - " + r.meta.SiteName
@@ -210,6 +239,17 @@ func (r *Resolver) buildDetailPage(site *resolve.Site, lang string, data resolve
 		Canonical:   r.canonicalFor(lang, data),
 		Data:        resolve.PageData{Actors: &data},
 	}
+}
+
+// actorMetaDescription strips HTML tags from the actor content and truncates to
+// 150 runes (v11 actor.content|striptags|substring(150)).
+func actorMetaDescription(content string) string {
+	s := tagRe.ReplaceAllString(content, "")
+	runes := []rune(s)
+	if len(runes) > 150 {
+		runes = runes[:150]
+	}
+	return string(runes)
 }
 
 // canonicalFor derives the language-prefixed canonical path: the detail card's
