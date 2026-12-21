@@ -75,7 +75,7 @@ func applyActorFilters(q *gorm.DB, lq listQuery) *gorm.DB {
 	}
 	if lq.WD != nil {
 		pattern := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\')", pattern, pattern)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!')", pattern, pattern)
 	}
 	if lq.Sex != nil {
 		q = q.Where("sex = ?", *lq.Sex)
@@ -140,13 +140,21 @@ func applyActorOrder(q *gorm.DB, lq listQuery, db *gorm.DB) *gorm.DB {
 }
 
 // escapeLike escapes the SQL LIKE metacharacters so a keyword match treats
-// `%`/`_`/`\` literally (v11 mac_like_arr / the plain substring form the vod
-// public service uses).
+// `%`/`_`/`!` literally (v11 mac_like_arr / the plain substring form the vod
+// public service uses). The explicit ESCAPE '!' clause is portable across
+// MySQL 8.4 and SQLite — MySQL treats `\` as an escape inside string
+// literals, so `ESCAPE '\'` is a 1064 syntax error (same convention as
+// api/v1/jobs/annex and service/search/rebuild).
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
-	return s
+	var b strings.Builder
+	b.Grow(len(s) + 4)
+	for _, r := range s {
+		if r == '%' || r == '_' || r == '!' {
+			b.WriteByte('!')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // actorI18n returns the actor_i18n rows for ids and lang. A default-language
@@ -372,7 +380,7 @@ func (s *Service) relatedVods(ctx context.Context, actorName, lang string, hidde
 	pattern := "%" + escapeLike(actorName) + "%"
 	q := s.db.WithContext(ctx).Table("vod").
 		Where("status = ? AND recycled_at IS NULL", 1).
-		Where("EXISTS (SELECT 1 FROM vod_person vp WHERE vp.vod_id = vod.id AND vp.role = 1 AND vp.name LIKE ? ESCAPE '\\')", pattern)
+		Where("EXISTS (SELECT 1 FROM vod_person vp WHERE vp.vod_id = vod.id AND vp.role = 1 AND vp.name LIKE ? ESCAPE '!')", pattern)
 	// v11 VodPublicService::list (issue #1700/#1345): exclude the popedom hidden
 	// types AND the disabled types (status != 1 + their children).
 	disabled, err := s.disabledTypeIDs(ctx)

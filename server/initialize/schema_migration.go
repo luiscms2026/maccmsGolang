@@ -160,6 +160,9 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, roleschema.Migrations()...)
 	ms = append(ms, rolei18n.Migrations()...)
 	ms = append(ms, vodperson.Migrations()...)
+	// MOD01 会员浏览/管理依赖的 D07 user、D08 user_group_map 与 D15
+	// image_sync_failure 表（重版本，沿用各自 schema 切片的 DDL）。
+	ms = append(ms, memberSchemaMigrations()...)
 	return ms
 }
 

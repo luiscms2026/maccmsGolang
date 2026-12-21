@@ -24,14 +24,23 @@ func (w *gormTaxonomyWriter) WriteActorTaxonomy(ctx context.Context, actorID int
 		return nil
 	}
 	return w.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := w.attachTags(tx, actorID, tags); err != nil {
-			return err
-		}
-		if err := w.attachClasses(tx, actorID, classes); err != nil {
-			return err
-		}
-		return w.upsertI18n(tx, actorID, i18n)
+		return w.WriteActorTaxonomyTx(ctx, tx, actorID, tags, classes, i18n)
 	})
+}
+
+// WriteActorTaxonomyTx runs the taxonomy write inside an already-open
+// transaction (the atomic save path shared with the actor row write).
+func (w *gormTaxonomyWriter) WriteActorTaxonomyTx(_ context.Context, tx *gorm.DB, actorID int32, tags, classes []string, i18n []I18nRow) error {
+	if tx == nil {
+		return nil
+	}
+	if err := w.attachTags(tx, actorID, tags); err != nil {
+		return err
+	}
+	if err := w.attachClasses(tx, actorID, classes); err != nil {
+		return err
+	}
+	return w.upsertI18n(tx, actorID, i18n)
 }
 
 // tagRow / classRow / contentTagRow / contentClassRow are the minimal columns

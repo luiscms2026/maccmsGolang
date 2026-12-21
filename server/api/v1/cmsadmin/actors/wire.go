@@ -50,6 +50,7 @@ func NewProductionActorsApi(db *gorm.DB, resolver ActorResolver, invalidator wri
 		actorsvc.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, taxonomy.PinyinTable(), maxLen) }),
 		actorsvc.WithPurify(gbook.FilterXss),
 		actorsvc.WithTaxonomy(actorsvc.NewGormTaxonomyWriter(db)),
+		actorsvc.WithTxDB(db),
 		actorsvc.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))

@@ -215,11 +215,17 @@ func escapeLike(v string) string {
 // Create implements Store: a single INSERT (atomic). The assigned id is read
 // back from the row.
 func (s *GormStore) Create(ctx context.Context, a *Actor) (*Actor, error) {
-	if s == nil || s.db == nil {
+	return s.CreateTx(ctx, s.db, a)
+}
+
+// CreateTx inserts a new actor row within an already-open transaction (the
+// atomic save path shared with the taxonomy write).
+func (s *GormStore) CreateTx(ctx context.Context, tx *gorm.DB, a *Actor) (*Actor, error) {
+	if s == nil || tx == nil {
 		return nil, errMissingDependency
 	}
 	row := toRow(a)
-	if err := s.db.WithContext(ctx).Create(row).Error; err != nil {
+	if err := tx.WithContext(ctx).Create(row).Error; err != nil {
 		return nil, err
 	}
 	return fromRow(row), nil
@@ -237,68 +243,84 @@ func (s *GormStore) Update(ctx context.Context, a *Actor) (*Actor, error) {
 	}
 	var updated *Actor
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var cur actorRow
-		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("id = ?", a.ID).
-			First(&cur).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if cur.RecycledAt != nil {
-			return nil
-		}
-
-		row := toRow(a)
-		// Re-select only the writable columns; keep the read-only stats,
-		// created_at and recycled_at from the locked row.
-		updates := map[string]any{
-			"type_id":    row.TypeID,
-			"type_id_1":  row.TypeID1,
-			"name":       row.Name,
-			"en":         row.En,
-			"alias":      row.Alias,
-			"sex":        row.Sex,
-			"color":      row.Color,
-			"pic":        row.Pic,
-			"blurb":      row.Blurb,
-			"remarks":    row.Remarks,
-			"area":       row.Area,
-			"height":     row.Height,
-			"weight":     row.Weight,
-			"birthday":   row.Birthday,
-			"birth_area": row.BirthArea,
-			"blood":      row.Blood,
-			"starsign":   row.Starsign,
-			"school":     row.School,
-			"works":      row.Works,
-			"level":      row.Level,
-			"is_locked":  row.IsLocked,
-			"letter":     row.Letter,
-			"tpl":        row.Tpl,
-			"jump_url":   row.JumpURL,
-			"content":    row.Content,
-			"made_at":    row.MadeAt,
-			"status":     row.Status,
-			"updated_at": row.UpdatedAt,
-		}
-		if err := tx.Model(&actorRow{}).Where("id = ?", a.ID).Updates(updates).Error; err != nil {
-			return err
-		}
-
-		var after actorRow
-		if err := tx.Where("id = ?", a.ID).First(&after).Error; err != nil {
-			return err
-		}
-		updated = fromRow(&after)
-		return nil
+		var err error
+		updated, err = updateActorInTx(ctx, tx, a)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return updated, nil
+}
+
+// UpdateTx updates an actor row within an already-open transaction.
+func (s *GormStore) UpdateTx(ctx context.Context, tx *gorm.DB, a *Actor) (*Actor, error) {
+	if s == nil || tx == nil {
+		return nil, errMissingDependency
+	}
+	return updateActorInTx(ctx, tx, a)
+}
+
+// updateActorInTx is the shared update body: lock the row, reject missing/
+// recycled rows (nil, nil → the service maps to ErrNotFound), then rewrite the
+// writable fields and refresh updated_at.
+func updateActorInTx(ctx context.Context, tx *gorm.DB, a *Actor) (*Actor, error) {
+	var cur actorRow
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", a.ID).
+		First(&cur).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if cur.RecycledAt != nil {
+		return nil, nil
+	}
+
+	row := toRow(a)
+	// Re-select only the writable columns; keep the read-only stats,
+	// created_at and recycled_at from the locked row.
+	updates := map[string]any{
+		"type_id":    row.TypeID,
+		"type_id_1":  row.TypeID1,
+		"name":       row.Name,
+		"en":         row.En,
+		"alias":      row.Alias,
+		"sex":        row.Sex,
+		"color":      row.Color,
+		"pic":        row.Pic,
+		"blurb":      row.Blurb,
+		"remarks":    row.Remarks,
+		"area":       row.Area,
+		"height":     row.Height,
+		"weight":     row.Weight,
+		"birthday":   row.Birthday,
+		"birth_area": row.BirthArea,
+		"blood":      row.Blood,
+		"starsign":   row.Starsign,
+		"school":     row.School,
+		"works":      row.Works,
+		"level":      row.Level,
+		"is_locked":  row.IsLocked,
+		"letter":     row.Letter,
+		"tpl":        row.Tpl,
+		"jump_url":   row.JumpURL,
+		"content":    row.Content,
+		"made_at":    row.MadeAt,
+		"status":     row.Status,
+		"updated_at": row.UpdatedAt,
+	}
+	if err := tx.Model(&actorRow{}).Where("id = ?", a.ID).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+
+	var after actorRow
+	if err := tx.Where("id = ?", a.ID).First(&after).Error; err != nil {
+		return nil, err
+	}
+	return fromRow(&after), nil
 }
 
 // toRow projects a service Actor into the GORM row shape. Content "" becomes a

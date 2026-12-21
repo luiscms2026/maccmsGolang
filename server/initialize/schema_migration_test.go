@@ -103,6 +103,7 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, roleschema.Migrations()...)
 	want = append(want, rolei18n.Migrations()...)
 	want = append(want, vodperson.Migrations()...)
+	want = append(want, memberSchemaMigrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -118,8 +119,8 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	if got[0].Version != actor.Version {
 		t.Fatalf("businessMigrations() first = %d, want actor %d", got[0].Version, actor.Version)
 	}
-	if got[len(got)-1].Version != vodperson.Version {
-		t.Fatalf("businessMigrations() last = %d, want vod_person %d", got[len(got)-1].Version, vodperson.Version)
+	if got[len(got)-1].Version != memberSchemaMigrations()[len(memberSchemaMigrations())-1].Version {
+		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, memberSchemaMigrations()[len(memberSchemaMigrations())-1].Version)
 	}
 }
 

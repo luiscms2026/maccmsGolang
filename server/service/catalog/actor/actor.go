@@ -64,6 +64,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/i18n"
+	"gorm.io/gorm"
 )
 
 // MID is the actor module id shared by the type / content_tag / content_class
@@ -431,6 +432,7 @@ type Manager struct {
 	purify         PurifyFunc
 	taxonomy       TaxonomyWriter
 	taxonomyReader TaxonomyReader
+	txDB           *gorm.DB
 	now            func() time.Time
 	invalidator    WriteInvalidator
 }
@@ -456,11 +458,26 @@ func WithPinyin(f PinyinFunc) Option { return func(m *Manager) { m.pinyin = f } 
 // WithPurify wires the content sanitizer. A nil func passes content through.
 func WithPurify(f PurifyFunc) Option { return func(m *Manager) { m.purify = f } }
 
+// StoreTx is the optional atomic-save capability: a GORM store that can run its
+// create/update within a caller-supplied transaction (used by the production
+// wiring so the actor row and the taxonomy/i18n write commit together, matching
+// v11 ActorService::save's single Db::transaction).
+type StoreTx interface {
+	CreateTx(ctx context.Context, tx *gorm.DB, a *Actor) (*Actor, error)
+	UpdateTx(ctx context.Context, tx *gorm.DB, a *Actor) (*Actor, error)
+}
+
 // TaxonomyWriter writes the actor's tags / classes (content_tag / content_class
 // for mid=8) and actor_i18n rows after the actor row. A nil writer skips the
 // cross-service taxonomy/i18n write (contract-test mode).
 type TaxonomyWriter interface {
 	WriteActorTaxonomy(ctx context.Context, actorID int32, tags, classes []string, i18n []I18nRow) error
+}
+
+// TaxonomyWriterTx is the optional atomic-save capability of a GORM taxonomy
+// writer.
+type TaxonomyWriterTx interface {
+	WriteActorTaxonomyTx(ctx context.Context, tx *gorm.DB, actorID int32, tags, classes []string, i18n []I18nRow) error
 }
 
 // TaxonomyReader reads the actor's persisted tags / classes / i18n rows (used
@@ -486,6 +503,14 @@ func WithTaxonomy(w TaxonomyWriter) Option {
 			m.taxonomyReader = r
 		}
 	}
+}
+
+// WithTxDB wires the optional atomic-save database. When set and both the store
+// and the taxonomy writer support transaction-scoped writes (StoreTx /
+// TaxonomyWriterTx), Create/Update commit the actor row and the tags/classes/
+// i18n in a single transaction (v11 ActorService::save's Db::transaction).
+func WithTxDB(db *gorm.DB) Option {
+	return func(m *Manager) { m.txDB = db }
 }
 
 // NewManager returns a Manager over the given store. A nil store must not be
@@ -694,25 +719,70 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	if isNew {
 		row.CreatedAt = m.now()
 		row.UpdatedAt = row.CreatedAt
+	} else {
+		row.CreatedAt = existing.CreatedAt
+		row.RecycledAt = existing.RecycledAt
+		row.UpdatedAt = existing.UpdatedAt
+		if in.Uptime == nil || *in.Uptime {
+			row.UpdatedAt = m.now()
+		}
+	}
+
+	persisted, err := m.persistRow(ctx, isNew, row, in.Tags, in.Classes, i18nRows)
+	if err != nil {
+		return nil, err
+	}
+	if persisted == nil {
+		return nil, ErrNotFound
+	}
+	if err := m.readTaxonomy(ctx, persisted); err != nil {
+		return nil, err
+	}
+	m.afterWrite(ctx, persisted.ID, persisted.TypeID)
+	return persisted, nil
+}
+
+// persistRow commits the actor row and the taxonomy/i18n write. When a tx DB is
+// wired and both the store and the taxonomy writer support transaction-scoped
+// writes, the two are committed in ONE transaction (v11 ActorService::save's
+// Db::transaction); otherwise they fall back to the separate-commit path used
+// by the in-memory/contract test stores.
+func (m *Manager) persistRow(ctx context.Context, isNew bool, row *Actor, tags, classes []string, i18n []I18nRow) (*Actor, error) {
+	storeTx, storeTxOK := m.store.(StoreTx)
+	taxTx, taxTxOK := m.taxonomy.(TaxonomyWriterTx)
+	if m.txDB == nil || !storeTxOK || !taxTxOK {
+		return m.persistRowNonAtomic(ctx, isNew, row, tags, classes, i18n)
+	}
+
+	var persisted *Actor
+	err := m.txDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		if isNew {
+			persisted, err = storeTx.CreateTx(ctx, tx, row)
+		} else {
+			persisted, err = storeTx.UpdateTx(ctx, tx, row)
+		}
+		if err != nil || persisted == nil {
+			return err
+		}
+		return taxTx.WriteActorTaxonomyTx(ctx, tx, persisted.ID, tags, classes, i18n)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return persisted, nil
+}
+
+func (m *Manager) persistRowNonAtomic(ctx context.Context, isNew bool, row *Actor, tags, classes []string, i18n []I18nRow) (*Actor, error) {
+	if isNew {
 		created, err := m.store.Create(ctx, row)
 		if err != nil {
 			return nil, err
 		}
-		if err := m.writeTaxonomy(ctx, created.ID, in.Tags, in.Classes, i18nRows); err != nil {
+		if err := m.writeTaxonomy(ctx, created.ID, tags, classes, i18n); err != nil {
 			return nil, err
 		}
-		if err := m.readTaxonomy(ctx, created); err != nil {
-			return nil, err
-		}
-		m.afterWrite(ctx, created.ID, created.TypeID)
 		return created, nil
-	}
-
-	row.CreatedAt = existing.CreatedAt
-	row.RecycledAt = existing.RecycledAt
-	row.UpdatedAt = existing.UpdatedAt
-	if in.Uptime == nil || *in.Uptime {
-		row.UpdatedAt = m.now()
 	}
 	updated, err := m.store.Update(ctx, row)
 	if err != nil {
@@ -721,13 +791,9 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	if updated == nil {
 		return nil, ErrNotFound
 	}
-	if err := m.writeTaxonomy(ctx, updated.ID, in.Tags, in.Classes, i18nRows); err != nil {
+	if err := m.writeTaxonomy(ctx, updated.ID, tags, classes, i18n); err != nil {
 		return nil, err
 	}
-	if err := m.readTaxonomy(ctx, updated); err != nil {
-		return nil, err
-	}
-	m.afterWrite(ctx, updated.ID, updated.TypeID)
 	return updated, nil
 }
 

@@ -31,13 +31,16 @@ import (
 	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
 	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
 	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
+	imagesyncfailure "github.com/flipped-aurora/gin-vue-admin/server/service/schema/image_sync_failure"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
 	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
 	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
+	userschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user"
 	usergroupschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group"
+	usergroupmapschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group_map"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
 	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
@@ -222,6 +225,9 @@ func businessMigrationPackages() []versionledger.Migration {
 	ms = append(ms, roleschema.Migrations()...)
 	ms = append(ms, rolei18n.Migrations()...)
 	ms = append(ms, vodperson.Migrations()...)
+	ms = append(ms, userschema.Migrations()...)
+	ms = append(ms, usergroupmapschema.Migrations()...)
+	ms = append(ms, imagesyncfailure.Migrations()...)
 	return ms
 }
 
