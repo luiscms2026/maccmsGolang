@@ -16,6 +16,7 @@ class WorkerTest(TestCase):
         self.assertFalse(ready(report, head))
         report += '\n' + evidence
         self.assertTrue(ready(report, head))
+        self.assertTrue(ready('**## MODULE_READY ' + head + '**\nEVIDENCE: docker run outcome ok', head))
         self.assertFalse(ready(report, 'b' * 40))
         self.assertFalse(ready(report + '\nBLOCKED', head))
 

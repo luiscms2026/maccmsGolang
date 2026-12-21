@@ -35,7 +35,7 @@ def worker_idle(role):
     d = STATE/role
     if (d/'active').exists() or (d/'next').exists():
         return False
-    tree = Path.cwd().parent/'worktrees'/role
+    tree = Path.cwd().parent/role
     changed = sp.check_output(['git', 'status', '--porcelain', '-uall'], cwd=tree, text=True).strip()
     return not changed
 
@@ -50,11 +50,21 @@ def check_tree(expected):
         raise RuntimeError('integration tree changed')
 
 
+def marker_lines(report):
+    out = []
+    for raw in report.splitlines():
+        line = raw.strip().strip('*_` ')
+        while line.startswith('#'):
+            line = line[1:].strip()
+        out.append(line.strip().strip('*_` '))
+    return out
+
+
 def ready(report, head):
-    lines = [line.strip() for line in report.splitlines()]
+    lines = marker_lines(report)
     return ('MODULE_READY '+head in lines and
             not any(line == 'BLOCKED' or line.startswith('BLOCKED:') for line in lines) and
-            any(line.startswith('EVIDENCE: ') and len(line) > 20 for line in lines))
+            any(line.startswith('EVIDENCE:') and len(line) > 20 for line in lines))
 
 
 def stage_module(module, state):
@@ -113,7 +123,7 @@ def review(module, base, head, docs, folder, attempt):
         check_tree(head)
         path = folder/f'review-{attempt}.txt'
         path.write_text(text)
-        lines = [line.strip() for line in text.splitlines()]
+        lines = marker_lines(text)
         return ('REVIEW_CLEAR '+head in lines and
                 not any(line == 'BLOCKED' or line.startswith('BLOCKED:') for line in lines)), path
     finally:
