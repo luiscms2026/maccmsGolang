@@ -94,7 +94,6 @@ func (s *Service) projectActor(ctx context.Context, row actorRow, lang, contentP
 		return nil, err
 	}
 	card := s.cardFromActor(row, i18n[row.ID], contentPath, true, classes, tags)
-	card.URL = s.langPrefix(lang) + card.URL
 	return &card, nil
 }
 

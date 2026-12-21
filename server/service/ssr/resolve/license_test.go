@@ -124,6 +124,9 @@ func TestLicenseIssuerVersionReadFailureDeclines(t *testing.T) {
 // TestResolveAttachesLicenseOnMiss wires the issuer into the Service decision
 // order: a real content miss carries the licence, while the synthetic home
 // (nil content) and a reject never do.
+// TestResolveAttachesLicenseOnMiss verifies a real content miss carries a
+// licence, the synthetic home never does, and a NoStore miss (the verification
+// wall) never does.
 func TestResolveAttachesLicenseOnMiss(t *testing.T) {
 	issuer := enabledIssuer(fixedVersion{v: 7})
 	content := &fakeContentResolver{fn: func(_ context.Context, _ *Site, _ Route, _ Request) (Result, error) {
@@ -154,6 +157,56 @@ func TestResolveAttachesLicenseOnMiss(t *testing.T) {
 	}
 	if resp.License != nil {
 		t.Fatalf("synthetic home must not carry a licence, got %+v", resp.License)
+	}
+}
+
+// TestResolveNoStoreSkipsLicense locks P0-1: a NoStore miss (the verification
+// wall page) must never be granted a licence, so the SSR cannot write it to the
+// shared page cache.
+func TestResolveNoStoreSkipsLicense(t *testing.T) {
+	issuer := enabledIssuer(fixedVersion{v: 7})
+	content := &fakeContentResolver{fn: func(_ context.Context, _ *Site, _ Route, _ Request) (Result, error) {
+		return Result{Kind: KindMiss, NoStore: true, Page: &Page{Template: "verify", Title: "验证"}}, nil
+	}}
+	s := New(fakeSiteResolver{fn: func(_ context.Context, _ string) (*Site, error) {
+		return publishedSite(), nil
+	}}, content).WithLicenses(issuer)
+
+	resp, err := s.Resolve(context.Background(), Request{Method: "GET", Host: "main.example", Path: "/vod/42.html"})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if resp.Kind != KindMiss || resp.Page == nil || resp.Page.Template != "verify" {
+		t.Fatalf("resp = %+v, want verify miss", resp)
+	}
+	if resp.License != nil {
+		t.Fatalf("verify wall must not carry a licence, got %+v", resp.License)
+	}
+}
+
+// TestNormalizeV10Query locks issue #1409: v10 `by`→`order` and a v10 `order`
+// of asc/desc → `sort`, so the licence cache key matches the canonical.
+func TestNormalizeV10Query(t *testing.T) {
+	cases := []struct {
+		in, want map[string][]string
+	}{
+		{map[string][]string{"by": {"id"}}, map[string][]string{"order": {"id"}}},
+		{map[string][]string{"order": {"asc"}}, map[string][]string{"sort": {"asc"}}},
+		{map[string][]string{"order": {"DESC"}}, map[string][]string{"sort": {"desc"}}},
+		{map[string][]string{"by": {"hits"}, "order": {"asc"}}, map[string][]string{"order": {"hits"}, "sort": {"asc"}}},
+		{map[string][]string{"order": {"id"}}, map[string][]string{"order": {"id"}}},
+	}
+	for i, c := range cases {
+		got := normalizeV10Query(c.in)
+		if len(got) != len(c.want) {
+			t.Fatalf("case %d: len = %d, want %d (%v)", i, len(got), len(c.want), got)
+		}
+		for k, wantV := range c.want {
+			gv, ok := got[k]
+			if !ok || len(gv) != len(wantV) || gv[0] != wantV[0] {
+				t.Fatalf("case %d: key %q = %v, want %v", i, k, gv, wantV)
+			}
+		}
 	}
 }
 

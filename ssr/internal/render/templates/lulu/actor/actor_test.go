@@ -32,7 +32,7 @@ func renderDetail(t *testing.T, m page.Model) string {
 // actor_index package's card/pager internals; it locks the model mapping.
 func TestRenderIndexFullPage(t *testing.T) {
 	m := page.Model{
-		Title:       "演员 - 噜噜视频",
+		Title:       "演员",
 		Description: "合成描述",
 		Canonical:   "https://example.test/actor",
 		Robots:      "index,follow",
@@ -92,8 +92,8 @@ func TestRenderIndexFullPage(t *testing.T) {
 // panicking, without JavaScript.
 func TestRenderIndexEmptyAndNil(t *testing.T) {
 	for name, m := range map[string]page.Model{
-		"nil actors": {Title: "演员 - 噜噜视频"},
-		"empty items": {Title: "演员 - 噜噜视频", Data: page.Data{
+		"nil actors": {Title: "演员"},
+		"empty items": {Title: "演员", Data: page.Data{
 			Actors: &page.ActorData{SiteName: "噜噜视频", Pagination: page.ActorPagination{Page: 1, TotalPages: 1}},
 		}},
 	} {

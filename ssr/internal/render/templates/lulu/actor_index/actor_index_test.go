@@ -43,7 +43,7 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 		t.Errorf("first screen must not depend on JavaScript:\n%s", got)
 	}
 
-	const escaped = "合成 &lt;演员&gt; &#34;标题&#34; &amp; 详情"
+	const escaped = "合成 &lt;演员&gt; &#34;标题&#34; &amp; 详情 - 噜噜视频"
 	if !strings.Contains(got, "<title>"+escaped+"</title>") {
 		t.Errorf("escaped title missing from <title>:\n%s", got)
 	}
@@ -315,8 +315,8 @@ func TestCardMetaFallback(t *testing.T) {
 // TestDocumentTitle locks the v11 title block: Title wins when set, otherwise
 // PageTitle + " - " + SiteName, otherwise SiteName alone.
 func TestDocumentTitle(t *testing.T) {
-	if got := (Page{Title: "显式标题", PageTitle: "演员", SiteName: "噜噜视频"}).DocumentTitle(); got != "显式标题" {
-		t.Errorf("explicit Title must win, got %q", got)
+	if got := (Page{Title: "显式标题", PageTitle: "演员", SiteName: "噜噜视频"}).DocumentTitle(); got != "显式标题 - 噜噜视频" {
+		t.Errorf("explicit Title + site = %q, want %q", got, "显式标题 - 噜噜视频")
 	}
 	if got := (Page{PageTitle: "演员", SiteName: "噜噜视频"}).DocumentTitle(); got != "演员 - 噜噜视频" {
 		t.Errorf("fallback title composition mismatch, got %q", got)

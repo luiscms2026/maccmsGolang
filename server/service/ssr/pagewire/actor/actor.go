@@ -199,10 +199,13 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 		actorID = data.Actor.ID
 	}
 	var tags []string
-	if site != nil && site.Domain != "" && actorID > 0 {
+	if actorID > 0 {
+		// v11 PageCacheInvalidator uses the content domain 'actor' (not the DNS
+		// domain) for content/category tags, matching InvalidateContent('actor',
+		// id, type_id) so a write actually drops the detail cache entry.
 		tags = []string{
-			cachegate.ContentTag(site.Domain, int(actorID)),
-			cachegate.CategoryTag(site.Domain, int(typeID)),
+			cachegate.ContentTag("actor", int(actorID)),
+			cachegate.CategoryTag("actor", int(typeID)),
 			cachegate.HomeTag,
 		}
 	}
@@ -244,13 +247,17 @@ func (r *Resolver) effectiveLang(lang string) string {
 	return lang
 }
 
-// buildListPage assembles the actor index page model with the SEO fields
-// (v11 default theme actor/index.twig: maccms.seo.actor.name/key/des + the
-// site name; kanju/lulu fall back to the same seo.actor chain).
+// buildListPage assembles the actor index page model with the SEO fields.
+// The list title is theme-specific (v11): the default theme uses
+// maccms.seo.actor.name ("演员首页") and adds " - site.name"; kanju/lulu use
+// T.t('pt_actor') ("演员") and their templates add " - site.name". The server
+// therefore emits the base title only, and each theme appends the site name.
 func (r *Resolver) buildListPage(site *resolve.Site, lang string, data resolve.ActorData) *resolve.Page {
-	title := r.meta.ActorNameOrDefault()
-	if r.meta.SiteName != "" {
-		title = title + " - " + r.meta.SiteName
+	var title string
+	if r.theme(site) == "default" {
+		title = r.meta.ActorNameOrDefault() // "演员首页"
+	} else {
+		title = "演员" // v11 pt_actor
 	}
 	return &resolve.Page{
 		Template:    r.theme(site) + "/actor/index",
@@ -269,12 +276,16 @@ func (r *Resolver) buildDetailPage(site *resolve.Site, lang string, data resolve
 	keywords := ""
 	if data.Actor != nil {
 		title = data.Actor.Name
-		// v11 kanju/lulu seo_meta detail description is blurb → content (the
-		// default theme uses content|striptags|substring(150)); a blurb-first
-		// fallback serves both, and the SSR adapters may override per theme.
-		description = data.Actor.Blurb
-		if description == "" {
+		// Detail meta description is theme-specific (v11): the default theme
+		// uses content|striptags|substring(150); kanju/lulu seo_meta.twig use
+		// blurb → content.
+		if r.theme(site) == "default" {
 			description = actorMetaDescription(data.Actor.Content)
+		} else {
+			description = data.Actor.Blurb
+			if description == "" {
+				description = actorMetaDescription(data.Actor.Content)
+			}
 		}
 		// v11 kanju/lulu detail keywords are the actor's tags.
 		keywords = strings.Join(data.Actor.Tags, ",")
@@ -378,8 +389,10 @@ func mapActorError(err error) (resolve.Result, error) {
 		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusForbidden}, nil
 	case errors.Is(err, actorpage.ErrVerificationRequired):
 		// v11 VerifyWall::page: render the verification wall page (200 no-store)
-		// rather than a bare 403 when the show wall requires a verify token.
-		return resolve.Result{Kind: resolve.KindMiss, Page: &resolve.Page{
+		// rather than a bare 403. NoStore prevents a licence/cache write, so an
+		// unverified request can never cache the wall and block later verified
+		// requests at the same URL.
+		return resolve.Result{Kind: resolve.KindMiss, NoStore: true, Page: &resolve.Page{
 			Template: "verify",
 			Title:    "验证",
 			Robots:   "noindex,nofollow",

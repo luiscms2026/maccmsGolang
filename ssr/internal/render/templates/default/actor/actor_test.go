@@ -29,7 +29,7 @@ func renderDetail(t *testing.T, m page.Model) string {
 func indexModel() page.Model {
 	return page.Model{
 		Template:    "default/actor/index",
-		Title:       "演员 - 默认站",
+		Title:       "演员",
 		Description: "演员列表",
 		Canonical:   "https://example.test/actor?blood=A",
 		Robots:      "index,follow",

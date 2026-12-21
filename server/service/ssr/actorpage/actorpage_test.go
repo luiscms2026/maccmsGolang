@@ -18,6 +18,11 @@ import (
 // Column shapes match the v11 tables (see service/schema/actor + actor_i18n
 // and the sibling vod/role/class/tag migrations); all data is synthetic.
 var testTables = map[string]string{
+	"type": `CREATE TABLE type (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		pid INTEGER NOT NULL DEFAULT 0,
+		status INTEGER NOT NULL DEFAULT 1
+	)`,
 	"actor": `CREATE TABLE actor (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		type_id INTEGER NOT NULL DEFAULT 0,
@@ -430,6 +435,48 @@ func TestDetailFull(t *testing.T) {
 	// detail alternates: zh-Hans + en (translated langs), intersected with enabled.
 	if len(data.Alternates) != 2 || data.Alternates[0].Href != "/actor/1.html" || data.Alternates[1].Href != "/en/actor/1.html" {
 		t.Fatalf("alternates = %+v, want /actor/1.html and /en/actor/1.html", data.Alternates)
+	}
+}
+
+// TestDetailRelatedVodsExcludeDisabledType locks issue #1700: a vod under a
+// disabled type (status != 1) must not leak into the actor detail related works
+// or role vod_name.
+func TestDetailRelatedVodsExcludeDisabledType(t *testing.T) {
+	db := newTestDB(t)
+	seedActor(t, db, 1, "张三", "男", "中国内地", 1, nil)
+	// Disabled type 7 (status=0); enabled type 5.
+	for _, tr := range []struct {
+		id     uint32
+		status int
+	}{
+		{5, 1}, {7, 0},
+	} {
+		if err := db.Exec(`INSERT INTO type (id, pid, status) VALUES (?, 0, ?)`, tr.id, tr.status).Error; err != nil {
+			t.Fatalf("seed type: %v", err)
+		}
+	}
+	now := time.Now()
+	for _, v := range []struct {
+		id, typeID uint32
+		name       string
+	}{
+		{10, 5, "作品A"}, {11, 7, "禁用作品"},
+	} {
+		if err := db.Exec(`INSERT INTO vod (id, type_id, name, en, status, pic, pic_thumb, remarks, area, year, updated_at) VALUES (?, ?, ?, 'v', 1, '/p', '/t', 'r', 'a', 2020, ?)`, v.id, v.typeID, v.name, now).Error; err != nil {
+			t.Fatalf("seed vod: %v", err)
+		}
+		if err := db.Exec(`INSERT INTO vod_person (vod_id, role, name) VALUES (?, 1, '张三')`, v.id).Error; err != nil {
+			t.Fatalf("seed vod_person: %v", err)
+		}
+	}
+
+	s := newService(t, db).WithAccessPolicy(fakePolicy{allowDetail: true})
+	data, err := s.Detail(context.Background(), "zh-Hans", "1", Guest)
+	if err != nil {
+		t.Fatalf("detail: %v", err)
+	}
+	if len(data.RelatedVods) != 1 || data.RelatedVods[0].ID != 10 {
+		t.Fatalf("related_vods = %+v, want only vod 10 (disabled type 7 excluded)", data.RelatedVods)
 	}
 }
 

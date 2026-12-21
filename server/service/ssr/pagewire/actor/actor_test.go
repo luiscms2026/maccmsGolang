@@ -89,7 +89,7 @@ func TestResolverBuildPages(t *testing.T) {
 		},
 		Items: []resolve.ActorCard{{ID: 1, Name: "张三"}},
 	})
-	if listPage.Template != "default/actor/index" || listPage.Title != "演员首页 - 测试站" || listPage.Canonical != "/actor" {
+	if listPage.Template != "default/actor/index" || listPage.Title != "演员首页" || listPage.Canonical != "/actor" {
 		t.Fatalf("list page = %+v, want template/title/canonical", listPage)
 	}
 
@@ -328,6 +328,9 @@ func (allowGate) CheckShow(context.Context, string) error { return nil }
 // --- SQLite schema + seed (synthetic data only) ---
 
 var resolverTables = map[string]string{
+	"type": `CREATE TABLE type (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, pid INTEGER NOT NULL DEFAULT 0, status INTEGER NOT NULL DEFAULT 1
+	)`,
 	"actor": `CREATE TABLE actor (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, type_id INTEGER NOT NULL DEFAULT 0,
 		type_id_1 INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '',

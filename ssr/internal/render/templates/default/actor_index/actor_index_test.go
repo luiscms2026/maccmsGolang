@@ -39,7 +39,7 @@ func TestRenderActorIndexNoJSFirstScreen(t *testing.T) {
 		t.Errorf("first screen must not depend on JavaScript:\n%s", got)
 	}
 
-	const escapedTitle = "合成 &lt;演员&gt; &#34;标题&#34; &amp; 详情"
+	const escapedTitle = "合成 &lt;演员&gt; &#34;标题&#34; &amp; 详情 - 默认站"
 	if !strings.Contains(got, "<title>"+escapedTitle+"</title>") {
 		t.Errorf("escaped title missing from <title>:\n%s", got)
 	}
@@ -98,8 +98,8 @@ func TestRenderActorIndexAlternates(t *testing.T) {
 // `seo.actor.name - site.name` with no page suffix, and the fallback is
 // "演员 - {site}" (and bare "演员" when the site name is absent).
 func TestDocumentTitleFallback(t *testing.T) {
-	if got := (Page{Title: "明星 - 默认站", SiteName: "默认站"}).DocumentTitle(); got != "明星 - 默认站" {
-		t.Errorf("explicit title not preserved: %q", got)
+	if got := (Page{Title: "明星", SiteName: "默认站"}).DocumentTitle(); got != "明星 - 默认站" {
+		t.Errorf("explicit title + site = %q, want %q", got, "明星 - 默认站")
 	}
 	if got := (Page{SiteName: "默认站"}).DocumentTitle(); got != "演员 - 默认站" {
 		t.Errorf("fallback title = %q, want %q", got, "演员 - 默认站")

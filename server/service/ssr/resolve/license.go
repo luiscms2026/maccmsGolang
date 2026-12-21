@@ -2,6 +2,7 @@ package resolve
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
@@ -56,6 +57,34 @@ func queryToAny(q map[string][]string) map[string]any {
 			continue
 		}
 		out[k] = vals[len(vals)-1]
+	}
+	return out
+}
+
+// normalizeV10Query applies v11 ContentListQuery::normalizeV10ListParams to the
+// licence query before it is stamped: a v10 `order` of asc/desc is the sort
+// direction (→ `sort`), and a v10 `by` value is the order field (→ `order`).
+// Without this, /actor?by=id would cache under the same key as /actor (the
+// `by` key is dropped from the whitelist) while its canonical is /actor?order=id.
+func normalizeV10Query(q map[string][]string) map[string][]string {
+	out := make(map[string][]string, len(q)+1)
+	for k, vs := range q {
+		out[k] = append([]string(nil), vs...)
+	}
+	if vs, ok := out["order"]; ok && len(vs) > 0 {
+		orderRaw := strings.ToLower(strings.TrimSpace(vs[len(vs)-1]))
+		if orderRaw == "asc" || orderRaw == "desc" {
+			if _, has := out["sort"]; !has {
+				out["sort"] = []string{orderRaw}
+			}
+			delete(out, "order")
+		}
+	}
+	if vs, ok := out["by"]; ok && len(vs) > 0 {
+		if by := strings.TrimSpace(vs[len(vs)-1]); by != "" {
+			out["order"] = []string{strings.ToLower(by)}
+		}
+		delete(out, "by")
 	}
 	return out
 }
@@ -133,7 +162,7 @@ func (l *LicenseIssuer) Issue(ctx context.Context, site *Site, lang, routePath s
 		Domain:       site.Domain,
 		Lang:         lang,
 		Route:        routePath,
-		Query:        queryToAny(req.Query),
+		Query:        queryToAny(normalizeV10Query(req.Query)),
 		AllowedKeys:  l.allowedKeys,
 		TemplatePack: site.Template,
 		HTMLDir:      l.htmlDir,

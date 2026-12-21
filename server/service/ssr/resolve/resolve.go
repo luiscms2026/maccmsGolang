@@ -154,6 +154,11 @@ type Result struct {
 	ContentType string
 	Body        []byte
 	Page        *Page
+	// NoStore marks a miss that must never be written to (or replayed from)
+	// the shared page cache — e.g. the content-list verification wall page,
+	// which v11 VerifyWall::page returns as 200 no-store before
+	// PageCacheGate::remember. When true, no licence is granted.
+	NoStore bool
 	// PageType selects the cache TTL and Tags are the content tags granted
 	// for a miss (cache.md §5, e.g. home, content:vod:42). They are used only
 	// by the licence issuer; a zero PageType falls back to cachepolicy.PageDetail.
@@ -296,8 +301,9 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 			return Response{}, err
 		}
 		// A licence is granted only for a real content miss (res.Page != nil),
-		// never for the synthetic home, and only when the issuer is configured.
-		if res.Page != nil && s.licenses != nil {
+		// never for the synthetic home or a no-store page (the verification wall),
+		// and only when the issuer is configured.
+		if res.Page != nil && !res.NoStore && s.licenses != nil {
 			lic := s.licenses.Issue(ctx, site, lang, rest, req, res.PageType, res.Tags)
 			if lic != nil {
 				// Read path (v11 PageCacheGate::remember read half): a cache

@@ -61,6 +61,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 	return actor_index.Render(w, actor_index.Page{
 		SiteName:    a.SiteName,
 		Title:       m.Title,
+		PageTitle:   "演员",
 		Description: m.Description,
 		Keywords:    firstNonEmpty(m.Keywords, a.Keywords),
 		Canonical:   m.Canonical,

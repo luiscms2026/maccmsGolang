@@ -123,6 +123,9 @@ func (Page) Filters() []Filter {
 // to "演员") and finally to the bare heading.
 func (p Page) DocumentTitle() string {
 	if p.Title != "" {
+		if p.SiteName != "" {
+			return p.Title + " - " + p.SiteName
+		}
 		return p.Title
 	}
 	if p.SiteName != "" {

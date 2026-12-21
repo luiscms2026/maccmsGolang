@@ -166,10 +166,13 @@ type Pagination struct {
 }
 
 // DocumentTitle returns the document <title> (v11 list.twig title block):
-// Title when set, otherwise PageTitle + " - " + SiteName, otherwise SiteName
-// alone (PageTitle defaults to "演员" when empty).
+// Title + " - " + SiteName when Title is set, otherwise PageTitle + " - " +
+// SiteName (PageTitle defaults to "演员" when empty), otherwise SiteName.
 func (p Page) DocumentTitle() string {
 	if p.Title != "" {
+		if p.SiteName != "" {
+			return p.Title + " - " + p.SiteName
+		}
 		return p.Title
 	}
 	pt := p.PageTitle

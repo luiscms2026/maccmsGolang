@@ -140,7 +140,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 			// minus page/per_page, which the pagekey pager already folds) must
 			// survive into the cache key so different filters never share a page.
 			AllowedKeys: []string{
-				"page", "type_id", "letter", "class", "tag", "level", "order",
+				"page", "per_page", "type_id", "letter", "class", "tag", "level", "order",
 				"wd", "sex", "sort", "ids", "area", "blood", "starsign",
 			},
 			HTMLDir:       snapshot.TemplateHTMLDir,
