@@ -31,7 +31,13 @@
 //     rebase (RebaseChanges / RebasePackageToSkeleton) with stale-file
 //     deletion, and the fixed player template backfill
 //     (MissingFixedPlayerTemplates), all writing through an injected
-//     PackageWriter seam.
+//     PackageWriter seam;
+//   - the channel_strip runtime entry (PB01, render.go / icons.go): the
+//     page-tree -> typed-props -> HTML bridge that renders a JSON-shaped
+//     channel_strip block through the reused channelstrip component package
+//     (RenderChannelStrip / RenderChannelStripPage / ChannelStripProps) and
+//     wires the nine channel_strip icon slices into one ordered catalog
+//     (ChannelStripIcons / RenderChannelStripIcon).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
@@ -39,10 +45,16 @@
 // twig/Go template compilation of pages into html/<route>.*, the
 // PageBuilderPackOverlay materialisation, the admin HTTP routes and the
 // preview-URL / td_pt token plumbing. This package touches no shared registry,
-// menu, route or migration.
+// menu, route or migration. The mac_* / maccms / obj / param runtime values a
+// channel_strip block needs (type rows, routes, module labels, path_tpl) are
+// resolved by the SSR/theme-design bridge and passed into ChannelStripRuntime;
+// this slice only consumes their final values.
 //
 // The transformation functions are pure in-memory data transformations
 // (deterministic, no network/filesystem/database/cache access), so they run in
 // a --network none container with GOPROXY=off; the only I/O is the optional
-// PackageWriter seam, which this package never implements itself.
+// PackageWriter seam, which this package never implements itself. The
+// channel_strip render entry adds only the channelstrip component package's
+// html/template execution (writing to the caller's io.Writer) — still no
+// network/filesystem/database/cache access.
 package pagebuilder
