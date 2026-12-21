@@ -24,6 +24,7 @@ func TestPB01(t *testing.T) {
 	t.Run("page_without_strip_is_noop", testPageWithoutStrip)
 	t.Run("runtime_registry_registers_channel_strip", testRuntimeRegistry)
 	t.Run("render_channel_region_dispatches_registered_blocks", testRenderChannelRegion)
+	t.Run("disabled_channel_strip_skipped", testDisabledChannelStripSkipped)
 }
 
 // renderBlock is a test helper: render a channel_strip block with rt.
@@ -381,5 +382,36 @@ func testRenderChannelRegion(t *testing.T) {
 	}
 	if n != 0 || np2Buf.Len() != 0 {
 		t.Fatalf("RenderChannelRegion(np2) = (%d, %d bytes), want (0, 0)", n, np2Buf.Len())
+	}
+}
+
+// testDisabledChannelStripSkipped locks the v11 disabled-block skip: a
+// channel_strip block with enabled=false is not found/rendered (the designer's
+// disabled nav must not reappear on the published page).
+func testDisabledChannelStripSkipped(t *testing.T) {
+	page := map[string]any{
+		"regions": map[string]any{
+			"channel": []any{
+				map[string]any{"component": "channel_strip", "enabled": false, "props": map[string]any{"compact": true}},
+			},
+		},
+	}
+	if FindChannelStripBlock(page) != nil {
+		t.Fatal("disabled channel_strip block must not be found")
+	}
+	var buf bytes.Buffer
+	n, err := RenderChannelRegion(&buf, page, runtimeWithChips())
+	if err != nil {
+		t.Fatalf("RenderChannelRegion: %v", err)
+	}
+	if n != 0 || buf.Len() != 0 {
+		t.Fatalf("disabled channel_strip rendered %d blocks / %d bytes, want 0/0", n, buf.Len())
+	}
+	// the same block with enabled=true renders.
+	page["regions"].(map[string]any)["channel"] = []any{
+		map[string]any{"component": "channel_strip", "enabled": true, "props": map[string]any{"compact": true}},
+	}
+	if FindChannelStripBlock(page) == nil {
+		t.Fatal("enabled channel_strip block must be found")
 	}
 }

@@ -204,6 +204,16 @@ minio:
     base-path: ""
     bucket-url: "http://host:9000/yourBucketName"
 
+# rustfs object-storage configuration (D16a template packages / theme design).
+# It is a separate bucket from minio above. Leave all four empty to disable
+# (the channel nav then falls back to the embedded preset seed).
+rustfs:
+    endpoint: ""
+    access-key-id: ""
+    access-key-secret: ""
+    bucket: ""
+    use-ssl: false
+
 # aliyun oss configuration
 aliyun-oss:
     endpoint: yourEndpoint

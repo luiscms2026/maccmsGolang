@@ -54,7 +54,7 @@ func TestPublishedConfigReachesResolve(t *testing.T) {
 	if !strings.Contains(nav, "bili-channel--compact") {
 		t.Fatal("published compact=true must render the compact modifier")
 	}
-	if !strings.Contains(nav, `href="/type/dongzuo.html"`) {
+	if !strings.Contains(nav, `href="/type/11.html"`) {
 		t.Fatal("published navbar.type_ids=[11] must render the selected chip")
 	}
 }

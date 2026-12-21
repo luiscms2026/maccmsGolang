@@ -64,8 +64,8 @@ func TestGormCategoryResolver(t *testing.T) {
 	if len(got) != 2 || got[0].TypeID != 12 || got[0].TypeName != "科幻片" || got[1].TypeID != 11 {
 		t.Fatalf("TypesByIDs = %+v, want [科幻片 动作片] in requested order", got)
 	}
-	if got[0].URL != "/type/kehuan.html" || got[0].TypePID != 1 {
-		t.Fatalf("TypesByIDs URL/PID = %q/%d, want /type/kehuan.html / 1", got[0].URL, got[0].TypePID)
+	if got[0].URL != "/type/12.html" || got[0].TypePID != 1 {
+		t.Fatalf("TypesByIDs URL/PID = %q/%d, want /type/12.html / 1", got[0].URL, got[0].TypePID)
 	}
 
 	// mac_top_types(1, 2) — top-level visible rows ordered by sort, limited.
@@ -76,8 +76,8 @@ func TestGormCategoryResolver(t *testing.T) {
 	if len(top) != 2 || top[0].TypeName != "电影" || top[1].TypeName != "动漫" {
 		t.Fatalf("TopTypes = %+v, want [电影 动漫] (sort order, limited 2)", top)
 	}
-	if top[0].TypePID != 0 || top[0].URL != "/type/dianying.html" {
-		t.Fatalf("TopTypes[0] = %+v, want pid 0 and /type/dianying.html", top[0])
+	if top[0].TypePID != 0 || top[0].URL != "/type/1.html" {
+		t.Fatalf("TopTypes[0] = %+v, want pid 0 and /type/1.html", top[0])
 	}
 }
 

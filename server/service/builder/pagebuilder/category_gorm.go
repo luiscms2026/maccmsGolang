@@ -85,7 +85,7 @@ func (r *GormCategoryResolver) TypesByIDs(ctx context.Context, ids []int, mid in
 				TypeID:   id,
 				TypeName: row.Name,
 				TypePID:  int(row.Pid),
-				URL:      typeRowURL(row.En),
+				URL:      typeRowURL(int(row.ID)),
 			})
 		}
 	}
@@ -112,15 +112,15 @@ func (r *GormCategoryResolver) TopTypes(ctx context.Context, mid int, limit int)
 			TypeID:   int(row.ID),
 			TypeName: row.Name,
 			TypePID:  0,
-			URL:      typeRowURL(row.En),
+			URL:      typeRowURL(int(row.ID)),
 		})
 	}
 	return out, nil
 }
 
 // typeRowURL is the factory url_rule default mac_url_type(t) target
-// (/type/{en}.html, id_mode=0). It is deterministic and carries no user input
-// beyond the already-sanitized `en` alias column.
-func typeRowURL(en string) string {
-	return fmt.Sprintf("/type/%s.html", en)
+// (/type/{id}.html under type_id_mode=0, v11 UrlRuleService::resolveAlias mode
+// 0 -> the numeric id). It is deterministic and carries no user input.
+func typeRowURL(id int) string {
+	return fmt.Sprintf("/type/%d.html", id)
 }

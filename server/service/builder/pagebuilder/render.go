@@ -143,14 +143,16 @@ func RenderChannelStrip(w io.Writer, block map[string]any, rt ChannelStripRuntim
 	})
 }
 
-// FindChannelStripBlock returns the first channel_strip block in a page tree's
-// "channel" region (the region that mounts the channel nav). It returns nil
-// when the page carries no channel_strip block (e.g. np2's empty channel, or a
-// channelless module home after banner placement).
+// FindChannelStripBlock returns the first enabled channel_strip block in a page
+// tree's "channel" region (the region that mounts the channel nav). A disabled
+// block (enabled=false) is skipped, mirroring v11 PageBuilderTwigPageCompiler
+// skipping disabled blocks at compile time. It returns nil when the page
+// carries no enabled channel_strip block (e.g. np2's empty channel, a
+// channelless module home, or a designer-disabled nav).
 func FindChannelStripBlock(page map[string]any) map[string]any {
 	regions, _ := page["regions"].(map[string]any)
 	for _, v := range regionBlocks(regions, "channel") {
-		if b, ok := asBlock(v); ok && blockComponent(b) == "channel_strip" {
+		if b, ok := asBlock(v); ok && blockComponent(b) == "channel_strip" && enabledOf(b) {
 			return b
 		}
 	}
@@ -229,7 +231,7 @@ func RenderChannelRegion(w io.Writer, page map[string]any, rt ChannelStripRuntim
 	n := 0
 	for _, v := range regionBlocks(regions, "channel") {
 		b, ok := asBlock(v)
-		if !ok {
+		if !ok || !enabledOf(b) {
 			continue
 		}
 		if !IsRegisteredComponent(blockComponent(b)) {

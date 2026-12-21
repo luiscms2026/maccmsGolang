@@ -175,3 +175,44 @@ func (failingNavRenderer) RenderChannelNav(context.Context, *Site, Route) (strin
 }
 
 var errChannelNavBoom = errors.New("channel nav boom")
+
+// TestPageBuilderRouteMapping locks the route -> page-tree key mapping: home ->
+// index/index, the /type/{id} category list -> vod/type, a registered list
+// route -> {kind}/{id}, and a numeric content id -> {kind}/detail.
+func TestPageBuilderRouteMapping(t *testing.T) {
+	cases := []struct {
+		route Route
+		want  string
+	}{
+		{Route{Kind: RouteHome}, "index/index"},
+		{Route{Kind: "type", ID: "5"}, "vod/type"},
+		{Route{Kind: "vod", ID: "show"}, "vod/show"},
+		{Route{Kind: "vod", ID: "42"}, "vod/detail"},
+		{Route{Kind: "manga", ID: "show"}, "manga/show"},
+		{Route{Kind: "manga", ID: "7"}, "manga/detail"},
+	}
+	for _, c := range cases {
+		if got := pageBuilderRoute(c.route); got != c.want {
+			t.Errorf("pageBuilderRoute(%+v) = %q, want %q", c.route, got, c.want)
+		}
+	}
+}
+
+// TestPublishedReadErrorSurfaced proves a real storage/JSON error from the
+// published reader is surfaced (not silently swallowed into the preset fallback).
+func TestPublishedReadErrorSurfaced(t *testing.T) {
+	r := DefaultChannelNavRenderer{
+		Published: &PublishedChromeReader{store: failingStore{}},
+	}
+	if _, err := r.RenderChannelNav(context.Background(), &Site{Template: "default"}, Route{Kind: RouteHome}); err == nil {
+		t.Fatal("a published-read storage error must surface, not fall back silently")
+	}
+}
+
+type failingStore struct{}
+
+func (failingStore) Put(context.Context, string, []byte) error      { return errChannelNavBoom }
+func (failingStore) Get(context.Context, string) ([]byte, error)    { return nil, errChannelNavBoom }
+func (failingStore) Delete(context.Context, string) error           { return nil }
+func (failingStore) Exists(context.Context, string) (bool, error)   { return false, nil }
+func (failingStore) List(context.Context, string) ([]string, error) { return nil, nil }

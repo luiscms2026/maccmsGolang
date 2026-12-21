@@ -62,7 +62,10 @@ type DefaultChannelNavRenderer struct {
 
 // RenderChannelNav implements ChannelNavRenderer.
 func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, site *Site, route Route) (string, error) {
-	page, themeDesign := r.resolveChrome(ctx, site, route)
+	page, themeDesign, err := r.resolveChrome(ctx, site, route)
+	if err != nil {
+		return "", err
+	}
 	block := pagebuilder.FindChannelStripBlock(page)
 	if block == nil {
 		return "", nil
@@ -81,31 +84,39 @@ func (r DefaultChannelNavRenderer) RenderChannelNav(ctx context.Context, site *S
 // resolveChrome resolves the page tree + theme design for a route: the
 // published config (when the object store and the active theme are available)
 // wins; otherwise it falls back to the no-storage page tree and the injected
-// theme design.
-func (r DefaultChannelNavRenderer) resolveChrome(ctx context.Context, site *Site, route Route) (map[string]any, channelstrip.ThemeDesign) {
+// theme design. A real storage / JSON error is surfaced (never silently
+// swallowed) so the resolve service maps it to a controlled 502 instead of
+// long-term stale preset output.
+func (r DefaultChannelNavRenderer) resolveChrome(ctx context.Context, site *Site, route Route) (map[string]any, channelstrip.ThemeDesign, error) {
 	key := pageBuilderRoute(route)
 	if r.Published != nil && site != nil && site.Template != "" {
 		chrome, err := r.Published.Resolve(ctx, site.Template, key)
-		if err == nil && chrome.PageTree != nil {
-			return chrome.PageTree, chrome.ThemeDesign
+		if err != nil {
+			return nil, channelstrip.ThemeDesign{}, err
+		}
+		if chrome.PageTree != nil {
+			return chrome.PageTree, chrome.ThemeDesign, nil
 		}
 	}
 	var page map[string]any
 	if r.Pages != nil {
 		page = r.Pages.PageTree(ctx, key)
 	}
-	return page, r.ThemeDesign
+	return page, r.ThemeDesign, nil
 }
 
 // pageBuilderRoute maps a resolve Route to its page-builder route key. The
-// home route maps to index/index; a detail kind maps to its registered list
-// route ({kind}/{id} when that is a registered page-builder route, e.g.
-// vod/show / vod/type) and falls back to the detail page ({kind}/detail) for a
-// numeric id. This lets the published pages map (list + detail channel_strip
-// blocks) be reached once a real PageTreeResolver is injected.
+// home route maps to index/index; the /type/{id} category-list route maps to
+// vod/type (v11 TYPE_LIST_PB_ROUTES renders vod/type, vod/show, art/type, ...
+// through type/index, and their channel_strip is identical); a content route
+// maps to its registered list route ({kind}/{id} for show/type/...) or falls
+// back to the detail page ({kind}/detail) for a numeric id.
 func pageBuilderRoute(r Route) string {
 	if r.Kind == RouteHome {
 		return "index/index"
+	}
+	if r.Kind == "type" {
+		return "vod/type"
 	}
 	if candidate := r.Kind + "/" + r.ID; pagebuilder.IsRegistered(candidate) {
 		return candidate
