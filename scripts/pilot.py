@@ -163,41 +163,52 @@ def pilot(root):
             if (STATE/'pause').exists():
                 time.sleep(10)
                 continue
-            check_tree(git('rev-parse', 'HEAD'))
-            attempt = info.get('attempts', 0) + 1
+            current = git('rev-parse', 'HEAD')
+            check_tree(current)
             prev_head = info.get('last_head')
-            if attempt > 6:
-                print('ESCALATE', module, 'too many integration/review attempts', flush=True)
-                return 1
             prev_report = Path(info['last_report']).read_text() if info.get('last_report') else ''
             prev_review = Path(info['last_review']).read_text() if info.get('last_review') else ''
-            if prev_review:
-                context = f'''独立审核发现未解决问题，请在同一模块内修复全部 P0/P1，重新容器验证并提交，重新输出 READY；不要辩解或跳过。审核报告：\n{prev_review[:8000]}\n你上一轮集成交接：\n{prev_report[:3500]}'''
-            elif prev_report:
-                context = f'''你上一轮没有达到 MODULE_READY。请在授权范围内继续补齐所有缺口；切片级未接线由你负责完成，不要因缺资源或测试重复停下，除非确实需要用户决策。不要输出 BLOCKED 字样，除非等待用户。上一轮交接：\n{prev_report[:8000]}'''
+            reuse = (not prev_review and prev_report and current == prev_head and
+                     ready(prev_report, current))
+            if reuse:
+                report, expected, report_path = prev_report, current, Path(info['last_report'])
+                print('REUSE_READY_HANDOFF', module, expected, flush=True)
             else:
-                context = f'''你是 W07 唯一整合人，当前是未验收候选。以下是各负责人交接，仅为线索。目标：{GOALS[module]}\n只写本模块必要的生产接线和复用已有实现；不放松测试、不改旧台账/迁移号/锁文件/无关模块。不要中途停下；把整个模块完成到真实可运行。只有整模块可用且隔离容器验证通过，另起两行输出 `MODULE_READY <当前完整SHA>` 和 `EVIDENCE: <可复跑命令和结果>`；否则只输出完整缺口说明且不要写 MODULE_READY。\n{module_reports(module)}'''
-            order = f'20261221-{module} / integration\n{context}\n'
-            if (d/'active').exists() or (d/'next').exists():
-                raise RuntimeError('integration already assigned')
-            (d/'next').write_text(order)
-            print('START_INTEGRATION', module, attempt, git('rev-parse', '--short', 'HEAD'), flush=True)
-            report = run(root, 'integration', once=True).read_text()
-            report_path = folder/f'handoff-{attempt}.txt'
-            report_path.write_text(report)
-            expected = git('rev-parse', 'HEAD')
-            check_tree(expected)
-            info['attempts'] = attempt
-            info['last_report'] = str(report_path)
-            info['last_head'] = expected
-            if info.get('last_review'):
+                attempt = info.get('attempts', 0) + 1
+                if attempt > 6:
+                    print('ESCALATE', module, 'too many integration/review attempts', flush=True)
+                    return 1
+                if prev_review:
+                    context = f'''独立审核发现未解决问题，请在同一模块内修复全部 P0/P1，重新容器验证并提交，重新输出 READY；不要辩解或跳过。审核报告：\n{prev_review[:8000]}\n你上一轮集成交接：\n{prev_report[:3500]}'''
+                elif prev_report:
+                    context = f'''你上一轮没有达到 MODULE_READY。请在授权范围内继续补齐所有缺口；切片级未接线由你负责完成，不要因缺资源或测试重复停下，除非确实需要用户决策。不要输出 BLOCKED 字样，除非等待用户。上一轮交接：\n{prev_report[:8000]}'''
+                else:
+                    context = f'''你是 W07 唯一整合人，当前是未验收候选。以下是各负责人交接，仅为线索。目标：{GOALS[module]}
+只写本模块必要的生产接线和复用已有实现；不放松测试、不改旧台账/迁移号/锁文件/无关模块。不要中途停下；把整个模块完成到真实可运行。只有整模块可用且隔离容器验证通过，另起两行输出 `MODULE_READY <当前完整SHA>` 和 `EVIDENCE: <可复跑命令和结果>`；否则只输出完整缺口说明且不要写 MODULE_READY。
+{module_reports(module)}'''
+                order = f'20261221-{module} / integration\n{context}\n'
+                if (d/'active').exists() or (d/'next').exists():
+                    raise RuntimeError('integration already assigned')
+                (d/'next').write_text(order)
+                print('START_INTEGRATION', module, attempt, current[:8], flush=True)
+                report = run(root, 'integration', once=True).read_text()
+                report_path = folder/f'handoff-{attempt}.txt'
+                report_path.write_text(report)
+                expected = git('rev-parse', 'HEAD')
+                check_tree(expected)
+                info['attempts'] = attempt
+                info['last_report'] = str(report_path)
+                info['last_head'] = expected
                 info.pop('last_review', None)
-            save_state(state)
+                save_state(state)
             if ready(report, expected):
                 sp.run(['git', 'diff', '--check', base, expected], check=True)
+                review_seq = info.get('review_seq', 0) + 1
                 print('REVIEW_START', module, expected, flush=True)
-                clear, review_path = review(module, base, expected, docs, folder, attempt)
+                clear, review_path = review(module, base, expected, docs, folder, review_seq)
+                info['review_seq'] = review_seq
                 info['last_review'] = str(review_path)
+                save_state(state)
                 if clear:
                     (folder/'accepted.txt').write_text(expected+'\n'+str(review_path)+'\n')
                     info['status'] = 'accepted'
@@ -206,10 +217,9 @@ def pilot(root):
                     print('MODULE_ACCEPTED', module, expected, flush=True)
                     break
                 print('REVIEW_BLOCKED', module, expected, str(review_path), flush=True)
-                save_state(state)
             else:
                 print('NEEDS_WORK', module, expected, flush=True)
-                if prev_head == expected and prev_report:
+                if not reuse and prev_head == expected and prev_report:
                     print('ESCALATE', module, 'no new integration commit; inspect', report_path, flush=True)
                     return 1
     print('PILOT_COMPLETE', flush=True)
