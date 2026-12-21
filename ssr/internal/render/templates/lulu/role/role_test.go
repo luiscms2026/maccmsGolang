@@ -481,3 +481,24 @@ func TestPageJSONContract(t *testing.T) {
 		t.Errorf("round-trip mismatch:\n got: %+v\nwant: %+v", back, p)
 	}
 }
+
+// TestRenderRoleListNoFilterBar locks the lulu list-filter behaviour: the role
+// list renders no filter chips. v11 _generic/list.twig emits the k-chips
+// filter bar only for the vod module (children/year) or a `categories` list;
+// Role::index() passes neither, so the role list filters (vod_id/level/
+// letter/wd) are URL-only and the pager keeps the plain "?page=N" links.
+func TestRenderRoleListNoFilterBar(t *testing.T) {
+	got := render(t, Page{
+		SiteName:   "噜噜视频",
+		PageTitle:  "角色",
+		Items:      []Card{{Name: "叶文洁", URL: "/role/1.html", Pic: "/p/1.jpg"}},
+		Pagination: Pagination{Page: 1, PerPage: 20, Total: 30, TotalPages: 2},
+	})
+
+	if strings.Contains(got, "k-chips") {
+		t.Errorf("role list must not render a filter bar (v11 list.twig only filters vod/categories):\n%s", got)
+	}
+	if !strings.Contains(got, `href="?page=2"`) {
+		t.Errorf("pager next link missing:\n%s", got)
+	}
+}
