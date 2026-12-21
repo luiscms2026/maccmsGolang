@@ -12,14 +12,16 @@ from modules import environment, git, run, turn, SCOPES
 START = '0635508b9b55b3bcd8e9b2761e59955f9950b321'
 GUARD = '17eddb88204d15afd126770464c743c5ce74a3cc'
 STATE = Path.home()/'.local/state/maccmsgo'
-MODULES = ['PB01', 'MOD01']
+MODULES = ['PB01', 'MOD01', 'ART01']
 GROUPS = {
     'PB01': ['pagebuilder'],
     'MOD01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'ART01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
 }
 GOALS = {
     'PB01': '频道导航组件族：真实预设/页面树经运行注册、属性校验、默认值、图标和安全链接到最终 HTML，编辑与发布路径不能丢配置；包含实际 SSR 首屏消费和图标静态资源。仅处理该组件及必要接线。',
     'MOD01': '演员列表/详情三主题与管理：真实路由、站点主题、公开数据、权限/验证墙前置、语言/URL/SEO、关联内容、缓存隔离和失效；管理菜单权限与七操作到 DB。旧内部接口不得回退。未接好任一必需生产依赖绝不标完成。',
+    'ART01': '文章/资讯频道三主题与管理：/art、/:lang/art 列表首页，/art/:id、/:lang/art/:id 详情（含密码墙），/art/:id/:page、/:lang/art/:id/:page 分页阅读，三主题完整首屏与 v11 数据/SEO/语言/URL/权限/缓存；后台文章管理完整 CRUD、回收恢复、标签分类 i18n、菜单权限与写后缓存失效。未接好生产链路绝不标完成。',
 }
 
 

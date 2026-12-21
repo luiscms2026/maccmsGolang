@@ -12,10 +12,18 @@ REF = '5dea46f1ea4f853dd345f4df6004ff7335fd13e7'
 THEMES = ('default', 'kanju', 'lulu')
 SCOPES = {f'frontend-{t}': (f'ssr/internal/render/templates/{t}/actor/',
                            f'ssr/internal/render/templates/{t}/actor_index/',
-                           f'ssr/internal/render/templates/{t}/actor_detail/') for t in THEMES}
+                           f'ssr/internal/render/templates/{t}/actor_detail/',
+                           f'ssr/internal/render/templates/{t}/art/',
+                           f'ssr/internal/render/templates/{t}/art_index/',
+                           f'ssr/internal/render/templates/{t}/art_detail/',
+                           f'ssr/internal/render/templates/{t}/art_read/') for t in THEMES}
 SCOPES.update({
-    'backend': ('server/service/ssr/actorpage/', 'server/service/ssr/pagewire/actor'),
-    'admin': ('web/src/view/cmsadmin/actors/', 'server/api/v1/cmsadmin/actors/', 'server/service/catalog/actor/', 'server/service/catalog/content/'),
+    'backend': ('server/service/ssr/actorpage/', 'server/service/ssr/pagewire/actor',
+                'server/service/ssr/artpage/', 'server/service/ssr/pagewire/art'),
+    'admin': ('web/src/view/cmsadmin/actors/', 'web/src/view/cmsadmin/arts/',
+              'server/api/v1/cmsadmin/actors/', 'server/api/v1/cmsadmin/arts/',
+              'server/service/catalog/actor/', 'server/service/catalog/art/',
+              'server/service/catalog/article/', 'server/service/catalog/content/'),
     'pagebuilder': ('server/service/builder/pagebuilder/', 'server/service/builder/page-builder-kit-components-chrome-channel_strip-'),
     'integration': ('server/', 'ssr/', 'web/src/'),
 })
