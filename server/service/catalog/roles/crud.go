@@ -147,8 +147,9 @@ type Role struct {
 func (r Role) Recycled() bool { return r.RecycledAt != nil }
 
 // RoleInput is the role create/update request body. The two association fields
-// keep the ID three-state from roles.go; the scalar fields use Opt. i18n is not
-// accepted here (deferred to T28).
+// keep the ID three-state from roles.go; the scalar fields use Opt. I18n is
+// present-replace / absent-keep (nil map = not submitted; a nil language entry
+// deletes that language). Uptime (issue #798) keeps updated_at when false.
 type RoleInput struct {
 	VodID     ID
 	ActorID   ID
@@ -167,6 +168,8 @@ type RoleInput struct {
 	JumpURL   Opt[string]
 	Content   Opt[string]
 	MadeAt    Opt[time.Time]
+	Uptime    *bool
+	I18n      map[string]*I18nInput
 }
 
 // ListQuery is the role list filter plus pagination. A nil field means "no
@@ -228,11 +231,12 @@ type PurifyFunc func(s string) string
 // Manager implements the D03 role CRUD slice, reusing Service.Resolve for the
 // vod_id/actor_id association validation.
 type Manager struct {
-	resolve *Service
-	store   RoleStore
-	now     func() time.Time
-	pinyin  PinyinFunc
-	purify  PurifyFunc
+	resolve     *Service
+	store       RoleStore
+	now         func() time.Time
+	pinyin      PinyinFunc
+	purify      PurifyFunc
+	invalidator WriteInvalidator
 }
 
 // Option customizes a Manager.
@@ -294,9 +298,10 @@ func (m *Manager) List(ctx context.Context, q ListQuery) (*ListPage, error) {
 	return &ListPage{Items: items, Total: total}, nil
 }
 
-// Detail returns the role row with the given id, or ErrNotFound when absent.
-// A recycled row is still returned (v11 detail() does not filter recycled_at).
-func (m *Manager) Detail(ctx context.Context, id uint32) (*Role, error) {
+// Detail returns the role row with the given id (or ErrNotFound when absent)
+// plus its i18n (empty when the store is not a RoleContentStore). A recycled
+// row is still returned (v11 detail() does not filter recycled_at).
+func (m *Manager) Detail(ctx context.Context, id uint32) (*Detail, error) {
 	row, err := m.store.Find(ctx, id)
 	if err != nil {
 		return nil, err
@@ -304,31 +309,55 @@ func (m *Manager) Detail(ctx context.Context, id uint32) (*Role, error) {
 	if row == nil {
 		return nil, ErrNotFound
 	}
-	return row, nil
+	d := &Detail{Role: *row, I18n: map[string]I18nEntry{}}
+	if cs, ok := m.store.(RoleContentStore); ok {
+		rows, err := cs.I18n(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for lang, r := range rows {
+			d.I18n[lang] = toI18nEntry(r)
+		}
+	}
+	return d, nil
 }
 
-// Create validates the input and inserts a new role, reusing
-// Service.Resolve for the vod_id/actor_id links. It returns the persisted
-// role (read back through the store).
+// Create validates the input and inserts a new role plus its i18n atomically,
+// reusing Service.Resolve for the vod_id/actor_id links. It returns the
+// persisted role (read back through the store).
 func (m *Manager) Create(ctx context.Context, in RoleInput) (*Role, error) {
 	attrs, err := m.resolveAttributes(ctx, in, nil)
+	if err != nil {
+		return nil, err
+	}
+	i18n, err := m.resolveI18n(in)
 	if err != nil {
 		return nil, err
 	}
 	now := m.now()
 	attrs.CreatedAt = now
 	attrs.UpdatedAt = now
-	id, err := m.store.Insert(ctx, attrs)
+
+	var id uint32
+	if cs, ok := m.store.(RoleContentStore); ok {
+		id, err = cs.InsertWithI18n(ctx, attrs, i18n)
+	} else {
+		id, err = m.store.Insert(ctx, attrs)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return m.store.Find(ctx, id)
+	row, err := m.store.Find(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	m.afterWrite(ctx, id)
+	return row, nil
 }
 
 // Update validates the input and updates the role with the given id. A missing
-// or recycled row is ErrNotFound (v11 RoleService::persist throws NotFound for
-// both). Fields absent from the input keep their current value; the read-only
-// stats and recycled_at are never touched.
+// or recycled row is ErrNotFound. Fields absent from the input keep their
+// current value; the read-only stats and recycled_at are never touched.
 func (m *Manager) Update(ctx context.Context, id uint32, in RoleInput) (*Role, error) {
 	existing, err := m.store.Find(ctx, id)
 	if err != nil {
@@ -341,11 +370,52 @@ func (m *Manager) Update(ctx context.Context, id uint32, in RoleInput) (*Role, e
 	if err != nil {
 		return nil, err
 	}
-	attrs.UpdatedAt = m.now()
-	if err := m.store.Update(ctx, id, attrs); err != nil {
+	if in.Uptime == nil || *in.Uptime {
+		attrs.UpdatedAt = m.now()
+	} else {
+		attrs.UpdatedAt = existing.UpdatedAt
+	}
+	i18n, err := m.resolveI18n(in)
+	if err != nil {
 		return nil, err
 	}
-	return m.store.Find(ctx, id)
+
+	if cs, ok := m.store.(RoleContentStore); ok {
+		err = cs.UpdateWithI18n(ctx, id, attrs, i18n)
+	} else {
+		err = m.store.Update(ctx, id, attrs)
+	}
+	if err != nil {
+		return nil, err
+	}
+	row, err := m.store.Find(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	m.afterWrite(ctx, id)
+	return row, nil
+}
+
+// resolveI18n normalizes the submitted i18n (nil map → absent, so nil is
+// returned and the store keeps the prior rows).
+func (m *Manager) resolveI18n(in RoleInput) (map[string]*I18nRow, error) {
+	if in.I18n == nil {
+		return nil, nil
+	}
+	return m.normalizeI18n(in.I18n)
+}
+
+// afterWrite fires the write-after invalidation for a committed create/update
+// (v11 RoleService::save tail): bumpDomain('role'), invalidateContent('role',
+// id, null) and a best-effort mid=9 Meili sync. A nil invalidator or any
+// failure is ignored.
+func (m *Manager) afterWrite(ctx context.Context, id uint32) {
+	if m.invalidator == nil {
+		return
+	}
+	_ = m.invalidator.BumpDomain(ctx, CacheDomain)
+	_ = m.invalidator.InvalidateContent(ctx, CacheDomain, int32(id), nil)
+	m.invalidator.SyncMeili(ctx, MID, []int32{int32(id)})
 }
 
 // resolveAttributes resolves and validates every writable field in v11
