@@ -7,6 +7,8 @@ import (
 
 	actorsvc "github.com/flipped-aurora/gin-vue-admin/server/service/catalog/actor"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/social/gbook"
 )
 
 // writeInvalidator is the structural join of actorsvc.WriteInvalidator and
@@ -38,17 +40,15 @@ type writeInvalidator interface {
 // invalidator + Meili mid=8 sync); nil is a no-op (待联调) and never downgrades
 // the write path.
 //
-// The en pinyin fallback and content sanitizer hooks are intentionally left
-// unwired here (no Go pinyin table / HtmlSanitizer yet): en stays empty for a
-// non-ASCII name and content is stored as submitted until the integrator wires
-// actorsvc.WithPinyin / actorsvc.WithPurify.
-//
-// This package does NOT mount the router or register the actor.* Casbin points —
-// that global wiring stays with W07 (InitActorsRouter + the permission catalog).
+// The en pinyin fallback uses the taxonomy ASCII-preserving transliteration
+// (no full pinyin table yet); the content sanitizer uses the gbook XSS filter
+// (the HtmlSanitizer equivalent until D03 lands a richer purifier).
 func NewProductionActorsApi(db *gorm.DB, resolver ActorResolver, invalidator writeInvalidator) *ActorsApi {
 	manager := actorsvc.NewManager(
 		actorsvc.NewGormStore(db),
 		actorsvc.WithTypes(actorsvc.NewTypeLookup(db)),
+		actorsvc.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, nil, maxLen) }),
+		actorsvc.WithPurify(gbook.FilterXss),
 		actorsvc.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))
