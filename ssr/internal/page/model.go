@@ -6,6 +6,8 @@
 // internal page API.
 package page
 
+import "html/template"
+
 // Model is the typed page model returned by the internal page API on a "miss".
 type Model struct {
 	Template    string `json:"template"`
@@ -23,6 +25,11 @@ type Data struct {
 	Items  []Item     `json:"items,omitempty"`
 	Prev   string     `json:"prev,omitempty"`
 	Next   string     `json:"next,omitempty"`
+	// ChannelNav is the pre-rendered channel_strip HTML (site chrome nav),
+	// produced by the server's ChannelNavRenderer and carried verbatim. It is
+	// server-generated markup already escaped by html/template, so it is marked
+	// safe here (not user content).
+	ChannelNav template.HTML `json:"channel_nav,omitempty"`
 }
 
 // Item is one entry in a list rendered server-side.

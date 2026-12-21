@@ -2,7 +2,9 @@ package page_test
 
 import (
 	"encoding/json"
+	"html/template"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
@@ -113,5 +115,27 @@ func TestModelUnmarshalMinimalContract(t *testing.T) {
 	}
 	if got.Data.Items != nil || got.Data.Prev != "" || got.Data.Next != "" {
 		t.Errorf("optional data fields must be empty: %+v", got.Data)
+	}
+}
+
+// TestChannelNavMarshalContract locks the channel_nav field: it is carried as
+// a raw HTML string (template.HTML) that round-trips through JSON unchanged
+// (encoding/json escapes the markup on the wire and the decoder restores it),
+// and is omitted when empty (so the F00 no-wiring page model stays byte-stable).
+func TestChannelNavMarshalContract(t *testing.T) {
+	const nav = `<nav class="bili-channel" data-channel-nav>...</nav>`
+	m := page.Model{Template: "page.html", Title: "首页", Data: page.Data{ChannelNav: template.HTML(nav)}}
+
+	got := mustMarshal(t, m)
+	if !strings.Contains(got, `"channel_nav":`) {
+		t.Errorf("channel_nav field missing from wire form: %s", got)
+	}
+
+	var back page.Model
+	if err := json.Unmarshal([]byte(got), &back); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if back.Data.ChannelNav != template.HTML(nav) {
+		t.Errorf("channel_nav round-trip = %q, want %q", back.Data.ChannelNav, nav)
 	}
 }

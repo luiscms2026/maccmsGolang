@@ -106,7 +106,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string) (*Wiring, err
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
-	resolveService := resolve.New(siteResolver, content)
+	resolveService := resolve.New(siteResolver, content).WithChannelNav(resolve.DefaultChannelNavRenderer{})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
 			AllowedKeys:   []string{"page"},

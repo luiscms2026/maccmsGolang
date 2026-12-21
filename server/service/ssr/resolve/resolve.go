@@ -90,6 +90,10 @@ type PageData struct {
 	Items  []PageItem `json:"items,omitempty"`
 	Prev   string     `json:"prev,omitempty"`
 	Next   string     `json:"next,omitempty"`
+	// ChannelNav is the pre-rendered channel_strip HTML (site chrome nav)
+	// produced by the ChannelNavRenderer. It is empty when no renderer is
+	// wired (F00 no-wiring state) or the route carries no channel region.
+	ChannelNav string `json:"channel_nav,omitempty"`
 }
 
 // PageItem mirrors ssr/internal/page.Item.
@@ -156,6 +160,7 @@ type ContentResolver interface {
 type Service struct {
 	sites    SiteResolver
 	content  ContentResolver
+	chrome   ChannelNavRenderer
 	licenses *LicenseIssuer
 }
 
@@ -173,6 +178,14 @@ func New(sites SiteResolver, content ContentResolver) *Service {
 // to the cache write endpoint.
 func (s *Service) WithLicenses(l *LicenseIssuer) *Service {
 	s.licenses = l
+	return s
+}
+
+// WithChannelNav attaches the optional channel-nav (channel_strip) renderer.
+// Without it a miss page carries no channel nav (F00 no-wiring state); with it,
+// every miss page gets the pre-rendered channel nav HTML in Page.Data.ChannelNav.
+func (s *Service) WithChannelNav(r ChannelNavRenderer) *Service {
+	s.chrome = r
 	return s
 }
 
@@ -225,7 +238,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	// structural gates pass; it may still reject (permission), redirect, hit
 	// or miss.
 	if s.content == nil {
-		return s.missOrSynthetic(r, req, nil), nil
+		return s.missOrSynthetic(ctx, r, req, nil)
 	}
 	res, err := s.content.Resolve(ctx, site, r, req)
 	if err != nil {
@@ -245,7 +258,10 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	case KindReject:
 		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil
 	case KindMiss:
-		resp := s.missOrSynthetic(r, req, res.Page)
+		resp, err := s.missOrSynthetic(ctx, r, req, res.Page)
+		if err != nil {
+			return Response{}, err
+		}
 		// A licence is granted only for a real content miss (res.Page != nil),
 		// never for the synthetic home, and only when the issuer is configured.
 		if res.Page != nil && s.licenses != nil {
@@ -260,15 +276,26 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 // missOrSynthetic turns a miss into the final response: a miss with a page
 // model is returned as-is; a miss with no data becomes the synthetic home on
 // the home route or a 404 reject anywhere else (no fabricated content for a
-// route that has no data).
-func (s *Service) missOrSynthetic(r Route, req Request, p *Page) Response {
+// route that has no data). When a channel-nav renderer is wired, the resolved
+// page gets its channel nav HTML attached; a renderer error is surfaced (never
+// silently dropped) so the caller maps it to a controlled 502.
+func (s *Service) missOrSynthetic(ctx context.Context, r Route, req Request, p *Page) (Response, error) {
+	var page *Page
 	if p != nil {
-		return Response{Kind: KindMiss, Page: p}
+		page = p
+	} else if r.Kind == RouteHome {
+		page = SyntheticHome(req.Path, pageFromQuery(req))
+	} else {
+		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}
-	if r.Kind == RouteHome {
-		return Response{Kind: KindMiss, Page: SyntheticHome(req.Path, pageFromQuery(req))}
+	if s.chrome != nil {
+		nav, err := s.chrome.RenderChannelNav(ctx, r)
+		if err != nil {
+			return Response{}, err
+		}
+		page.Data.ChannelNav = nav
 	}
-	return Response{Kind: KindReject, Status: http.StatusNotFound}
+	return Response{Kind: KindMiss, Page: page}, nil
 }
 
 func statusOr(status, fallback int) int {
