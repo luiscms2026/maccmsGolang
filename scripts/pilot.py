@@ -90,7 +90,7 @@ def stage_module(module, state):
             head = git('rev-parse', 'refs/heads/develop/'+role)
         if is_ancestor(head, 'HEAD'):
             continue
-        if not is_ancestor('refs/heads/develop/'+role, head):
+        if not is_ancestor(head, 'refs/heads/develop/'+role):
             raise RuntimeError(f'{role}: recorded handoff not on branch')
         mb = git('merge-base', 'HEAD', head)
         paths = [p for p in git('diff', '--name-only', '--no-renames', '-z', mb, head).split('\0') if p]
