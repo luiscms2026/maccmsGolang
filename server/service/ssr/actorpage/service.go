@@ -191,7 +191,7 @@ func (s *Service) Detail(ctx context.Context, lang string, idRaw string, identit
 		return resolve.ActorData{}, err
 	}
 
-	id, err := parseActorID(idRaw)
+	id, err := s.resolveActorID(ctx, idRaw)
 	if err != nil {
 		return resolve.ActorData{}, ErrNotFound
 	}
@@ -323,6 +323,31 @@ func parseActorID(raw string) (uint32, error) {
 		return 0, ErrNotFound
 	}
 	return uint32(n), nil
+}
+
+// resolveActorID reverses a detail id segment into a uint32 actor id: the
+// numeric fast path covers actor_id_mode=0 (the factory default); a slug or
+// encoded value is reversed through the url_rule service (actor_id_mode=1 en
+// alias, =2 IdCodec), which needs the injected alias store.
+func (s *Service) resolveActorID(ctx context.Context, idRaw string) (uint32, error) {
+	if id, err := parseActorID(idRaw); err == nil {
+		return id, nil
+	}
+	if s.urls == nil {
+		return 0, ErrNotFound
+	}
+	res, err := s.urls.Parse(ctx, "/actor/"+idRaw+".html")
+	if err != nil || res.Kind != urlrule.KindActor {
+		return 0, ErrNotFound
+	}
+	idv, ok := res.Params["id"]
+	if !ok {
+		return 0, ErrNotFound
+	}
+	if n, ok := idv.(int64); ok && n > 0 {
+		return uint32(n), nil
+	}
+	return 0, ErrNotFound
 }
 
 // findVisibleActor returns the visible actor row (status=1, not recycled) by
