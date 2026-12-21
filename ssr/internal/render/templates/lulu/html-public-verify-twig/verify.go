@@ -134,6 +134,15 @@ func (p Page) LangOr() string {
 	return defaultLang
 }
 
+// HomeHref returns the back link target, language-prefixed for a non-default
+// language (v11 LangPrefixedLinks: /en/... stays on /en/).
+func (p Page) HomeHref() string {
+	if l := p.LangOr(); l != defaultLang {
+		return "/" + l
+	}
+	return "/"
+}
+
 // PageTitleOr returns the page title, defaulting to "提示" (v11 pt_notice).
 func (p Page) PageTitleOr() string {
 	if p.PageTitle != "" {

@@ -178,6 +178,15 @@ func (p Page) LangOr() string {
 	return DefaultLang
 }
 
+// HomeHref returns the back/home link target, language-prefixed for a
+// non-default language (v11 LangPrefixedLinks: /en/... stays on /en/).
+func (p Page) HomeHref() string {
+	if l := p.LangOr(); l != DefaultLang {
+		return "/" + l
+	}
+	return "/"
+}
+
 // EmptyTextOr returns EmptyText, falling back to DefaultEmptyText.
 func (p Page) EmptyTextOr() string {
 	if p.EmptyText != "" {

@@ -185,18 +185,26 @@ func (p Page) DocumentTitle() string {
 	return pt
 }
 
-// CardHref resolves the card link following v11 content_card.twig: the
-// explicit URL when set, otherwise /series/{id} when the item's type is a
-// series type, otherwise /play/{id}/1/1.html (url_play(id,1,1) under the
-// default url_rule), otherwise "#".
+// HomeHref returns the back/home link target, language-prefixed for a
+// non-default language (v11 LangPrefixedLinks: /en/... stays on /en/).
+func (p Page) HomeHref() string {
+	if p.Lang != "" && p.Lang != defaultLang {
+		return "/" + p.Lang
+	}
+	return "/"
+}
+
+// CardHref resolves the card link following v11 content_card.twig: a series
+// type links /series/{id}, otherwise the server-resolved play URL, otherwise
+// /play/{id}/1/1.html, otherwise "#".
 func (p Page) CardHref(c Card) string {
+	if c.ID != 0 && p.isSeriesType(c.TypeID) {
+		return fmt.Sprintf("/series/%d", c.ID)
+	}
 	if c.URL != "" {
 		return c.URL
 	}
 	if c.ID != 0 {
-		if p.isSeriesType(c.TypeID) {
-			return fmt.Sprintf("/series/%d", c.ID)
-		}
 		return fmt.Sprintf("/play/%d/1/1.html", c.ID)
 	}
 	return "#"
