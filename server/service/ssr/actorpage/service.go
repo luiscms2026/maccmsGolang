@@ -134,6 +134,10 @@ func (s *Service) List(ctx context.Context, lang string, query map[string][]stri
 	}
 
 	raw := newRawValues(query)
+	// v11 Actor::index strips `verify_token` before validation — the wall token
+	// is carried separately (see showToken), so it must never reach the query
+	// whitelist check or the canonical/list_query assembly.
+	delete(raw, "verify_token")
 	lq, isShow, err := parseListQuery(raw)
 	if err != nil {
 		return resolve.ActorData{}, err
