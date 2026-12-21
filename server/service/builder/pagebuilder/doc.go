@@ -42,7 +42,10 @@
 //     RenderBlock / RenderChannelRegion / RegisteredComponents), the
 //     render-time counterpart of the sanitize-time knownComponentIDs whitelist:
 //     channel_strip is registered there, and a page-tree block dispatches to
-//     its final HTML only through that registry.
+//     its final HTML only through that registry. runtime.go adds the request-
+//     time value resolution (ResolveChannelStripRuntime + the CategoryResolver
+//     boundary for mac_type / mac_top_types), the production counterpart of
+//     the raw ChannelStripRuntime literal used in tests.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

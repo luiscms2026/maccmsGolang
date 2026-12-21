@@ -53,7 +53,10 @@
 // files. Those inline fragments are also separate component slices
 // (channel_strip-icons-*-inline-twig); this package does not import them —
 // the template reproduces the exact wrapper markup that component_icon.twig
-// emits (ts-icon ts-icon--img/inline ts-icon--<name> <class>).
+// emits (ts-icon ts-icon--img/inline ts-icon--<name> <class>). The five
+// img-mode .svg files are embedded here (icons/*.svg, byte-faithful to the v11
+// icons/*.svg) and reachable via IconSVG / DesktopIconNames / IconPaths so the
+// theme-pack-asset serving side can serve them without re-fetching the PHP kit.
 //
 // Out of scope (integrator / other component tasks). The actual URL shapes of
 // mac_url()/mac_url_type() results, the theme design navbar/type resolution
