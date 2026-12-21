@@ -70,6 +70,14 @@ type Page struct {
 	HotItems []ArtItem `json:"hot_items,omitempty"`
 	// LatestItems is the 最新小说 list (v11 latest_items, order time, ≤20).
 	LatestItems []ArtItem `json:"latest_items,omitempty"`
+	// Alternates are the hreflang alternate links (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // TypeLink is one category link in the channel nav (v11 type_items/type_root).
@@ -105,7 +113,7 @@ type ArtItem struct {
 	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
-// HasPic reports whether the entry has a cover (v11 item.pic|default('')).
+// HasPic reports whether the entry has a cover (v11 item.pic is non-empty).
 func (a ArtItem) HasPic() bool { return a.Pic != "" }
 
 // Subtitle returns the rank/grid card subtitle (v11
