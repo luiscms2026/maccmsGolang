@@ -70,6 +70,14 @@ type ArtIndexPage struct {
 	SiteName string `json:"site_name,omitempty"`
 	// Title is the page title (_title); v11 default T.t('pt_art', lang) ("文章").
 	Title string `json:"title,omitempty"`
+	// Description is the SEO meta description (v11 seo_meta _sm_des for
+	// seo_module=art, falling back to the site description).
+	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta _sm_key for
+	// seo_module=art, falling back to the site keywords).
+	Keywords string `json:"keywords,omitempty"`
+	// Robots is the robots meta directive.
+	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
 	// Canonical is the fixed literal /art or /{lang}/art (v11 page.canonical).

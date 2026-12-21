@@ -1,4 +1,4 @@
-// Package art renders the kanju (看剧) theme article/novel reader page
+// Package art_read renders the kanju (看剧) theme article/novel reader page
 // (v11 route `GET /art/:id/:page` → `Art/page` → theme/kanju/html/art/read.twig)
 // as a server-side, JavaScript-free first screen.
 //
@@ -49,11 +49,11 @@
 //  4. The document title omits empty parts (v11 joins `{title} - {name} -
 //     {site}` unconditionally, so an empty book name leaves a dangling " - ").
 //
-// Symbol naming: the kanju `art/` directory hosts several page slices in one
-// package (index / show / detail / read). To avoid collisions with the sibling
-// index slice (which already owns `Page`/`Render`/`Alternate`), every exported
-// symbol of this read slice is `Read`-prefixed.
-package art
+// Symbol naming: the reader slice was originally split out of a shared kanju
+// `art` package that also hosted the index/detail slices, so every exported
+// symbol is `Read`-prefixed to stay collision-free and to keep the public API
+// of this package stable for the W07 dispatch layer.
+package art_read
 
 import (
 	"embed"
