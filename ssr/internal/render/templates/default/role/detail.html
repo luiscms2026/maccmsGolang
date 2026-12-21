@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body class="role-detail-body" data-detail-id="{{.Role.ID}}">
+<main class="site-main">
+<div class="member-wrap">
+<div class="container">
+
+{{if .HasError}}
+<div class="no-data mac-role-detail__error" role="alert">
+  <div class="nodata-img"></div>
+  <p class="nodata-txt">{{.Error}}</p>
+</div>
+{{else}}
+
+<div class="left_row fl">
+
+  {{if and (gt .Role.VodID 0) .Vod}}
+  <div class="pannel clearfix">
+    <div class="down_vodl">
+      <a class="vodlist_thumb" href="{{.Vod.Href}}" title="{{.Vod.Name}}">
+        {{if .Vod.Pic}}<img src="{{.Vod.Pic}}" alt="{{.Vod.Name}}" loading="lazy">{{end}}
+      </a>
+    </div>
+    <div class="down_vodr">
+      <div class="pannel_head down_title clearfix">
+        <h2 class="title fl"><a href="{{.Vod.Href}}">{{.Vod.Name}}</a></h2>
+        <span class="fl">演员角色</span>
+      </div>
+      <div class="down_context cblock ma_bottom">
+        <p class="fl">
+          {{if gt .Vod.Score 0.0}}
+          <span class="text_score">{{printf "%.1f" .Vod.Score}}</span>
+          <span class="split_line"></span>
+          {{end}}
+          {{if .Vod.Year}}<span class="text_muted hidden_xs">年份：</span>{{.Vod.Year}}{{end}}
+          {{if .Vod.Area}}<span class="split_line"></span><span class="text_muted hidden_xs">地区：</span>{{.Vod.Area}}{{end}}
+          {{if .Vod.TypeName}}<span class="split_line"></span><span class="text_muted hidden_xs">类型：</span>{{.Vod.TypeName}}{{end}}
+        </p>
+      </div>
+    </div>
+  </div>
+  {{end}}
+
+  <div class="pannel role_box clearfix">
+    <div class="role_info">
+      <div class="pannel_head clearfix">
+        <h3 class="title">
+          {{if .Vod}}{{.Vod.Name}}{{end}}&nbsp;&nbsp;<span>角色</span>：<span class="role_name">{{.Role.Name}}</span>
+          {{if .Role.ActorName}}&nbsp;&nbsp;<span>扮演者</span>：<span class="role_name">{{if gt .Role.ActorID 0}}<a href="{{.Role.ActorHref}}">{{.Role.ActorName}}</a>{{else}}{{.Role.ActorName}}{{end}}</span>{{end}}
+        </h3>
+      </div>
+      <div class="role_cont">
+        <ul>
+          <li class="rolelist_item">
+            {{if .Role.Pic}}
+            <a class="rolelist_thumb" href="#" title="{{.Role.Name}}剧照">
+              <img src="{{.Role.Pic}}" alt="{{.Role.Name}}" loading="lazy">
+            </a>
+            <p class="rolelist_title">{{if .Vod}}{{.Vod.Name}}{{end}}{{.Role.Name}}<span>剧照</span></p>
+            {{end}}
+          </li>
+        </ul>
+      </div>
+      <div class="role_txt">
+        {{if .Role.Content}}<span>{{.Role.Content}}</span>{{else}}<span>{{.NoRoleIntro}}</span>{{end}}
+      </div>
+    </div>
+  </div>
+
+  {{if .RelatedRoles}}
+  <div class="pannel clearfix">
+    <div class="pannel_head clearfix">
+      <h3 class="title">
+        {{if .Vod}}{{.Vod.Name}}{{end}}<span>角色表</span>
+      </h3>
+    </div>
+    <ul class="vodlist_smt role_show clearfix">
+      {{range $r := .RelatedRoles}}
+      <li class="ranklist_item">
+        <a href="{{$r.Href}}" title="{{if $.Vod}}{{$.Vod.Name}}{{else}}{{$r.Name}}{{end}}">
+          <div class="ranklist_img">
+            <div class="ranklist_thumb">
+              {{if $r.Pic}}<img src="{{$r.Pic}}" alt="{{$r.Name}}" loading="lazy">{{end}}
+            </div>
+          </div>
+          <div class="ranklist_txt">
+            <div class="pannel_head clearfix">
+              <h4 class="title">{{$r.Name}}</h4>
+            </div>
+            <p class="vodlist_sub"><span>演员：</span><span class="role_name">{{$r.ActorName}}</span></p>
+            <p class="vodlist_sub"><span>{{$r.ContentText}}</span></p>
+          </div>
+        </a>
+      </li>
+      {{end}}
+    </ul>
+  </div>
+  {{end}}
+
+</div>
+
+</div>
+</div>
+</main>
+
+<span style="display:none" class="mac_hits hits" data-mid="9" data-id="{{.Role.ID}}" data-type="hits"></span>
+<span style="display:none" class="mac_hits hits_day" data-mid="9" data-id="{{.Role.ID}}" data-type="hits_day"></span>
+<span style="display:none" class="mac_hits hits_week" data-mid="9" data-id="{{.Role.ID}}" data-type="hits_week"></span>
+<span style="display:none" class="mac_hits hits_month" data-mid="9" data-id="{{.Role.ID}}" data-type="hits_month"></span>
+{{end}}
+</body>
+</html>

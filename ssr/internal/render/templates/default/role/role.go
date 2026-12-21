@@ -88,6 +88,8 @@ type Page struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates are the hreflang alternate links (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Base is the role index base path (v11 `_base`: "/role", or
 	// "/{lang}/role" when lang differs from the site default language).
@@ -116,6 +118,12 @@ type Page struct {
 	// answered by the resolver with the corresponding HTTP status, not this
 	// field.
 	Error string `json:"error,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // Item is one role card in the index list. It embeds the shared page.Item so
