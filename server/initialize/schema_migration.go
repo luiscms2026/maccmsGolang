@@ -43,8 +43,11 @@ import (
 	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
 	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
+	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
+	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
+	vodperson "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_person"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -124,6 +127,12 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, alertrule.Migrations()...)
 	ms = append(ms, aithread.Migrations()...)
 	ms = append(ms, airesponsefeedback.Migrations()...)
+	// MOD01 actor 关联内容依赖的 D03 角色/影片-人物关联表（版本严格递增，紧接
+	// 现有最高版本）。role/role_i18n 供详情「参演角色」，vod_person 供详情
+	// 「代表作品」查询；均无外键，不依赖其它域建表顺序。
+	ms = append(ms, roleschema.Migrations()...)
+	ms = append(ms, rolei18n.Migrations()...)
+	ms = append(ms, vodperson.Migrations()...)
 	return ms
 }
 

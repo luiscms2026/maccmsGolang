@@ -453,6 +453,7 @@ func TestDefaultCatalogAndScopePoint(t *testing.T) {
 	}
 	names := cat.Names()
 	wantNames := []string{
+		"actor.create", "actor.delete", "actor.read", "actor.update",
 		"admin.delete", "admin.read", "admin.update",
 		"config.read", "config.update",
 		"open_app.delete", "open_app.read", "open_app.update",

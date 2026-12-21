@@ -195,6 +195,7 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 		inv = actorWriteInvalidator{
 			cache:  cachegate.NewInvalidator(cachestore.NewRedis(global.GVA_REDIS, cachestore.Config{Enabled: true})),
 			valkey: global.GVA_REDIS,
+			meili:  newMeiliSyncer(db),
 		}
 	}
 	actorsAPI := actorsapi.NewProductionActorsApi(db, bizClaimsActor{src: bizCasbinSource{db: db}}, inv)
@@ -284,6 +285,7 @@ func writeBizError(c *gin.Context, httpStatus int, code, msg string) {
 type actorWriteInvalidator struct {
 	cache  *cachegate.Invalidator
 	valkey redis.UniversalClient
+	meili  *meiliSyncAdapter
 }
 
 func (a actorWriteInvalidator) BumpDomain(ctx context.Context, domain string) error {
@@ -305,6 +307,10 @@ func (a actorWriteInvalidator) InvalidateContent(ctx context.Context, domain str
 	return a.cache.InvalidateContent(ctx, domain, int(id), catID)
 }
 
-// SyncMeili is a best-effort no-op: the Meili mid=8 search adapter (D15) is
-// not wired; a failed sync must never fail the write path.
-func (a actorWriteInvalidator) SyncMeili(context.Context, int, []int32) {}
+// SyncMeili delegates to the production MeiliSyncService (best-effort, no
+// request when meili.enabled is false).
+func (a actorWriteInvalidator) SyncMeili(ctx context.Context, mid int, ids []int32) {
+	if a.meili != nil {
+		a.meili.SyncMeili(ctx, mid, ids)
+	}
+}

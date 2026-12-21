@@ -21,8 +21,11 @@ import (
 	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
 	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
+	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
+	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
+	vodperson "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_person"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
@@ -78,6 +81,9 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, alertrule.Migrations()...)
 	want = append(want, aithread.Migrations()...)
 	want = append(want, airesponsefeedback.Migrations()...)
+	want = append(want, roleschema.Migrations()...)
+	want = append(want, rolei18n.Migrations()...)
+	want = append(want, vodperson.Migrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -93,8 +99,8 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	if got[0].Version != actor.Version {
 		t.Fatalf("businessMigrations() first = %d, want actor %d", got[0].Version, actor.Version)
 	}
-	if got[len(got)-1].Version != airesponsefeedback.Version {
-		t.Fatalf("businessMigrations() last = %d, want ai_response_feedback %d", got[len(got)-1].Version, airesponsefeedback.Version)
+	if got[len(got)-1].Version != vodperson.Version {
+		t.Fatalf("businessMigrations() last = %d, want vod_person %d", got[len(got)-1].Version, vodperson.Version)
 	}
 }
 
