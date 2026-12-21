@@ -173,12 +173,13 @@ func testRuntimeRoutesAndChips(t *testing.T) {
 
 func testIconCatalog(t *testing.T) {
 	icons := ChannelStripIcons()
-	if len(icons) != 9 {
-		t.Fatalf("icon catalog size = %d, want 9", len(icons))
+	if len(icons) != 11 {
+		t.Fatalf("icon catalog size = %d, want 11", len(icons))
 	}
 	wantOrder := []string{
 		"channel-hot", "channel-rank", "channel-manga", "channel-art", "channel-topic",
 		"channel-live", "channel-gbook", "channel-map", "chevron-down",
+		"channel-actor", "channel-role",
 	}
 	for i, want := range wantOrder {
 		if icons[i].Name != want {

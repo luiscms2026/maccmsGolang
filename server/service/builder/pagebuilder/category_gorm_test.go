@@ -34,9 +34,10 @@ func newCategoryDB(t *testing.T) *gorm.DB {
 }
 
 // TestGormCategoryResolver locks the production CategoryResolver over the
-// `type` table: mac_type preserves the requested id order and filters by mid +
-// visibility; mac_top_types returns top-level visible rows ordered by sort/id,
-// limited, with the factory url_rule default /type/{en}.html URL.
+// `type` table: mac_type preserves the requested id order and resolves
+// cross-module (ignores mid, issue #1612) with the visibility filter;
+// mac_top_types returns top-level visible rows of mid ordered by sort/id,
+// limited, with the factory url_rule default /type/{id}.html URL.
 func TestGormCategoryResolver(t *testing.T) {
 	db := newCategoryDB(t)
 	rows := []typeRow{
@@ -46,7 +47,7 @@ func TestGormCategoryResolver(t *testing.T) {
 		{ID: 11, Name: "动作片", En: "dongzuo", Mid: 1, Pid: 1, Status: 1, Sort: 0},
 		{ID: 12, Name: "科幻片", En: "kehuan", Mid: 1, Pid: 1, Status: 1, Sort: 1},
 		{ID: 90, Name: "隐藏", En: "hidden", Mid: 1, Pid: 0, Status: 0, Sort: 0},     // hidden
-		{ID: 91, Name: "小说分类", En: "art-type", Mid: 2, Pid: 0, Status: 1, Sort: 0}, // wrong mid
+		{ID: 91, Name: "小说分类", En: "art-type", Mid: 2, Pid: 0, Status: 1, Sort: 0}, // cross-module (art)
 	}
 	if err := db.Create(&rows).Error; err != nil {
 		t.Fatalf("seed: %v", err)
@@ -55,17 +56,20 @@ func TestGormCategoryResolver(t *testing.T) {
 	r := NewGormCategoryResolver(db)
 	ctx := context.Background()
 
-	// mac_type({ids:[12,11,999], mid:1}) — order preserved, missing id skipped,
-	// hidden/mid-mismatched rows excluded, URL = /type/{en}.html.
-	got, err := r.TypesByIDs(ctx, []int{12, 11, 999}, 1)
+	// mac_type({ids:[12,11,91,999]}) — order preserved, missing id skipped,
+	// hidden rows excluded, and a mid=2 category is NOT dropped (cross-module).
+	got, err := r.TypesByIDs(ctx, []int{12, 11, 91, 999}, 1)
 	if err != nil {
 		t.Fatalf("TypesByIDs: %v", err)
 	}
-	if len(got) != 2 || got[0].TypeID != 12 || got[0].TypeName != "科幻片" || got[1].TypeID != 11 {
-		t.Fatalf("TypesByIDs = %+v, want [科幻片 动作片] in requested order", got)
+	if len(got) != 3 || got[0].TypeID != 12 || got[1].TypeID != 11 || got[2].TypeID != 91 {
+		t.Fatalf("TypesByIDs = %+v, want [12 11 91] cross-module in requested order", got)
 	}
 	if got[0].URL != "/type/12.html" || got[0].TypePID != 1 {
 		t.Fatalf("TypesByIDs URL/PID = %q/%d, want /type/12.html / 1", got[0].URL, got[0].TypePID)
+	}
+	if got[2].TypeName != "小说分类" || got[2].URL != "/type/91.html" {
+		t.Fatalf("TypesByIDs[2] = %+v, want the mid=2 小说分类 row (cross-module)", got[2])
 	}
 
 	// mac_top_types(1, 2) — top-level visible rows ordered by sort, limited.

@@ -62,15 +62,17 @@ func (r *GormCategoryResolver) typeTableExists() bool {
 	return r.hasType
 }
 
-// TypesByIDs implements CategoryResolver: mac_type({ids, mid, num:0}) rows in
-// the requested id order (v11 mac_type preserves the input order).
-func (r *GormCategoryResolver) TypesByIDs(ctx context.Context, ids []int, mid int) ([]channelstrip.TypeRow, error) {
+// TypesByIDs implements CategoryResolver: mac_type({ids, num:0}) rows in the
+// requested id order. v11 macType for explicit ids ignores the mid argument and
+// resolves cross-module (issue #1612), so the mid parameter is accepted but not
+// used as a filter — a navbar can mix vod/art/manga categories.
+func (r *GormCategoryResolver) TypesByIDs(ctx context.Context, ids []int, _ int) ([]channelstrip.TypeRow, error) {
 	if r.db == nil || len(ids) == 0 || !r.typeTableExists() {
 		return nil, nil
 	}
 	var rows []typeRow
 	if err := r.db.WithContext(ctx).
-		Where("id IN ? AND mid = ? AND status = 1", ids, mid).
+		Where("id IN ? AND status = 1", ids).
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}

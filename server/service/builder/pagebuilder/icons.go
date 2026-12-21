@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 
+	channelactorinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-actor-inline-twig"
 	channelartinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-art-inline-twig"
 	channelgbookinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-gbook-inline-twig"
 	channelhotinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-hot-inline-twig"
@@ -11,19 +12,21 @@ import (
 	channelmangainline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-manga-inline-twig"
 	channelmapinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-map-inline-twig"
 	channelrankinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-rank-inline-twig"
+	channelroleinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-role-inline-twig"
 	channeltopicinline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-channel-topic-inline-twig"
 	chevrondowninline "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-icons-chevron-down-inline-twig"
 )
 
-// This file wires the nine channel_strip icon slices (the
+// This file wires the eleven channel_strip icon slices (the
 // page-builder-kit-components-chrome-channel_strip-icons-*-inline-twig
 // packages) into the pagebuilder runtime entry as a single ordered catalog.
-// The channelstrip template references these exact nine glyphs: the five
-// desktop icons (hot/rank/manga/art/topic) via <img src=".../<name>.svg">
-// (img mode) and the four inline fragments (live/gbook/map/chevron-down)
-// inlined verbatim (inline mode). Each slice renders the byte-faithful
-// .inline.twig body; this catalog makes "all icons" reachable and testable as
-// one complete feature without adding a package per SVG.
+// The channelstrip template references nine of them (five desktop img icons
+// hot/rank/manga/art/topic and four inline fragments live/gbook/map/chevron-down);
+// channel-actor and channel-role complete the v11 channel_strip icon family
+// (11 groups) and are reachable through the shared component_icon.twig catalog
+// for other components. Each slice renders the byte-faithful .inline.twig
+// body; this catalog makes "all icons" reachable and testable as one complete
+// feature without adding a package per SVG.
 
 // ChannelStripIcon is one wired channel_strip icon: its identity metadata plus
 // the inline-fragment renderer.
@@ -36,9 +39,10 @@ type ChannelStripIcon struct {
 	Render    func(io.Writer) error
 }
 
-// ChannelStripIcons returns the nine channel_strip icons in the template's
+// ChannelStripIcons returns the eleven channel_strip icons in the template's
 // fixed order (desktop img icons, then the more/panel inline icons, then the
-// chevron-down toggle), each wired to its Go component slice.
+// chevron-down toggle, then the actor/role family icons), each wired to its Go
+// component slice.
 func ChannelStripIcons() []ChannelStripIcon {
 	return []ChannelStripIcon{
 		wireIcon(channelhotinline.IconName, channelhotinline.ParentComponent, channelhotinline.Category, channelhotinline.Mode, channelhotinline.IconPath, channelhotinline.Render),
@@ -50,6 +54,8 @@ func ChannelStripIcons() []ChannelStripIcon {
 		wireIcon(channelgbookinline.IconName, channelgbookinline.ParentComponent, channelgbookinline.Category, channelgbookinline.Mode, channelgbookinline.IconPath, channelgbookinline.Render),
 		wireIcon(channelmapinline.IconName, channelmapinline.ParentComponent, channelmapinline.Category, channelmapinline.Mode, channelmapinline.IconPath, channelmapinline.Render),
 		wireIcon(chevrondowninline.IconName, chevrondowninline.ParentComponent, chevrondowninline.Category, chevrondowninline.Mode, chevrondowninline.IconPath, chevrondowninline.Render),
+		wireIcon(channelactorinline.IconName, channelactorinline.ParentComponent, channelactorinline.Category, channelactorinline.Mode, channelactorinline.IconPath, channelactorinline.Render),
+		wireIcon(channelroleinline.IconName, channelroleinline.ParentComponent, channelroleinline.Category, channelroleinline.Mode, channelroleinline.IconPath, channelroleinline.Render),
 	}
 }
 

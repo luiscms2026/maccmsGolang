@@ -5,9 +5,10 @@ import (
 	"testing"
 )
 
-// TestDesktopIconAssets locks the five img-mode desktop icon .svg files: they
-// are embedded byte-faithfully (matching the v11 icons/*.svg), are reachable by
-// name, and cover exactly the five <img src> names template.html references.
+// TestDesktopIconAssets locks the seven embedded channel_strip .svg files: the
+// five img-mode desktop icons template.html references plus the channel-actor /
+// channel-role family icons, all byte-faithful (matching the v11 icons/*.svg),
+// reachable by name.
 func TestDesktopIconAssets(t *testing.T) {
 	names := DesktopIconNames()
 	want := []string{"channel-hot", "channel-rank", "channel-manga", "channel-art", "channel-topic"}
@@ -20,8 +21,9 @@ func TestDesktopIconAssets(t *testing.T) {
 		}
 	}
 
-	// every name resolves to a non-empty 24x24 svg body.
-	for _, n := range names {
+	// every name (the five desktop icons + the two family icons) resolves to a
+	// non-empty 24x24 svg body.
+	for _, n := range append(append([]string{}, want...), "channel-actor", "channel-role") {
 		body, ok := IconSVG(n)
 		if !ok {
 			t.Fatalf("IconSVG(%q) = not found", n)
@@ -42,10 +44,10 @@ func TestDesktopIconAssets(t *testing.T) {
 		t.Fatal("IconSVG(nope) must report false")
 	}
 
-	// exactly five embedded .svg assets, in sorted path order.
+	// seven embedded .svg assets (5 desktop + actor + role), in sorted order.
 	paths := IconPaths()
-	if len(paths) != 5 {
-		t.Fatalf("IconPaths() = %v, want 5 entries", paths)
+	if len(paths) != 7 {
+		t.Fatalf("IconPaths() = %v, want 7 entries", paths)
 	}
 	for _, p := range paths {
 		if !strings.HasPrefix(p, "icons/channel-") || !strings.HasSuffix(p, ".svg") {

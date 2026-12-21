@@ -6,12 +6,13 @@ import (
 	"strings"
 )
 
-// iconFS embeds the five img-mode desktop icon .svg files (channel-hot /
-// channel-rank / channel-manga / channel-art / channel-topic) referenced by
-// template.html via <img src="path_tpl + page-builder-components/channel_strip/
-// icons/<name>.svg">. The four inline fragments (channel-live / channel-gbook /
-// channel-map / chevron-down) are already inlined in template.html and are not
-// part of this catalog. The bytes are byte-faithful copies of the v11
+// iconFS embeds the seven channel_strip .svg files: the five img-mode desktop
+// icons (channel-hot / channel-rank / channel-manga / channel-art /
+// channel-topic) referenced by template.html via <img src>, plus the two family
+// icons (channel-actor / channel-role) that complete the v11 channel_strip
+// icon set. The four inline fragments (channel-live / channel-gbook /
+// channel-map / chevron-down) are inlined in template.html and have no .svg
+// serving need. The bytes are byte-faithful copies of the v11
 // page-builder-kit/components/chrome/channel_strip/icons/*.svg files.
 //
 //go:embed icons/*.svg

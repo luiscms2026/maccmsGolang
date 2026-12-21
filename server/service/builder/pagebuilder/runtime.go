@@ -12,9 +12,10 @@ import (
 // synthetic rows. Each returned TypeRow must carry its resolved URL
 // (v11 mac_url_type(t)), so this resolver stays free of URL-rule concerns.
 type CategoryResolver interface {
-	// TypesByIDs resolves mac_type({ids, mid:1, num:0}).list: the type rows for
-	// the requested ids, filtered to the given mid, preserving the requested id
-	// order.
+	// TypesByIDs resolves mac_type({ids, num:0}).list: the type rows for the
+	// requested ids, preserving the requested id order. v11 macType for explicit
+	// ids is cross-module (issue #1612), so the mid argument is accepted but the
+	// resolver ignores it as a filter.
 	TypesByIDs(ctx context.Context, ids []int, mid int) ([]channelstrip.TypeRow, error)
 	// TopTypes resolves mac_top_types(mid, limit): the top-level (pid=0) type
 	// rows of mid, limited to the newest `limit` rows.
@@ -44,6 +45,8 @@ func ResolveChannelStripRuntime(ctx context.Context, block map[string]any, theme
 
 	var types []channelstrip.TypeRow
 	if len(ids) > 0 && categories != nil {
+		// v11 mac_type for explicit ids is cross-module (issue #1612): the mid
+		// argument is accepted for API stability but the resolver ignores it.
 		types, err = categories.TypesByIDs(ctx, ids, 1)
 		if err != nil {
 			return ChannelStripRuntime{}, err
