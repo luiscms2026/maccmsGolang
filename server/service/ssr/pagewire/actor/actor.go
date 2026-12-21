@@ -170,7 +170,7 @@ func (r *Resolver) list(ctx context.Context, site *resolve.Site, lang string, re
 
 	data, err := r.actor.List(ctx, lang, query, showToken)
 	if err != nil {
-		return mapActorError(err)
+		return r.mapActorError(err, site, lang)
 	}
 	return resolve.Result{
 		Kind:     resolve.KindMiss,
@@ -190,7 +190,7 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 
 	data, err := r.actor.Detail(ctx, lang, id, identity)
 	if err != nil {
-		return mapActorError(err)
+		return r.mapActorError(err, site, lang)
 	}
 	var typeID int64
 	var actorID int64
@@ -377,7 +377,11 @@ var langTags = map[string]bool{
 // dependency-unavailable (or any other real error) is returned as an error so
 // the HTTP boundary maps it to a controlled 502/503, matching the fail-closed
 // contract.
-func mapActorError(err error) (resolve.Result, error) {
+// mapActorError maps actorpage sentinel errors to a resolve verdict. A
+// dependency-unavailable (or any other real error) is returned as an error so
+// the HTTP boundary maps it to a controlled 502/503, matching the fail-closed
+// contract.
+func (r *Resolver) mapActorError(err error, site *resolve.Site, lang string) (resolve.Result, error) {
 	switch {
 	case errors.Is(err, actorpage.ErrNotFound):
 		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusNotFound}, nil
@@ -388,14 +392,19 @@ func mapActorError(err error) (resolve.Result, error) {
 	case errors.Is(err, actorpage.ErrContentListDisabled):
 		return resolve.Result{Kind: resolve.KindReject, Status: http.StatusForbidden}, nil
 	case errors.Is(err, actorpage.ErrVerificationRequired):
-		// v11 VerifyWall::page: render the verification wall page (200 no-store)
-		// rather than a bare 403. NoStore prevents a licence/cache write, so an
-		// unverified request can never cache the wall and block later verified
-		// requests at the same URL.
+		// v11 VerifyWall::page: render the theme verification wall page (200
+		// no-store) rather than a bare 403. NoStore prevents a licence/cache
+		// write, so an unverified request can never cache the wall and block
+		// later verified requests at the same URL.
 		return resolve.Result{Kind: resolve.KindMiss, NoStore: true, Page: &resolve.Page{
-			Template: "verify",
-			Title:    "验证",
+			Template: r.theme(site) + "/public/verify",
 			Robots:   "noindex,nofollow",
+			Data: resolve.PageData{Verify: &resolve.VerifyData{
+				SiteName:     r.meta.SiteName,
+				Lang:         lang,
+				VerifyType:   "show",
+				VerifyCookie: "mac_verify_show",
+			}},
 		}}, nil
 	default:
 		return resolve.Result{}, err

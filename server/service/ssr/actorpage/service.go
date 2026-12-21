@@ -164,8 +164,10 @@ func (s *Service) List(ctx context.Context, lang string, query map[string][]stri
 		return resolve.ActorData{}, err
 	}
 
-	lqMap := listQueryMap(raw)
-	qs := queryString(lqMap)
+	lqMap := listQueryMap(raw, false)
+	// v11 buildListQueryString uses withPaging=true for the canonical and the
+	// hreflang alternates, so a paged URL keeps its page/per_page (B02).
+	qs := queryString(listQueryMap(raw, true))
 
 	return resolve.ActorData{
 		SiteName:  s.cfg.SiteName,

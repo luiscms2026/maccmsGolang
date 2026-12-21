@@ -26,11 +26,23 @@ type Data struct {
 	Items  []Item     `json:"items,omitempty"`
 	Prev   string     `json:"prev,omitempty"`
 	Next   string     `json:"next,omitempty"`
+	// Verify is the verification-wall page model (v11 VerifyWall::page). It is
+	// non-nil only for the content-list verify wall miss.
+	Verify *VerifyData `json:"verify,omitempty"`
 	// ChannelNav is the pre-rendered channel_strip HTML (site chrome nav),
 	// produced by the server's ChannelNavRenderer and carried verbatim. It is
 	// server-generated markup already escaped by html/template, so it is marked
 	// safe here (not user content).
 	ChannelNav template.HTML `json:"channel_nav,omitempty"`
+}
+
+// VerifyData is the theme verify-wall page model (v11 VerifyWall::page).
+type VerifyData struct {
+	SiteName     string `json:"site_name,omitempty"`
+	Lang         string `json:"lang,omitempty"`
+	VerifyType   string `json:"verify_type,omitempty"`
+	VerifyCookie string `json:"verify_cookie,omitempty"`
+	Title        string `json:"title,omitempty"`
 }
 
 // Item is one entry in a list rendered server-side.

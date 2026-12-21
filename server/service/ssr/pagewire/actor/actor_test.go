@@ -35,6 +35,7 @@ func TestLangFromPath(t *testing.T) {
 }
 
 func TestMapActorError(t *testing.T) {
+	r := New(nil, nil, nil, Meta{SiteName: "测试站", DefaultLang: "zh-Hans"})
 	cases := []struct {
 		err    error
 		status int
@@ -45,17 +46,20 @@ func TestMapActorError(t *testing.T) {
 		{actorpage.ErrContentListDisabled, http.StatusForbidden},
 	}
 	for _, c := range cases {
-		res, err := mapActorError(c.err)
+		res, err := r.mapActorError(c.err, &resolve.Site{Template: "default"}, "zh-Hans")
 		if err != nil || res.Kind != resolve.KindReject || res.Status != c.status {
 			t.Errorf("mapActorError(%v) = (%+v, %v), want reject %d", c.err, res, err, c.status)
 		}
 	}
-	// VerificationRequired renders the verify wall page (miss), not a 403.
-	res, err := mapActorError(actorpage.ErrVerificationRequired)
-	if err != nil || res.Kind != resolve.KindMiss || res.Page == nil || res.Page.Template != "verify" {
-		t.Errorf("mapActorError(VerificationRequired) = (%+v, %v), want miss + verify page", res, err)
+	// VerificationRequired renders the theme verify wall page (miss), not a 403.
+	res, err := r.mapActorError(actorpage.ErrVerificationRequired, &resolve.Site{Template: "default"}, "zh-Hans")
+	if err != nil || res.Kind != resolve.KindMiss || res.Page == nil || res.Page.Template != "default/public/verify" || !res.NoStore {
+		t.Errorf("mapActorError(VerificationRequired) = (%+v, %v), want miss + theme verify page + NoStore", res, err)
 	}
-	if _, err := mapActorError(actorpage.ErrDependencyUnavailable); err == nil {
+	if res.Page.Data.Verify == nil || res.Page.Data.Verify.VerifyType != "show" || res.Page.Data.Verify.VerifyCookie != "mac_verify_show" {
+		t.Errorf("verify data = %+v, want show + mac_verify_show", res.Page.Data.Verify)
+	}
+	if _, err := r.mapActorError(actorpage.ErrDependencyUnavailable, &resolve.Site{Template: "default"}, "zh-Hans"); err == nil {
 		t.Fatalf("dependency_unavailable -> nil error, want a real error (502/503)")
 	}
 }
@@ -290,7 +294,7 @@ func TestResolverListAndDetailIntegration(t *testing.T) {
 	if err != nil || res.Kind != resolve.KindMiss || res.Page == nil {
 		t.Fatalf("list -> (%+v, %v)", res, err)
 	}
-	if res.Page.Template != "default/actor/index" || res.Page.Canonical != "/actor" || res.Page.Data.Actors == nil || len(res.Page.Data.Actors.Items) != 1 {
+	if res.Page.Template != "default/actor/index" || res.Page.Canonical != "/actor?page=1" || res.Page.Data.Actors == nil || len(res.Page.Data.Actors.Items) != 1 {
 		t.Fatalf("list page = %+v", res.Page)
 	}
 

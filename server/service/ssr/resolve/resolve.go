@@ -103,10 +103,23 @@ type PageData struct {
 	Items  []PageItem `json:"items,omitempty"`
 	Prev   string     `json:"prev,omitempty"`
 	Next   string     `json:"next,omitempty"`
+	// Verify is the verification-wall page model (v11 VerifyWall::page). It
+	// is non-nil only for the content-list verify wall miss.
+	Verify *VerifyData `json:"verify,omitempty"`
 	// ChannelNav is the pre-rendered channel_strip HTML (site chrome nav)
 	// produced by the ChannelNavRenderer. It is empty when no renderer is
 	// wired (F00 no-wiring state) or the route carries no channel region.
 	ChannelNav string `json:"channel_nav,omitempty"`
+}
+
+// VerifyData mirrors ssr/internal/page.VerifyData: the theme verify-wall page
+// model (v11 VerifyWall::page: site.name, lang, verify.type, verify.cookie).
+type VerifyData struct {
+	SiteName     string `json:"site_name,omitempty"`
+	Lang         string `json:"lang,omitempty"`
+	VerifyType   string `json:"verify_type,omitempty"`
+	VerifyCookie string `json:"verify_cookie,omitempty"`
+	Title        string `json:"title,omitempty"`
 }
 
 // PageItem mirrors ssr/internal/page.Item.
@@ -181,11 +194,12 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
-	sites    SiteResolver
-	content  ContentResolver
-	chrome   ChannelNavRenderer
-	licenses *LicenseIssuer
-	gate     *cachegate.Gate
+	sites       SiteResolver
+	content     ContentResolver
+	chrome      ChannelNavRenderer
+	licenses    *LicenseIssuer
+	gate        *cachegate.Gate
+	customRoute func(ctx context.Context, path string) (Route, bool, error)
 }
 
 // New returns a Service. A nil provider is treated as its safe default: a nil
@@ -211,6 +225,16 @@ func (s *Service) WithLicenses(l *LicenseIssuer) *Service {
 // page model + licence. Without it every request renders (the F00 behaviour).
 func (s *Service) WithGate(g *cachegate.Gate) *Service {
 	s.gate = g
+	return s
+}
+
+// WithCustomRoute attaches the optional url_rule-aware route fallback (v11
+// Route::miss → UrlRuleDispatch::parseAny). When matchRoute returns unknown,
+// this hook reverse-resolves the path (e.g. a custom url_rule.actor template
+// like /star/{id}.html) into a detail Route so the content resolver can serve
+// it instead of 404ing.
+func (s *Service) WithCustomRoute(fn func(ctx context.Context, path string) (Route, bool, error)) *Service {
+	s.customRoute = fn
 	return s
 }
 
@@ -258,8 +282,19 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	}
 
 	// 5. route gate: unknown paths 404; a bare detail path (no .html suffix)
-	// is redirected to its canonical form before any content is read.
+	// is redirected to its canonical form before any content is read. A custom
+	// url_rule template (Route::miss → parseAny) is reverse-resolved when a
+	// custom-route hook is wired.
 	r, redirect, ok := matchRoute(rest)
+	if !ok && s.customRoute != nil {
+		rr, ok2, rerr := s.customRoute(ctx, rest)
+		if rerr != nil {
+			return Response{}, rerr
+		}
+		if ok2 {
+			r, ok = rr, true
+		}
+	}
 	if !ok {
 		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}

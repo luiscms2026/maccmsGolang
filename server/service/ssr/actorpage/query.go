@@ -223,13 +223,13 @@ func normalizeV10Params(q rawValues) rawValues {
 	return q
 }
 
-// listQueryMap builds the v11 listQuery(map) — the whitelisted, non-paging,
-// scalar, non-empty query params in key-sorted order. It is the canonical
-// query-string source and the filter/pager link carrier.
-func listQueryMap(q rawValues) map[string]string {
+// listQueryMap builds the v11 listQuery(map) — the whitelisted, non-empty
+// scalar query params in key order. withPaging=false drops page/per_page (the
+// filter bar); withPaging=true keeps them (the canonical/alternates).
+func listQueryMap(q rawValues, withPaging bool) map[string]string {
 	out := make(map[string]string)
 	for _, k := range pageQueryKeys {
-		if pagingKeys[k] {
+		if !withPaging && pagingKeys[k] {
 			continue
 		}
 		if v, ok := q[k]; ok && v != "" {

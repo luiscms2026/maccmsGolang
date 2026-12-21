@@ -169,6 +169,13 @@ func matchRoute(path string) (Route, string, bool) {
 	}
 	r := Route{Kind: kind, ID: id}
 	if bare {
+		// v11 gives actor (and role/topic/website/live) an explicit `:id` route
+		// that serves the bare numeric path with 200 (the canonical stays the
+		// url_rule .html form); only the legacy detail kinds keep the 301
+		// redirect to canonical.
+		if kind == "actor" {
+			return r, "", true
+		}
 		return r, "/" + kind + "/" + id + ".html", true
 	}
 	return r, "", true

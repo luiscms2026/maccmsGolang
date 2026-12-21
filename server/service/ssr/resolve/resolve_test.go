@@ -54,6 +54,7 @@ func TestD05(t *testing.T) {
 	t.Run("reject_detail_without_data", testRejectDetailWithoutData)
 	t.Run("host_normalized_before_site_lookup", testHostNormalizedBeforeSiteLookup)
 	t.Run("nil_providers_degrade_to_synthetic_home", testNilProvidersDegradeToSyntheticHome)
+	t.Run("custom_route_hook_reverse_resolves", testCustomRouteHook)
 	t.Run("http_endpoint_real_roundtrip", testHTTPEndpointRoundtrip)
 	t.Run("http_endpoint_provider_error_controlled_502", testHTTPEndpointProviderError)
 }
@@ -358,6 +359,34 @@ func testNilProvidersDegradeToSyntheticHome(t *testing.T) {
 	}
 	if resp.Kind != KindMiss || resp.Page == nil || resp.Page.Title != syntheticTitle {
 		t.Fatalf("nil providers must yield the synthetic home, got kind=%q page=%v", resp.Kind, resp.Page)
+	}
+}
+
+// testCustomRouteHook locks P1-3: a path unknown to matchRoute (a custom
+// url_rule.actor template) is reverse-resolved by the custom-route hook and
+// reaches the content resolver instead of 404ing.
+func testCustomRouteHook(t *testing.T) {
+	content := &fakeContentResolver{fn: func(_ context.Context, _ *Site, r Route, _ Request) (Result, error) {
+		if r.Kind != "actor" || r.ID != "1" {
+			t.Fatalf("content resolver route = %+v, want actor/1", r)
+		}
+		return Result{Kind: KindMiss, Page: &Page{Template: "page.html"}}, nil
+	}}
+	s := New(fakeSiteResolver{fn: func(_ context.Context, _ string) (*Site, error) {
+		return publishedSite(), nil
+	}}, content).WithCustomRoute(func(_ context.Context, path string) (Route, bool, error) {
+		if path == "/star/1.html" {
+			return Route{Kind: "actor", ID: "1"}, true, nil
+		}
+		return Route{}, false, nil
+	})
+
+	resp, err := s.Resolve(context.Background(), Request{Method: http.MethodGet, Host: "main.example", Path: "/star/1.html"})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if resp.Kind != KindMiss || resp.Page == nil {
+		t.Fatalf("custom route -> (%+v), want miss", resp)
 	}
 }
 

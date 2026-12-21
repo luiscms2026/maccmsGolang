@@ -14,8 +14,11 @@ import (
 
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 	defaultactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/actor"
+	defaultverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-public-verify-twig"
 	kanjuactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/actor"
+	kanjuverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/html-public-verify-twig"
 	luluactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/actor"
+	luluverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-public-verify-twig"
 )
 
 //go:embed templates/*.html
@@ -44,10 +47,60 @@ func Render(w io.Writer, m page.Model) error {
 		return luluactor.RenderIndex(w, m)
 	case "lulu/actor/detail":
 		return luluactor.RenderDetail(w, m)
+	case "default/public/verify":
+		return renderDefaultVerify(w, m)
+	case "kanju/public/verify":
+		return renderKanjuVerify(w, m)
+	case "lulu/public/verify":
+		return renderLuluVerify(w, m)
 	}
 	t := templates.Lookup(m.Template)
 	if t == nil {
 		return fmt.Errorf("%w: %s", ErrUnknownTemplate, m.Template)
 	}
 	return t.Execute(w, m)
+}
+
+// renderDefaultVerify maps the verify-wall model onto the default theme
+// public/verify captcha form (v11 VerifyWall::page).
+func renderDefaultVerify(w io.Writer, m page.Model) error {
+	v := m.Data.Verify
+	if v == nil {
+		v = &page.VerifyData{}
+	}
+	return defaultverify.Render(w, defaultverify.Page{
+		SiteName:     v.SiteName,
+		Lang:         v.Lang,
+		VerifyType:   v.VerifyType,
+		VerifyCookie: v.VerifyCookie,
+	})
+}
+
+// renderKanjuVerify maps the verify-wall model onto the kanju public/verify
+// notice page.
+func renderKanjuVerify(w io.Writer, m page.Model) error {
+	v := m.Data.Verify
+	if v == nil {
+		v = &page.VerifyData{}
+	}
+	return kanjuverify.Render(w, kanjuverify.Page{
+		SiteName: v.SiteName,
+		Lang:     v.Lang,
+		Title:    v.Title,
+	})
+}
+
+// renderLuluVerify maps the verify-wall model onto the lulu public/verify
+// notice page.
+func renderLuluVerify(w io.Writer, m page.Model) error {
+	v := m.Data.Verify
+	if v == nil {
+		v = &page.VerifyData{}
+	}
+	return luluverify.Render(w, luluverify.Page{
+		SiteName:  v.SiteName,
+		Lang:      v.Lang,
+		Title:     v.Title,
+		PageTitle: v.Title,
+	})
 }

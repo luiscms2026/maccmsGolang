@@ -118,7 +118,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	// MOD01 actor browsing: compose the actor resolver with the home/vod
 	// resolver. The actor resolver fails closed (503) when its permission or
 	// show-wall boundary is not wired; the plain list still works.
-	actorResolver, err := newActorResolver(db, valkey, prefix, snapshot)
+	actorResolver, urls, err := newActorResolver(db, valkey, prefix, snapshot)
 	if err != nil {
 		return nil, fmt.Errorf("pagewire: wire actor resolver: %w", err)
 	}
@@ -133,7 +133,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		// (the same storage.ObjectStore the themedesign.Service writes through).
 		Pages:     resolve.HomePageTree{},
 		Published: resolve.NewPublishedChromeReader(objectStore),
-	})
+	}).WithCustomRoute(actorCustomRoute(urls))
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
 			// The actor list filter keys (v11 ActorPublicService::PAGE_QUERY_KEYS
@@ -478,10 +478,10 @@ func memberTokenSource(req resolve.Request) string { return req.MemberToken }
 // content-list ShowGate, the member-auth IdentityResolver and the url_rule
 // service. A nil valkey degrades the show gate (verify on -> fail closed) and
 // the member identity (guest only); the plain actor list still works.
-func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot) (resolve.ContentResolver, error) {
+func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot) (resolve.ContentResolver, *urlrule.Service, error) {
 	cfg, err := actorwire.LoadConfig(context.Background(), db)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
@@ -517,7 +517,40 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 		ActorName:    seoName,
 		ActorKey:     seoKey,
 		ActorDes:     seoDes,
-	}), nil
+	}), urls, nil
+}
+
+// actorCustomRoute reverse-resolves a custom url_rule.actor template path (v11
+// Route::miss → UrlRuleDispatch::parseAny) into an actor detail Route. It only
+// matches the actor kind (MOD01); other custom-template kinds remain 404 until
+// their resolvers wire their own hook.
+func actorCustomRoute(urls *urlrule.Service) func(ctx context.Context, path string) (resolve.Route, bool, error) {
+	if urls == nil {
+		return nil
+	}
+	return func(ctx context.Context, path string) (resolve.Route, bool, error) {
+		res, err := urls.Parse(ctx, path)
+		if err != nil || res.Kind != urlrule.KindActor {
+			return resolve.Route{}, false, nil
+		}
+		raw, ok := res.Params["id"]
+		if !ok {
+			return resolve.Route{}, false, nil
+		}
+		var idStr string
+		switch v := raw.(type) {
+		case int64:
+			idStr = strconv.FormatInt(v, 10)
+		case string:
+			idStr = v
+		default:
+			return resolve.Route{}, false, nil
+		}
+		if idStr == "" {
+			return resolve.Route{}, false, nil
+		}
+		return resolve.Route{Kind: "actor", ID: idStr}, true, nil
+	}
 }
 
 // loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the

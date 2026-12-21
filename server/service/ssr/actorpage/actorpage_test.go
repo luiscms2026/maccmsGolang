@@ -300,11 +300,11 @@ func TestListI18nOverlay(t *testing.T) {
 	if len(data.Items) != 1 || data.Items[0].Name != "Zhang San" || data.Items[0].Alias != "ZS" || data.Items[0].Blurb != "English blurb" {
 		t.Fatalf("en items = %+v, want translated name/alias/blurb", data.Items)
 	}
-	if len(data.Alternates) != 2 || data.Alternates[0].Lang != "zh-Hans" || data.Alternates[0].Href != "/actor" {
-		t.Fatalf("alternates = %+v, want zh-Hans /actor and en /en/actor", data.Alternates)
+	if len(data.Alternates) != 2 || data.Alternates[0].Lang != "zh-Hans" || data.Alternates[0].Href != "/actor?per_page=10" {
+		t.Fatalf("alternates = %+v, want zh-Hans /actor?per_page=10 and en /en/actor?per_page=10", data.Alternates)
 	}
-	if data.Alternates[1].Lang != "en" || data.Alternates[1].Href != "/en/actor" {
-		t.Fatalf("alternates[1] = %+v, want en /en/actor", data.Alternates[1])
+	if data.Alternates[1].Lang != "en" || data.Alternates[1].Href != "/en/actor?per_page=10" {
+		t.Fatalf("alternates[1] = %+v, want en /en/actor?per_page=10", data.Alternates[1])
 	}
 }
 
