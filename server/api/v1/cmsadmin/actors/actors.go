@@ -599,11 +599,11 @@ func (a *ActorsApi) parseListQuery(c *gin.Context) (actorsvc.Filter, actorsvc.Qu
 		f.Level = &n8
 	}
 	if v, present := raw["pic"]; present {
-		if v[0] != "empty" {
+		if v[0] != "empty" && v[0] != "external" && v[0] != "sync_failed" {
 			a.invalid(c)
 			return f, q, false
 		}
-		s := "empty"
+		s := v[0]
 		f.Pic = &s
 	}
 	if v, present := raw["wd"]; present {

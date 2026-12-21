@@ -47,7 +47,7 @@ func NewProductionActorsApi(db *gorm.DB, resolver ActorResolver, invalidator wri
 	manager := actorsvc.NewManager(
 		actorsvc.NewGormStore(db),
 		actorsvc.WithTypes(actorsvc.NewTypeLookup(db)),
-		actorsvc.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, nil, maxLen) }),
+		actorsvc.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, taxonomy.PinyinTable(), maxLen) }),
 		actorsvc.WithPurify(gbook.FilterXss),
 		actorsvc.WithTaxonomy(actorsvc.NewGormTaxonomyWriter(db)),
 		actorsvc.WithInvalidator(invalidator),

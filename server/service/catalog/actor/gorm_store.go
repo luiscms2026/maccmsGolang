@@ -180,8 +180,21 @@ func applyFilter(db *gorm.DB, f Filter) *gorm.DB {
 	if f.Level != nil {
 		db = db.Where("level = ?", *f.Level)
 	}
-	if f.Pic != nil && *f.Pic == "empty" {
-		db = db.Where("pic = ''")
+	if f.Pic != nil {
+		switch *f.Pic {
+		case "empty":
+			db = db.Where("pic = ''")
+		case "external":
+			// v11 ActorService: pic LIKE 'http://%' OR pic LIKE 'https://%'
+			// (the disk-image-cleaner own-disk exclusion is cross-domain and
+			// not wired here).
+			db = db.Where("(pic LIKE 'http://%' OR pic LIKE 'https://%')")
+		case "sync_failed":
+			// v11 ActorService: EXISTS image_sync_failure (mid=8, rid=actor.id,
+			// field='pic'). The table is D15-provided; on a fresh install without
+			// it this filter fails closed at query time rather than lying.
+			db = db.Where("EXISTS (SELECT 1 FROM image_sync_failure f WHERE f.mid = 8 AND f.rid = actor.id AND f.field = 'pic')")
+		}
 	}
 	if f.Wd != nil && *f.Wd != "" {
 		w := "%" + escapeLike(*f.Wd) + "%"

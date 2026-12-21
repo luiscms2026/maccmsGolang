@@ -293,9 +293,12 @@ func (a actorWriteInvalidator) BumpDomain(ctx context.Context, domain string) er
 	if a.valkey == nil {
 		return nil
 	}
-	key := "cachever:" + domain
-	// v11 CacheKey::bumpDomain: SETNX 1 then INCR, so the first bump from a
-	// missing key yields 2 (never colliding with the baseline 1).
+	// The Go actor browse reads the DB directly (no data cache), so the only
+	// version the page-cache CAS consumes is cachever:page (pagewire's
+	// contentVersionKey). Bump it (SETNX 1 + INCR) so that after the tag
+	// invalidation deletes an actor page, the next render carries a HIGHER
+	// version and the write-back is not rejected by the retained :v marker.
+	key := "cachever:page"
 	if err := a.valkey.SetNX(ctx, key, "1", 0).Err(); err != nil {
 		return err
 	}

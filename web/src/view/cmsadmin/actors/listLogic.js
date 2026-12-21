@@ -33,10 +33,9 @@ export const TYPE_ID_MAX = 65535
 // `wd` max length in characters (ActorListFilter::stringOrNull(wd, 100)).
 export const WD_MAX_LENGTH = 100
 
-// `pic` filter enum. Only `empty` is wired by the actor slice; `external` /
-// `sync_failed` need the disk image cleaner / image_sync_failure cross-domain
-// wiring and are rejected by the backend (422) until the integrator lands them.
-export const PIC_OPTIONS = Object.freeze(['empty'])
+// `pic` filter enum (ActorListFilter). `external` and `sync_failed` map to the
+// v11 http(s) prefix and image_sync_failure EXISTS filters.
+export const PIC_OPTIONS = Object.freeze(['empty', 'external', 'sync_failed'])
 
 // ---- Filter field descriptors (ActorListFilter::ALLOWED_KEYS) -----------------
 
@@ -370,7 +369,7 @@ export function statusLabel(status) {
 }
 
 export function picLabel(pic) {
-  const map = { empty: '无图' }
+  const map = { empty: '无图', external: '外链图', sync_failed: '同步失败' }
   return map[pic] || pic
 }
 

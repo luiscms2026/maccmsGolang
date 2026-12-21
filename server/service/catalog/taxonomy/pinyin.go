@@ -1,9 +1,48 @@
 package taxonomy
 
 import (
+	_ "embed"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
+
+//go:embed pinyin.dat
+var pinyinData string
+
+// pinyinOnce guards the lazy build of the char -> syllable table.
+var pinyinOnce sync.Once
+var pinyinTable map[rune]string
+
+// PinyinTable returns the char -> pinyin-syllable table parsed from the v11
+// resources/pinyin/pinyin.dat resource (each `syllable:a,b,c|…` group maps every
+// listed rune to its syllable). It is lazily built once and shared. A parse
+// failure yields an empty table (Pinyin then drops non-ASCII runes, as before).
+func PinyinTable() map[rune]string {
+	pinyinOnce.Do(func() {
+		pinyinTable = parsePinyin(pinyinData)
+	})
+	return pinyinTable
+}
+
+// parsePinyin parses the v11 pinyin.dat text: `syllable:char,char,…|…`.
+func parsePinyin(data string) map[rune]string {
+	table := make(map[rune]string)
+	for _, group := range strings.Split(data, "|") {
+		colon := strings.IndexByte(group, ':')
+		if colon < 0 {
+			continue
+		}
+		syl := group[:colon]
+		for _, r := range group[colon+1:] {
+			if r == ',' {
+				continue
+			}
+			table[r] = syl
+		}
+	}
+	return table
+}
 
 // Pinyin mirrors v10 Pinyin::get(text, maxLen) with retFormat "all"
 // (app/common/util/Pinyin.php:get). It walks the trimmed text rune by rune:

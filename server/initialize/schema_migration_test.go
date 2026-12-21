@@ -30,6 +30,7 @@ import (
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
 	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
+	usergroupschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
 	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
@@ -95,6 +96,8 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, alertrule.Migrations()...)
 	want = append(want, aithread.Migrations()...)
 	want = append(want, airesponsefeedback.Migrations()...)
+	want = append(want, usergroupschema.Migrations()...)
+	want = append(want, seedDefaultUserGroups())
 	want = append(want, vodschema.Migrations()...)
 	want = append(want, vodi18n.Migrations()...)
 	want = append(want, roleschema.Migrations()...)

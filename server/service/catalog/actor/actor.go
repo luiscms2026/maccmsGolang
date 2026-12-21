@@ -701,6 +701,9 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 		if err := m.writeTaxonomy(ctx, created.ID, in.Tags, in.Classes, i18nRows); err != nil {
 			return nil, err
 		}
+		if err := m.readTaxonomy(ctx, created); err != nil {
+			return nil, err
+		}
 		m.afterWrite(ctx, created.ID, created.TypeID)
 		return created, nil
 	}
@@ -721,8 +724,26 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	if err := m.writeTaxonomy(ctx, updated.ID, in.Tags, in.Classes, i18nRows); err != nil {
 		return nil, err
 	}
+	if err := m.readTaxonomy(ctx, updated); err != nil {
+		return nil, err
+	}
 	m.afterWrite(ctx, updated.ID, updated.TypeID)
 	return updated, nil
+}
+
+// readTaxonomy reads the persisted tags/classes/i18n back into a returned actor
+// row (v11 ActorService::save returns detail($actorId), so the write response
+// already carries the resolved taxonomy rather than an empty projection).
+func (m *Manager) readTaxonomy(ctx context.Context, a *Actor) error {
+	if m.taxonomyReader == nil {
+		return nil
+	}
+	tags, classes, i18n, err := m.taxonomyReader.ReadActorTaxonomy(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	a.Tags, a.Classes, a.I18n = tags, classes, i18n
+	return nil
 }
 
 // writeTaxonomy writes the actor's tags/classes/i18n after the row is persisted

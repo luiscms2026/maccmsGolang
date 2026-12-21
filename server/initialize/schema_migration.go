@@ -52,6 +52,7 @@ import (
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
 	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
+	usergroupschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
 	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
@@ -145,6 +146,11 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, alertrule.Migrations()...)
 	ms = append(ms, aithread.Migrations()...)
 	ms = append(ms, airesponsefeedback.Migrations()...)
+	// MOD01 演员详情权限依赖 D08 会员组表 user_group（游客/默认会员/VIP 三组），
+	// 否则全新安装下 AllowDetail 读 user_group 直接 1146、游客组未定义恒 403。
+	// 版本 20261016118103/…04 紧随 airesponsefeedback（…18102）、早于 vod。
+	ms = append(ms, usergroupschema.Migrations()...)
+	ms = append(ms, seedDefaultUserGroups())
 	// MOD01 演员详情「代表作品」关联影片依赖 D02 vod 主表 + 译文（版本严格递增，
 	// 紧接现有最高版本、早于 role/role_i18n/vod_person）。
 	ms = append(ms, vodschema.Migrations()...)
@@ -155,6 +161,29 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, rolei18n.Migrations()...)
 	ms = append(ms, vodperson.Migrations()...)
 	return ms
+}
+
+// seedDefaultUserGroups returns the idempotent data migration that inserts the
+// three factory user_group rows (v11 DefaultUserGroupSeed + seed migration
+// 20260913000002_seed_default_user_groups.php): id=1 游客 / 2 默认会员 / 3 VIP,
+// all with wildcard type_rules `["*"]` and popedom `{"*":{1..5:true}}` (install
+// = all open, admin tightens later). ON DUPLICATE KEY UPDATE id=id keeps any
+// admin-modified row untouched (never silently overwrite).
+func seedDefaultUserGroups() versionledger.Migration {
+	return versionledger.Migration{
+		Version: 20261016118104,
+		Name:    "seed_default_user_groups",
+		Up: []string{
+			`INSERT INTO user_group (id, name, status, type_rules, popedom, points_day, points_week, points_month, points_year, points_exempt) VALUES
+(1, '游客', 1, '["*"]', '{"*":{"1":true,"2":true,"3":true,"4":true,"5":true}}', 0, 0, 0, 0, 0),
+(2, '默认会员', 1, '["*"]', '{"*":{"1":true,"2":true,"3":true,"4":true,"5":true}}', 0, 0, 0, 0, 0),
+(3, 'VIP', 1, '["*"]', '{"*":{"1":true,"2":true,"3":true,"4":true,"5":true}}', 10, 70, 300, 3600, 1)
+ON DUPLICATE KEY UPDATE id = id`,
+		},
+		Down: []string{
+			`DELETE FROM user_group WHERE id IN (1, 2, 3)`,
+		},
+	}
 }
 
 // runSchemaMigrations 用真实 versionledger.GormStore 应用 migrations。

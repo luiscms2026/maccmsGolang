@@ -144,6 +144,7 @@ var businessMigrationTables = []string{
 	"class", "config", "content_tag", "type", "tag", "content_class",
 	"alert_rule", "ai_thread", "ai_response_feedback",
 	"vod", "vod_i18n", "role", "role_i18n", "vod_person",
+	"user_group",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -183,6 +184,8 @@ func expectedLedger() []ledgerRow {
 		{Version: 20261010074701, Name: "create_alert_rule_table"},
 		{Version: 20261015117801, Name: "create_ai_thread_table"},
 		{Version: 20261016118102, Name: "create_ai_response_feedback_table"},
+		{Version: 20261016118103, Name: "create_user_group_table"},
+		{Version: 20261016118104, Name: "seed_default_user_groups"},
 		{Version: 20261220000003, Name: "create_vod_table"},
 		{Version: 20261220000010, Name: "create_vod_i18n"},
 		{Version: 20261221000001, Name: "create_role_table"},

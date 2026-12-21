@@ -48,6 +48,14 @@ func TestPinyinDropsAsciiSymbols(t *testing.T) {
 	}
 }
 
+// TestPinyinTableTransliteratesChinese locks P1-3: the embedded pinyin.dat
+// table maps common Chinese names to their pinyin (张三 -> zhangsan).
+func TestPinyinTableTransliteratesChinese(t *testing.T) {
+	if got := Pinyin("张三", PinyinTable(), 60); got != "zhangsan" {
+		t.Fatalf("Pinyin(张三) = %q, want zhangsan", got)
+	}
+}
+
 func TestPinyinTableLookup(t *testing.T) {
 	if got := Pinyin("动作片", testTable(), EnMaxLength); got != "dongzuopian" {
 		t.Fatalf("Pinyin(动作片) = %q, want %q", got, "dongzuopian")

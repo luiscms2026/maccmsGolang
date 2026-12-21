@@ -37,6 +37,7 @@ import (
 	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
 	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
 	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
+	usergroupschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
 	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
@@ -215,6 +216,7 @@ func businessMigrationPackages() []versionledger.Migration {
 	ms = append(ms, alertrule.Migrations()...)
 	ms = append(ms, aithread.Migrations()...)
 	ms = append(ms, airesponsefeedback.Migrations()...)
+	ms = append(ms, usergroupschema.Migrations()...)
 	ms = append(ms, vodschema.Migrations()...)
 	ms = append(ms, vodi18n.Migrations()...)
 	ms = append(ms, roleschema.Migrations()...)

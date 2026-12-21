@@ -285,7 +285,7 @@ func TestListRejectsUnknownQueryKey(t *testing.T) {
 
 func TestListRejectsUnsupportedPicFilter(t *testing.T) {
 	h := newHarness(nil, nil)
-	w, env := do(t, h.router, http.MethodGet, "/admin/actors?pic=external", "")
+	w, env := do(t, h.router, http.MethodGet, "/admin/actors?pic=bogus", "")
 	if w.Code != http.StatusUnprocessableEntity || errData(env) != "validation_failed" {
 		t.Fatalf("got %d/%q, want 422/validation_failed", w.Code, errData(env))
 	}
