@@ -141,6 +141,10 @@
 //   - the actor_detail runtime entry (PB27, actor_detail.go): the page-tree ->
 //     typed-props -> HTML bridge for the actor detail block (ActorDetailProps
 //     / RenderActorDetail / RenderActorDetailPage), reusing the actordetail
+//     component;
+//   - the art_detail runtime entry (PB28, art_detail.go): the page-tree ->
+//     typed-props -> HTML bridge for the article detail block (ArtDetailProps
+//     / RenderArtDetail / RenderArtDetailPage), reusing the artdetailtemplate
 //     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
