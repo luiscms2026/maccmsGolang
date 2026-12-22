@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" aria-label="{{.BackLabel}}">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover"{{if .CoverStyleAttr}} style="{{.CoverStyleAttr}}"{{end}}>
+      {{if .Vod.Poster}}<img src="{{.Vod.Poster}}" alt="{{.Vod.Title}}" loading="lazy" decoding="async">{{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Vod.Title}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.Vod.Title}}</h1>
+      {{if .Vod.Remarks}}<span class="k-lcard__tag">{{.Vod.Remarks}}</span>{{end}}
+      {{if .Vod.TagList}}<p class="k-detail__tags">{{range .Vod.TagList}}<span>{{.}}</span>{{end}}</p>{{end}}
+      {{if .Vod.Meta}}<p class="k-detail__sub">{{.Vod.Meta}}</p>{{end}}
+      {{if .Vod.Subtext}}<p class="k-detail__sub">{{.Vod.Subtext}}</p>{{end}}
+      {{if .Vod.Content}}<div class="k-detail__content">{{.Vod.Content}}</div>{{end}}
+    </div>
+  </div>
+</div>
+</body>
+</html>
