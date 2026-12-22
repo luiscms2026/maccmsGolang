@@ -55,7 +55,11 @@
 //     typed-props -> Resolved bridge for the site_header region block
 //     (SiteNavProps / ResolveSiteNav / RenderSiteNav), reusing the sitenav
 //     resolver; the actual header markup is delegated to the site_header_bar
-//     fragment seam (not owned here).
+//     fragment seam (not owned here);
+//   - the header_decor runtime entry (PB06, header_decor.go): the page-tree ->
+//     typed-props -> HTML bridge for the hero region block
+//     (HeaderDecorProps / ResolveHeaderDecor / RenderHeaderDecor), reusing the
+//     headerdecor component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
