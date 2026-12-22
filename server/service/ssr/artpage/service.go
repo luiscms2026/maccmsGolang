@@ -220,7 +220,7 @@ func (s *Service) Channel(ctx context.Context, lang string, filter NovelFilter, 
 		return ArtData{}, err
 	}
 
-	root, items, err := s.channelTypeProjection(ctx, types, identity)
+	root, items, err := s.channelTypeProjection(ctx, types, lang, identity)
 	if err != nil {
 		return ArtData{}, err
 	}
@@ -507,9 +507,27 @@ func (s *Service) hiddenTypeIDs(ctx context.Context, identity Identity) ([]int32
 
 // channelTypeProjection builds the first root category and the category chips
 // from the enabled art types, applying the list permission when wired.
-func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, identity Identity) (*TypeRef, []TypeItem, error) {
+func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, lang string, identity Identity) (*TypeRef, []TypeItem, error) {
 	if len(types) == 0 {
 		return nil, nil, nil
+	}
+
+	// Batch-load the type_i18n names for the non-default language.
+	i18nByName := map[uint16]string{}
+	if lang != s.cfg.defaultLang() {
+		ids := make([]uint16, 0, len(types))
+		for _, t := range types {
+			ids = append(ids, t.ID)
+		}
+		var trs []typeI18nRow
+		if err := s.db.WithContext(ctx).Table("type_i18n").
+			Select("type_id", "lang", "name").
+			Where("type_id IN ? AND lang = ?", ids, lang).
+			Find(&trs).Error; err == nil {
+			for _, tr := range trs {
+				i18nByName[tr.TypeID] = tr.Name
+			}
+		}
 	}
 
 	// First top-level type is the root.
@@ -522,7 +540,7 @@ func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, id
 			topIDs[t.ID] = true
 			topOrder = append(topOrder, t.ID)
 			if root == nil {
-				r := typeRefFromRow(t, typeI18nRow{})
+				r := typeRefFromRow(t, typeI18nRow{TypeID: t.ID, Name: i18nByName[t.ID]})
 				root = &r
 			}
 		} else {
@@ -550,7 +568,7 @@ func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, id
 			if !s.listAllowed(ctx, identity, int32(c.ID)) {
 				continue
 			}
-			item := TypeItem{ID: int64(c.ID), En: c.En, Name: c.Name}
+			item := TypeItem{ID: int64(c.ID), En: c.En, Name: overlay(i18nByName[c.ID], c.Name)}
 			item.URL, _ = s.buildTypePath(ctx, c.En)
 			// Per-category latest rail (v11 type_items[].items, lulu renders it).
 			rail, err := s.List(ctx, s.cfg.defaultLang(), map[string][]string{
