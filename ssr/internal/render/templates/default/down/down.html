@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .MetaKeywords}}<meta name="keywords" content="{{.MetaKeywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+<meta property="og:type" content="video.other">
+{{if .Vod.Name}}<meta property="og:title" content="{{.Vod.Name}}">{{end}}
+{{if .MetaDescription}}<meta property="og:description" content="{{.MetaDescription}}">{{end}}
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Pic}}<meta property="og:image" content="{{.Vod.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+{{if .Vod.Name}}<meta name="twitter:title" content="{{.Vod.Name}}">{{end}}
+{{if .Vod.Pic}}<meta name="twitter:image" content="{{.Vod.Pic}}">{{end}}
+</head>
+<body class="down-page-body">
+<div class="container">
+
+{{if .HasError}}
+<div class="no-data mac-down-error" role="alert">
+  <div class="nodata-img"></div>
+  <p class="nodata-txt">{{.Error}}</p>
+</div>
+{{else}}
+
+<div class="left_row fl">
+  <div class="pannel clearfix" id="downlist">
+    <div class="down_vodl">
+      {{if .Vod.Pic}}<img src="{{.Vod.Pic}}" alt="{{.Vod.Name}}" loading="lazy">{{end}}
+    </div>
+    <div class="down_vodr">
+      <div class="pannel_head down_title clearfix">
+        <h2 class="title fl">{{.Vod.Name}}</h2>
+        <span class="fl">下载</span>
+      </div>
+      <div class="down_context cblock ma_bottom">
+        <p class="date fl">
+          {{if gt .Vod.Score 0.0}}<span class="text_score">{{printf "%.1f" .Vod.Score}}</span><span class="split_line"></span>{{end}}
+          {{if .Vod.Year}}<span class="text_muted hidden_xs">年份：</span>{{.Vod.Year}}<span class="split_line"></span>{{end}}
+          {{if .Vod.Area}}<span class="text_muted hidden_xs">地区：</span>{{.Vod.Area}}<span class="split_line"></span>{{end}}
+          {{if .TypeName}}<span class="text_muted hidden_xs">类型：</span>{{.TypeName}}{{end}}
+        </p>
+        {{if .Vod.PlayURL}}<a class="bo_tip fr" href="{{.Vod.PlayURL}}">播放</a>{{end}}
+      </div>
+    </div>
+  </div>
+
+  {{if .Gate.IsClosed}}
+  <div class="pannel clearfix">
+    <div class="pannel_head clearfix"><h3 class="title">下载列表</h3></div>
+    <h3 class="down_tips_text">{{.Gate.CopyrightOr}}</h3>
+  </div>
+  {{else if .Gate.IsEmbed}}
+  <div class="pannel clearfix">
+    <div class="pannel_head clearfix"><h3 class="title">下载列表</h3></div>
+    {{if .Gate.DownerURL}}<iframe name="downer_if" src="{{.Gate.DownerURL}}" style="width:100%;height:420px;border:0;" scrolling="auto"></iframe>{{end}}
+  </div>
+  {{else if .Gate.IsLocked}}
+  <div class="pannel clearfix down-popedom-gate">
+    <div class="pannel_head clearfix down-pannel-head"><h3 class="title">下载列表</h3></div>
+    <div class="popedom-play-gate-wrap">
+      <p class="lock_tips__title">这部分内容需要会员才能观看哦～</p>
+      {{if gt .Gate.Points 0}}
+      <p class="lock_tips__points">可选选择金币单次购买（{{.Gate.Points}}金币）</p>
+      <div class="lock_tips__actions"><a class="lock-buy" href="/user/index">确认购买</a><a class="lock-upgrade" href="/user/upgrade">升级会员</a></div>
+      {{else}}
+      <p class="lock_tips__upgrade">本内容需会员观看，请升级会员后即可观看</p>
+      <div class="lock_tips__actions"><a class="lock-upgrade" href="/user/upgrade">升级会员</a></div>
+      {{end}}
+    </div>
+  </div>
+  {{else}}
+  {{range $src := .DownSources}}
+  <div class="pannel clearfix">
+    <div class="pannel_head clearfix down-pannel-head">
+      <h3 class="title">{{$src.Name}}</h3>
+    </div>
+    <div class="down_list">
+      <ul>
+        {{range .Episodes}}
+        {{if .Locked}}
+        <li class="is-locked">
+          <p><strong class="down_part_name"><span class="filename">{{.Name}}</span></strong><span class="down-locked-hint">未解锁</span></p>
+        </li>
+        {{else if .SafeURL}}
+        <li{{if and (eq .NID $.Episode.NID) (eq $src.SID $.Source.SID)}} class="active"{{end}}>
+          <p><strong class="down_part_name"><span class="filename">{{.Name}}</span></strong></p>
+          <a href="{{.SafeURL}}" class="btn_bd btnd" rel="nofollow noopener" target="_blank">本地下载</a>
+        </li>
+        {{end}}
+        {{end}}
+      </ul>
+    </div>
+  </div>
+  {{end}}
+  {{end}}
+
+  {{if .Vod.Content}}
+  <div class="pannel clearfix" id="desc">
+    <div class="pannel_head clearfix"><h3 class="title">剧情介绍</h3></div>
+    <div class="content_desc context clearfix"><span>{{.Vod.Content}}</span></div>
+  </div>
+  {{end}}
+
+  <div class="pannel clearfix">
+    <div class="pannel_head clearfix"><h3 class="title">上下集</h3></div>
+    <div class="play_nav clearfix">
+      {{if .HasPrev}}<a class="fl" href="{{.EpisodeURL .Source.SID .Prev.NID}}">&laquo; 上一集：{{.Prev.Name}}</a>{{else}}<span class="fl text_muted">已是第一集</span>{{end}}
+      {{if .HasNext}}<a class="fr" href="{{.EpisodeURL .Source.SID .Next.NID}}">下一集：{{.Next.Name}} &raquo;</a>{{else}}<span class="fr text_muted">已是最后一集</span>{{end}}
+    </div>
+  </div>
+
+  {{if .DownSources}}
+  <div class="pannel clearfix">
+    <div class="pannel_head clearfix"><h3 class="title">全部下载线路</h3></div>
+    <div class="tabs playlist">
+      <div class="wrapper_fl xl">
+        <ul class="title_nav">
+          {{range .DownSources}}
+          <li class="tab-play{{if eq .SID $.Source.SID}} active{{end}}">
+            <a href="{{$.EpisodeURL .SID 1}}">{{.Name}}</a>
+          </li>
+          {{end}}
+        </ul>
+      </div>
+      {{range $src := .DownSources}}
+      <div class="content{{if eq $src.SID $.Source.SID}} show{{end}}">
+        <ul class="content_playlist list_scroll">
+          {{range .Episodes}}
+          <li{{if and (eq .NID $.Episode.NID) (eq $src.SID $.Source.SID)}} class="active"{{end}}><a href="{{$.EpisodeURL $src.SID .NID}}">{{.Name}}</a></li>
+          {{end}}
+        </ul>
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{end}}
+
+</div>
+{{end}}
+</div>
+</body>
+</html>
