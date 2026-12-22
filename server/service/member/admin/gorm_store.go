@@ -217,6 +217,46 @@ func (g *GormStore) UpdateStatus(ctx context.Context, id uint32, status uint8) e
 		Exec(`UPDATE user SET status = ?, updated_at = ? WHERE id = ?`, status, now, id).Error
 }
 
+// NameTakenExcluding implements MemberStore.
+func (g *GormStore) NameTakenExcluding(ctx context.Context, name string, excludeID uint32) (bool, error) {
+	var count int64
+	err := g.db.WithContext(ctx).Table("user").
+		Where("name = ? AND id <> ?", name, excludeID).Count(&count).Error
+	return count > 0, err
+}
+
+// UpdateProfile implements MemberStore: writes only the submitted profile
+// fields (+ updated_at), leaving absent fields unchanged (partial update).
+func (g *GormStore) UpdateProfile(ctx context.Context, id uint32, p ProfileFields) error {
+	sets := map[string]any{}
+	if p.Name != nil {
+		sets["name"] = *p.Name
+	}
+	if p.NickName != nil {
+		sets["nick_name"] = *p.NickName
+	}
+	if p.QQ != nil {
+		sets["qq"] = *p.QQ
+	}
+	if p.Email != nil {
+		sets["email"] = *p.Email
+	}
+	if p.Phone != nil {
+		sets["phone"] = *p.Phone
+	}
+	if p.Portrait != nil {
+		sets["portrait"] = *p.Portrait
+	}
+	if p.Question != nil {
+		sets["question"] = *p.Question
+	}
+	if p.Answer != nil {
+		sets["answer"] = *p.Answer
+	}
+	sets["updated_at"] = time.Now().Format(DateTimeLayout)
+	return g.db.WithContext(ctx).Table("user").Where("id = ?", id).Updates(sets).Error
+}
+
 // SetGroups implements MemberStore: it replaces the user's user_group_map rows
 // and (when setVIP) the user's vip_end_at in one transaction (v11
 // AdminUserService::updateGroups).

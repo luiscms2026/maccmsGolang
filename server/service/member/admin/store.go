@@ -158,6 +158,55 @@ func (m *MemoryStore) Create(_ context.Context, u NewUser) (*User, error) {
 	return &cp, nil
 }
 
+// NameTakenExcluding implements MemberStore.
+func (m *MemoryStore) NameTakenExcluding(_ context.Context, name string, excludeID uint32) (bool, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for id, u := range m.users {
+		if id != excludeID && u.Name == name {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// UpdateProfile implements MemberStore: writes only the submitted profile
+// fields (+ updated_at), leaving absent fields unchanged (partial update).
+func (m *MemoryStore) UpdateProfile(_ context.Context, id uint32, p ProfileFields) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[id]
+	if !ok {
+		return nil
+	}
+	if p.Name != nil {
+		u.Name = *p.Name
+	}
+	if p.NickName != nil {
+		u.NickName = *p.NickName
+	}
+	if p.QQ != nil {
+		u.QQ = *p.QQ
+	}
+	if p.Email != nil {
+		u.Email = *p.Email
+	}
+	if p.Phone != nil {
+		u.Phone = *p.Phone
+	}
+	if p.Portrait != nil {
+		u.Portrait = *p.Portrait
+	}
+	if p.Question != nil {
+		u.Question = *p.Question
+	}
+	if p.Answer != nil {
+		u.Answer = *p.Answer
+	}
+	u.UpdatedAt = time.Now().Format(DateTimeLayout)
+	return nil
+}
+
 // UpdateStatus implements MemberStore.
 func (m *MemoryStore) UpdateStatus(_ context.Context, id uint32, status uint8) error {
 	m.mu.Lock()
