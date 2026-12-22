@@ -282,7 +282,11 @@
 //   - the topic_list runtime entry (PB63, topic_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the topic cover grid (TopicListProps /
 //     RenderTopicList / RenderTopicListPage), reusing the topiclist component
-//     (new template package).
+//     (new template package);
+//   - the vod_list runtime entry (PB64, vod_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the video list (VodListProps / RenderVodList
+//     / RenderVodListPage), reusing the vodlist component (new template
+//     package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

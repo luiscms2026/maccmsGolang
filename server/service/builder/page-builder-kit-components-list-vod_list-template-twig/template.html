@@ -1,0 +1,15 @@
+{{- if .IsEmpty}}
+{{.Empty}}
+{{- else if eq .Render "slider"}}
+<div class="{{.CoverCls}}"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>{{.Body}}</div>
+{{.Paging}}
+{{- else if eq .Render "list"}}
+<div class="rows">{{.Body}}</div>
+{{.Paging}}
+{{- else if eq .Render "filmstrip"}}
+<div class="{{.CoverCls}}"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>{{.Body}}</div>
+{{.Paging}}
+{{- else}}
+<div class="bili-grid pb-vod-list {{.CoverCls}}"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>{{.Body}}</div>
+{{.Paging}}
+{{- end -}}
