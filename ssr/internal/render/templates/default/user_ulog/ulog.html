@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-user-ulog">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav mac-plog-mnav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right" aria-hidden="true">&#xe625;</i></a>
+        <span data-lang="ui_5695c0d707" class="mb-title">我的记录</span>
+      </div>
+      <div class="co-right co-right-bg" data-mac-user-ulog-page data-mid="{{.Mid}}" data-type="{{.Type}}">
+        <h2 data-lang="ui_5695c0d707" class="mac-plog-page-title">我的记录</h2>
+        <div class="filter-tabs">
+          <a href="{{.MidAllHref}}" class="{{if eq .Mid 0}}active{{end}}" data-lang="string_all">全部</a>
+          {{range .MidOptions}}<a href="{{$.MidHref .Value}}" class="{{if eq $.Mid .Value}}active{{end}}" data-lang="{{.Lang}}">{{.Name}}</a>
+          {{end}}
+        </div>
+        <div class="filter-tabs">
+          <a href="{{.TypeAllHref}}" class="{{if eq .Type 0}}active{{end}}" data-lang="string_all">全部</a>
+          {{range .TypeOptions}}<a href="{{$.TypeHref .Value}}" class="{{if eq $.Type .Value}}active{{end}}" data-lang="{{.Lang}}">{{.Name}}</a>
+          {{end}}
+        </div>
+        <ul class="data__list mac-plog-list clearfix">
+          {{range .Items}}
+          <li class="mac-ulog-item" data-ulog-id="{{.ID}}">
+            <div class="mac-plog-txt">
+              <h4><span{{if .MidLang}} data-lang="{{.MidLang}}"{{end}}>{{.MidName}}</span> <span{{if .TypeLang}} data-lang="{{.TypeLang}}"{{end}}>{{.TypeName}}</span> #{{.RID}}</h4>
+              <p><span data-lang="string_vod_time">时间：</span>{{.CreatedAt}}</p>
+            </div>
+          </li>
+          {{else}}
+          <li class="mac-plog-no-data-li no-data-wrap">
+            <div class="no-data">
+              <div class="nodata-img"></div>
+              <p class="nodata-txt" data-lang="ui_d627754e79">暂无内容~~</p>
+            </div>
+          </li>
+          {{end}}
+        </ul>
+        <script type="application/json" data-records-json>{{.RecordsJSON}}</script>
+        <div class="member-page">
+          {{if .HasPrev}}<a href="{{.PrevHref}}" data-lang="string_syy">上一页</a>{{end}}
+          {{if .HasNext}}<a href="{{.NextHref}}" data-lang="string_xyy">下一页</a>{{end}}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
