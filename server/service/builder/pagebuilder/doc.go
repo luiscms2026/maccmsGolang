@@ -94,7 +94,11 @@
 //   - the carousel-fullbleed runtime entry (PB15, carousel_fullbleed.go): the
 //     page-tree -> typed-props -> HTML bridge for the palette carousel block
 //     (CarouselFullbleedProps / RenderCarouselFullbleed /
-//     RenderCarouselFullbleedPage), reusing the carouselfullbleed component.
+//     RenderCarouselFullbleedPage), reusing the carouselfullbleed component;
+//   - the vod_carousel runtime entry (PB16, vod_carousel.go): the page-tree ->
+//     typed-props -> HTML bridge for the palette carousel block
+//     (VodCarouselProps / RenderVodCarousel / RenderVodCarouselPage), reusing
+//     the vodcarousel component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
