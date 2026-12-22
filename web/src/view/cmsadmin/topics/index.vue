@@ -61,6 +61,12 @@
 
     <!-- 列表 -->
     <template v-else>
+      <div class="mb-3">
+        <el-button type="primary" icon="plus" @click="openCreate">新建专题</el-button>
+        <el-button type="success" icon="refresh-left" :disabled="selection.length === 0" @click="onRestore()">恢复</el-button>
+        <el-button type="warning" icon="delete" :disabled="selection.length === 0" @click="onRecycle()">放入回收站</el-button>
+        <el-button type="danger" icon="delete" :disabled="selection.length === 0" @click="onDelete()">物理删除</el-button>
+      </div>
       <el-table
         v-loading="status === 'loading'"
         :data="rows"
@@ -69,7 +75,9 @@
         row-key="id"
         class="topics-table"
         :empty-text="status === 'empty' ? '暂无专题数据' : ''"
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="46" />
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column label="封面" width="100">
           <template #default="{ row }">
@@ -110,6 +118,14 @@
             <el-tag v-else type="success" disable-transitions>正常</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" icon="edit" @click="openEdit(row)">编辑</el-button>
+            <el-button v-if="!row.recycled_at" link type="warning" icon="delete" @click="onRecycle([row.id])">回收</el-button>
+            <el-button v-else link type="success" icon="refresh-left" @click="onRestore([row.id])">恢复</el-button>
+            <el-button v-if="row.recycled_at" link type="danger" icon="delete" @click="onDelete([row.id])">删除</el-button>
+          </template>
+        </el-table-column>
       </el-table>
 
       <!-- 分页 -->
@@ -126,12 +142,104 @@
         />
       </div>
     </template>
+
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑专题' : '新建专题'" width="720px" destroy-on-close @closed="onDialogClosed">
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="专题名" prop="name">
+              <el-input v-model="form.name" placeholder="必填" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="英文标识">
+              <el-input v-model="form.en" placeholder="留空自动转写" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="副标题">
+              <el-input v-model="form.sub" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="首字母">
+              <el-input v-model="form.letter" maxlength="1" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="封面图">
+              <el-input v-model="form.pic" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="模块范围">
+              <el-input v-model="form.mid_scope" placeholder="如 动作,喜剧" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="排序">
+              <el-input-number v-model="form.sort" :min="0" :max="65535" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="级别">
+              <el-input-number v-model="form.level" :min="0" :max="9" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="状态">
+              <el-select v-model="form.status">
+                <el-option label="显示" :value="1" />
+                <el-option label="隐藏" :value="0" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="简介">
+              <el-input v-model="form.blurb" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="SEO 关键词">
+              <el-input v-model="form.seo_key" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="SEO 描述">
+              <el-input v-model="form.seo_des" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="SEO 标题">
+              <el-input v-model="form.seo_title" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="正文">
+              <el-input v-model="form.content" type="textarea" :rows="3" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="标签">
+              <el-select v-model="form.tags" multiple filterable allow-create default-first-option placeholder="回车创建标签" style="width: 100%">
+                <el-option v-for="t in form.tags" :key="t" :label="t" :value="t" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="onSubmitForm">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
   import { onMounted, reactive, ref } from 'vue'
-  import { fetchTopicPage } from './api.js'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { fetchTopicPage, fetchTopicDetail, saveTopic, recycleTopics, restoreTopics, deleteTopics, classifyCrudError } from './api.js'
   import {
     MAX_WD_LENGTH,
     TOPIC_STATUS,
@@ -139,6 +247,7 @@
     statusLabel,
     statusTagType
   } from './listLogic.js'
+  import { emptyForm, fromDetail, validateForm, buildPayload } from './formLogic.js'
 
   defineOptions({
     name: 'CmsTopicList'
@@ -214,6 +323,120 @@
   const onPageSizeChange = () => {
     currentPage.value = 1
     load()
+  }
+
+  const selection = ref([])
+  const onSelectionChange = (rows) => {
+    selection.value = rows
+  }
+
+  // ——— 新建 / 编辑表单 ———
+  const dialogVisible = ref(false)
+  const saving = ref(false)
+  const editingId = ref(null)
+  const form = reactive(emptyForm())
+  const formRef = ref(null)
+
+  const formRules = {
+    name: [{ required: true, message: '专题名不能为空', trigger: 'blur' }]
+  }
+
+  const openCreate = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    dialogVisible.value = true
+  }
+
+  const openEdit = async (row) => {
+    editingId.value = row.id
+    Object.assign(form, emptyForm())
+    try {
+      const detail = await fetchTopicDetail(row.id)
+      Object.assign(form, fromDetail(detail))
+      dialogVisible.value = true
+    } catch (e) {
+      ElMessage.error(classifyCrudError(e).message || '加载专题详情失败')
+    }
+  }
+
+  const onDialogClosed = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    formRef.value?.clearValidate()
+  }
+
+  const onSubmitForm = async () => {
+    const check = validateForm(form, { isCreate: !editingId.value })
+    if (!check.ok) {
+      ElMessage.error(check.errors[0].message)
+      return
+    }
+    saving.value = true
+    try {
+      await saveTopic(editingId.value, buildPayload(form))
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      load()
+    } catch (e) {
+      ElMessage.error(classifyCrudError(e).message || '保存失败')
+    } finally {
+      saving.value = false
+    }
+  }
+
+  // ——— 回收 / 恢复 / 删除 ———
+  const collectIds = (idsArg) => {
+    if (idsArg && Array.isArray(idsArg)) return idsArg
+    return selection.value.map((r) => r.id)
+  }
+
+  const onRecycle = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定将 ${target.length} 个专题放入回收站？`, '回收确认', { type: 'warning', confirmButtonText: '放入回收站', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await recycleTopics(target)
+          ElMessage.success('已放入回收站')
+          load()
+        } catch (e) {
+          ElMessage.error(classifyCrudError(e).message || '回收失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onRestore = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定恢复 ${target.length} 个专题？`, '恢复确认', { type: 'info', confirmButtonText: '恢复', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await restoreTopics(target)
+          ElMessage.success('已恢复')
+          load()
+        } catch (e) {
+          ElMessage.error(classifyCrudError(e).message || '恢复失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onDelete = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定永久删除 ${target.length} 个专题？仅回收站内的专题可删除。`, '永久删除确认', { type: 'error', confirmButtonText: '永久删除', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await deleteTopics(target)
+          ElMessage.success('已删除')
+          load()
+        } catch (e) {
+          const c = classifyCrudError(e)
+          ElMessage.error(c.code === 'topic_not_in_recycle' ? '仅回收站内的专题可删除' : c.message || '删除失败')
+        }
+      })
+      .catch(() => {})
   }
 
   onMounted(load)

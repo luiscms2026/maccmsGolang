@@ -224,11 +224,13 @@ type RelationRef struct {
 	DstID  int32
 }
 
-// Detail is the management detail: the row plus its ordered relations. Tags
-// and i18n are deferred (see the package doc).
+// Detail is the management detail: the row plus its ordered relations, tags
+// and i18n.
 type Detail struct {
 	Topic
 	Relations []RelationRef
+	Tags      []string
+	I18n      map[string]I18nEntry
 }
 
 // Input is the raw create/update payload keyed by the v11 field name. Values
@@ -274,9 +276,14 @@ type Store interface {
 
 // Manager implements the D03 topic management CRUD slice.
 type Manager struct {
-	store  Store
-	now    func() time.Time
-	exists RelationExists
+	store       Store
+	now         func() time.Time
+	exists      RelationExists
+	purify      PurifyFunc
+	pinyin      PinyinFunc
+	tagResolver TagResolver
+	tagNames    TagNames
+	invalidator WriteInvalidator
 }
 
 // NewManager returns a Manager backed by the given store with no relation
@@ -372,13 +379,30 @@ func (m *Manager) save(ctx context.Context, id int32, in Input) (*Detail, error)
 		return nil, err
 	}
 
+	// tags (full-replace: absent → cleared) and i18n (present-replace /
+	// absent-keep) are resolved before the write.
+	tagIDs, err := m.resolveTags(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	i18n, err := m.resolveI18nInput(in)
+	if err != nil {
+		return nil, err
+	}
+
 	topic, err := m.resolveTopic(in, existing, isNew, now)
 	if err != nil {
 		return nil, err
 	}
 
 	var persisted *Topic
-	if isNew {
+	if cs, ok := m.store.(ContentStore); ok {
+		if isNew {
+			persisted, err = cs.CreateWithContent(ctx, topic, tagIDs, i18n)
+		} else {
+			persisted, err = cs.UpdateWithContent(ctx, topic, tagIDs, i18n)
+		}
+	} else if isNew {
 		persisted, err = m.store.Create(ctx, topic)
 	} else {
 		persisted, err = m.store.Update(ctx, topic)
@@ -394,10 +418,102 @@ func (m *Manager) save(ctx context.Context, id int32, in Input) (*Detail, error)
 		return nil, err
 	}
 
+	m.afterWrite(ctx, persisted.ID)
 	return m.detail(ctx, persisted.ID)
 }
 
-// detail reads the row and its relations and assembles the Detail view.
+// resolveTags resolves the submitted tag names to ids (full-replace: absent →
+// empty → cleared). A nil resolver leaves the id list nil (tags not managed).
+func (m *Manager) resolveTags(ctx context.Context, in Input) ([]int32, error) {
+	if m.tagResolver == nil {
+		return nil, nil
+	}
+	names := []string{}
+	if raw, ok := in["tags"]; ok {
+		var list []string
+		if err := json.Unmarshal(raw, &list); err != nil {
+			return nil, ErrValidationFailed
+		}
+		if len(list) > maxTags {
+			return nil, ErrValidationFailed
+		}
+		names = list
+	}
+	return m.tagResolver(ctx, names)
+}
+
+// resolveI18nInput normalizes the submitted i18n (nil map → absent → keep).
+func (m *Manager) resolveI18nInput(in Input) (map[string]*I18nRow, error) {
+	raw, ok := in["i18n"]
+	if !ok {
+		return nil, nil
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return nil, ErrValidationFailed
+	}
+	out := make(map[string]*I18nInput, len(obj))
+	for lang, v := range obj {
+		if isNull(v) {
+			out[lang] = nil
+			continue
+		}
+		entry := &I18nInput{}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(v, &fields); err != nil {
+			return nil, ErrValidationFailed
+		}
+		for k := range fields {
+			switch k {
+			case "name", "sub", "blurb", "seo_key", "seo_des", "seo_title", "content", "type":
+			default:
+				return nil, ErrValidationFailed
+			}
+		}
+		for _, k := range []string{"name", "sub", "blurb", "seo_key", "seo_des", "seo_title", "content", "type"} {
+			if v, present := fields[k]; present {
+				s, err := stringVal(v)
+				if err != nil {
+					return nil, err
+				}
+				switch k {
+				case "name":
+					entry.Name = s
+				case "sub":
+					entry.Sub = s
+				case "blurb":
+					entry.Blurb = s
+				case "seo_key":
+					entry.SeoKey = s
+				case "seo_des":
+					entry.SeoDes = s
+				case "seo_title":
+					entry.SeoTitle = s
+				case "content":
+					entry.Content = s
+				case "type":
+					entry.Type = s
+				}
+			}
+		}
+		out[lang] = entry
+	}
+	return m.normalizeI18n(out)
+}
+
+// afterWrite fires the write-after invalidation (bumpDomain('topic') +
+// invalidateContent('topic', id, null) + mid=3 Meili sync).
+func (m *Manager) afterWrite(ctx context.Context, id int32) {
+	if m.invalidator == nil {
+		return
+	}
+	_ = m.invalidator.BumpDomain(ctx, CacheDomain)
+	_ = m.invalidator.InvalidateContent(ctx, CacheDomain, id, nil)
+	m.invalidator.SyncMeili(ctx, MID, []int32{id})
+}
+
+// detail reads the row and its relations/tags/i18n and assembles the Detail
+// view.
 func (m *Manager) detail(ctx context.Context, id int32) (*Detail, error) {
 	t, err := m.store.Find(ctx, id)
 	if err != nil {
@@ -415,7 +531,25 @@ func (m *Manager) detail(ctx context.Context, id int32) (*Detail, error) {
 	for _, r := range rels {
 		refs = append(refs, RelationRef{DstMid: r.DstMid, DstID: r.DstID})
 	}
-	return &Detail{Topic: *t, Relations: refs}, nil
+
+	d := &Detail{Topic: *t, Relations: refs, I18n: map[string]I18nEntry{}}
+	if m.tagNames != nil {
+		if tags, err := m.tagNames(ctx, MID, id); err != nil {
+			return nil, err
+		} else {
+			d.Tags = tags
+		}
+	}
+	if cs, ok := m.store.(ContentStore); ok {
+		rows, err := cs.I18n(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for lang, r := range rows {
+			d.I18n[lang] = toI18nEntry(r)
+		}
+	}
+	return d, nil
 }
 
 // resolveTopic merges and validates the submitted fields against the existing
@@ -455,6 +589,17 @@ func (m *Manager) resolveTopic(in Input, existing *Topic, isNew bool, now time.T
 		setStringField(t, f.key, v)
 	}
 
+	// en pinyin fallback + letter derivation (v11 resolveEn / resolveLetter).
+	if t.En == "" && m.pinyin != nil {
+		t.En = m.pinyin(t.Name, enMaxLen)
+	}
+	t.Letter = deriveLetter(t.Letter, t.En)
+
+	// pic scheme whitelist (v11 UrlSchemeGuard::IMAGE_URL_SCHEMES).
+	if t.Pic != "" && !allowedImageScheme(t.Pic) {
+		return nil, ErrValidationFailed
+	}
+
 	// mid_scope: string (or integer coerced to decimal string), ≤255.
 	midScope, err := resolveMidScope(in, existing)
 	if err != nil {
@@ -462,10 +607,13 @@ func (m *Manager) resolveTopic(in Input, existing *Topic, isNew bool, now time.T
 	}
 	t.MidScope = midScope
 
-	// content: string ≤65535 bytes (HtmlSanitizer/ContentProtocol deferred).
+	// content: string ≤65535 bytes, passed through the injected sanitizer.
 	content, err := mergeContent(in, existing)
 	if err != nil {
 		return nil, err
+	}
+	if m.purify != nil {
+		content = m.purify(content)
 	}
 	t.Content = content
 
@@ -643,7 +791,7 @@ func mergeStringField(in Input, existing *Topic, key string, max int) (string, e
 		return "", err
 	}
 	s = strings.Trim(s, phpTrimChars)
-	if utf8.RuneCountInString(s) > max {
+	if utf8.RuneCountInString(s) > max || hasDisallowedChar(s) {
 		return "", ErrValidationFailed
 	}
 	return s, nil

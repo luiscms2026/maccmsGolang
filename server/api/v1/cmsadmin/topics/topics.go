@@ -163,49 +163,60 @@ type relationView struct {
 // slice does not resolve them (待联调); extend renders as an object (never
 // null).
 type topicView struct {
-	ID         int32             `json:"id"`
-	Name       string            `json:"name"`
-	En         string            `json:"en"`
-	Sub        string            `json:"sub"`
-	Status     int8              `json:"status"`
-	Sort       int32             `json:"sort"`
-	Letter     string            `json:"letter"`
-	Color      string            `json:"color"`
-	Tpl        string            `json:"tpl"`
-	MidScope   string            `json:"mid_scope"`
-	Pic        string            `json:"pic"`
-	PicThumb   string            `json:"pic_thumb"`
-	PicSlide   string            `json:"pic_slide"`
-	SeoKey     string            `json:"seo_key"`
-	SeoDes     string            `json:"seo_des"`
-	SeoTitle   string            `json:"seo_title"`
-	Blurb      string            `json:"blurb"`
-	Remarks    string            `json:"remarks"`
-	Level      int8              `json:"level"`
-	Up         int64             `json:"up"`
-	Down       int64             `json:"down"`
-	Score      float64           `json:"score"`
-	ScoreAll   int64             `json:"score_all"`
-	ScoreNum   int64             `json:"score_num"`
-	Hits       int64             `json:"hits"`
-	HitsDay    int64             `json:"hits_day"`
-	HitsWeek   int64             `json:"hits_week"`
-	HitsMonth  int64             `json:"hits_month"`
-	Content    string            `json:"content"`
-	Extend     map[string]string `json:"extend"`
-	HitsAt     *string           `json:"hits_at"`
-	MadeAt     *string           `json:"made_at"`
-	CreatedAt  string            `json:"created_at"`
-	UpdatedAt  string            `json:"updated_at"`
-	RecycledAt *string           `json:"recycled_at"`
-	Tags       []string          `json:"tags"`
-	Relations  []relationView    `json:"relations"`
-	I18n       map[string]any    `json:"i18n"`
+	ID         int32                    `json:"id"`
+	Name       string                   `json:"name"`
+	En         string                   `json:"en"`
+	Sub        string                   `json:"sub"`
+	Status     int8                     `json:"status"`
+	Sort       int32                    `json:"sort"`
+	Letter     string                   `json:"letter"`
+	Color      string                   `json:"color"`
+	Tpl        string                   `json:"tpl"`
+	MidScope   string                   `json:"mid_scope"`
+	Pic        string                   `json:"pic"`
+	PicThumb   string                   `json:"pic_thumb"`
+	PicSlide   string                   `json:"pic_slide"`
+	SeoKey     string                   `json:"seo_key"`
+	SeoDes     string                   `json:"seo_des"`
+	SeoTitle   string                   `json:"seo_title"`
+	Blurb      string                   `json:"blurb"`
+	Remarks    string                   `json:"remarks"`
+	Level      int8                     `json:"level"`
+	Up         int64                    `json:"up"`
+	Down       int64                    `json:"down"`
+	Score      float64                  `json:"score"`
+	ScoreAll   int64                    `json:"score_all"`
+	ScoreNum   int64                    `json:"score_num"`
+	Hits       int64                    `json:"hits"`
+	HitsDay    int64                    `json:"hits_day"`
+	HitsWeek   int64                    `json:"hits_week"`
+	HitsMonth  int64                    `json:"hits_month"`
+	Content    string                   `json:"content"`
+	Extend     map[string]string        `json:"extend"`
+	HitsAt     *string                  `json:"hits_at"`
+	MadeAt     *string                  `json:"made_at"`
+	CreatedAt  string                   `json:"created_at"`
+	UpdatedAt  string                   `json:"updated_at"`
+	RecycledAt *string                  `json:"recycled_at"`
+	Tags       []string                 `json:"tags"`
+	Relations  []relationView           `json:"relations"`
+	I18n       map[string]topicI18nView `json:"i18n"`
 }
 
-// toTopicView projects a service Detail into the wire view. tags/i18n are
-// empty (not resolved by the service slice); extend/tags/relations/i18n are
-// never null.
+// topicI18nView is one language translation in the topic detail view.
+type topicI18nView struct {
+	Name     string `json:"name"`
+	Sub      string `json:"sub"`
+	Blurb    string `json:"blurb"`
+	SeoKey   string `json:"seo_key"`
+	SeoDes   string `json:"seo_des"`
+	SeoTitle string `json:"seo_title"`
+	Content  string `json:"content"`
+	Type     string `json:"type"`
+}
+
+// toTopicView projects a service Detail into the wire view. extend/tags/
+// relations/i18n are never null.
 func toTopicView(d *topic.Detail) topicView {
 	if d == nil {
 		return topicView{}
@@ -254,10 +265,25 @@ func toTopicView(d *topic.Detail) topicView {
 		CreatedAt:  d.CreatedAt.Format(timeLayout),
 		UpdatedAt:  d.UpdatedAt.Format(timeLayout),
 		RecycledAt: timePtr(d.RecycledAt),
-		Tags:       []string{},
+		Tags:       tagsView(d.Tags),
 		Relations:  rels,
-		I18n:       map[string]any{},
+		I18n:       i18nViews(d.I18n),
 	}
+}
+
+func tagsView(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+	return tags
+}
+
+func i18nViews(m map[string]topic.I18nEntry) map[string]topicI18nView {
+	out := make(map[string]topicI18nView, len(m))
+	for lang, e := range m {
+		out[lang] = topicI18nView{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, SeoKey: e.SeoKey, SeoDes: e.SeoDes, SeoTitle: e.SeoTitle, Content: e.Content, Type: e.Type}
+	}
+	return out
 }
 
 // timePtr formats a nullable timestamp as a string, or nil for an absent
