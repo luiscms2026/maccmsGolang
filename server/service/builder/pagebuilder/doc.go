@@ -286,7 +286,11 @@
 //   - the vod_list runtime entry (PB64, vod_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the video list (VodListProps / RenderVodList
 //     / RenderVodListPage), reusing the vodlist component (new template
-//     package).
+//     package);
+//   - the vod_list_np2 runtime entry (PB65, vod_list_np2.go): the page-tree ->
+//     typed-props -> HTML bridge for the np2 热门推荐 row (VodListNp2Props /
+//     RenderVodListNp2 / RenderVodListNp2Page), reusing the vodlistnp2 component
+//     (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

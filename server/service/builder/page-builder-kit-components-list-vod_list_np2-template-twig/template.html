@@ -1,0 +1,58 @@
+{{- if eq .Layout "cols3"}}
+<section class="np2-row np2-row--cols3" data-component="vod_list_np2">
+  <div class="np2-row__head">
+    <h2 class="np2-row__title">{{if .IconSVG}}<span class="np2-row__ico" aria-hidden="true">{{.IconSVG}}</span>{{end}}<span class="np2-row__title-txt"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</span></h2>
+{{- if .ShowMore}}<a class="np2-row__more" href="{{.MoreHref}}"><span class="np2-row__more-txt" data-lang="pb_more_link">查看更多</span><span class="np2-row__more-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10" focusable="false"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>{{end}}
+  </div>
+  <div class="np2-cards">
+{{- range .Cards}}
+    <a class="np2-v3" href="{{.Href}}">
+      <div class="np2-v3__pic"><img data-cover src="{{.PicURL}}" alt="{{.Name}}" loading="lazy">{{.PayTag}}</div>
+      <div class="np2-card__body">
+        <div class="np2-card__name">{{.Name}}</div>
+        <div class="np2-card__meta"><span class="np2-card__when"{{if .HasTime}} data-ts="1"{{end}}>{{if .WhenLang}}<span data-lang="{{.WhenLang}}">{{.When}}</span>{{else}}{{.When}}{{end}}</span>{{if .Hits}}<span class="np2-card__hits">{{.Hits}}</span>{{end}}</div>
+      </div>
+    </a>
+{{- end}}
+  </div>
+</section>
+{{- else if eq .Layout "hscroll"}}
+<section class="np2-row np2-row--hscroll" data-component="vod_list_np2">
+  <div class="np2-row__head">
+    <h2 class="np2-row__title">{{if .IconSVG}}<span class="np2-row__ico" aria-hidden="true">{{.IconSVG}}</span>{{end}}<span class="np2-row__title-txt"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</span></h2>
+{{- if .ShowMore}}<a class="np2-row__more" href="{{.MoreHref}}"><span class="np2-row__more-txt" data-lang="pb_more_link">查看更多</span><span class="np2-row__more-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10" focusable="false"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>{{end}}
+  </div>
+  <div class="np2-cards">
+{{- range .Cards}}
+    <a class="np2-hs" href="{{.Href}}">
+      <div class="np2-hs__pic"><img data-cover src="{{.PicURL}}" alt="{{.Name}}" loading="lazy">{{.PayTag}}</div>
+      <div class="np2-card__body">
+        <div class="np2-card__name">{{.Name}}</div>
+        <div class="np2-card__meta"><span class="np2-card__when"{{if .HasTime}} data-ts="1"{{end}}>{{if .WhenLang}}<span data-lang="{{.WhenLang}}">{{.When}}</span>{{else}}{{.When}}{{end}}</span>{{if .Hits}}<span class="np2-card__hits">{{.Hits}}</span>{{end}}</div>
+      </div>
+    </a>
+{{- end}}
+  </div>
+</section>
+{{- else}}
+<section class="np2-row np2-row--grid2" data-component="vod_list_np2">
+  <div class="np2-row__head">
+    <h2 class="np2-row__title">{{if .IconSVG}}<span class="np2-row__ico" aria-hidden="true">{{.IconSVG}}</span>{{end}}<span class="np2-row__title-txt"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</span></h2>
+{{- if .ShowMore}}<a class="np2-row__more" href="{{.MoreHref}}"><span class="np2-row__more-txt" data-lang="pb_more_link">查看更多</span><span class="np2-row__more-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="10" height="10" focusable="false"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span></a>{{end}}
+  </div>
+  <div class="np2-cards">
+{{- range .Cards}}
+    <a class="np2-card" href="{{.Href}}">
+      <div class="np2-card__pic"><img data-cover src="{{.PicURL}}" alt="{{.Name}}" loading="lazy">{{.PayTag}}</div>
+      <div class="np2-card__body">
+        <div class="np2-card__name">{{.Name}}</div>
+        <div class="np2-card__meta"><span class="np2-card__when"{{if .HasTime}} data-ts="1"{{end}}>{{if .WhenLang}}<span data-lang="{{.WhenLang}}">{{.When}}</span>{{else}}{{.When}}{{end}}</span>{{if .Hits}}<span class="np2-card__hits">{{.Hits}}</span>{{end}}</div>
+      </div>
+    </a>
+{{- end}}
+  </div>
+{{- if .ShowShuffle}}
+  <button type="button" class="np2-row__shuffle" data-np2-shuffle><span data-lang="content_guess_refresh">换一换</span></button>
+{{- end}}
+</section>
+{{- end}}
