@@ -326,7 +326,11 @@
 //   - the member_profile_card runtime entry (PB74, member_profile_card.go): the
 //     page-tree -> typed-props -> HTML bridge for the member-center profile card
 //     (RenderMemberProfileCard / RenderMemberProfileCardPage), reusing the
-//     memberprofilecard component (existing template package).
+//     memberprofilecard component (existing template package);
+//   - the member_shell runtime entry (PB75, member_shell.go): the page-tree ->
+//     typed-props -> HTML bridge for the member-center shell (MemberShellProps /
+//     RenderMemberShell / RenderMemberShellPage), reusing the membershell
+//     component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
