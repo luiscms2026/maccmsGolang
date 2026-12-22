@@ -351,6 +351,10 @@
 //   - the user_bind_panel runtime entry (PB80, user_bind_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the member account-bind panel
 //     (RenderUserBindPanel / RenderUserBindPanelPage), reusing the userbindpanel
+//     component (existing template package);
+//   - the user_cash_panel runtime entry (PB81, user_cash_panel.go): the
+//     page-tree -> typed-props -> HTML bridge for the member cash-withdraw panel
+//     (RenderUserCashPanel / RenderUserCashPanelPage), reusing the usercashpanel
 //     component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
