@@ -180,7 +180,10 @@
 //     component;
 //   - the vod_detail runtime entry (PB37, vod_detail.go): the page-tree ->
 //     typed-props -> HTML bridge for the vod detail block (VodDetailProps /
-//     RenderVodDetail / RenderVodDetailPage), reusing the voddetail component.
+//     RenderVodDetail / RenderVodDetailPage), reusing the voddetail component;
+//   - the vod_down runtime entry (PB38, vod_down.go): the page-tree ->
+//     typed-props -> HTML bridge for the download panel block (VodDownProps /
+//     RenderVodDown / RenderVodDownPage), reusing the voddown component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
