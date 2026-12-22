@@ -198,6 +198,10 @@
 //   - the breadcrumb runtime entry (PB42, breadcrumb.go): the page-tree ->
 //     typed-props -> HTML bridge for the nav block (BreadcrumbProps /
 //     RenderBreadcrumb / RenderBreadcrumbPage), reusing the breadcrumb
+//     component (new template package);
+//   - the comment_feed runtime entry (PB43, comment_feed.go): the page-tree ->
+//     typed-props -> HTML bridge for the comment list block (CommentFeedProps
+//     / RenderCommentFeed / RenderCommentFeedPage), reusing the commentfeed
 //     component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
