@@ -45,6 +45,9 @@ const (
 	titlePlog     = "积分记录"
 	titleUlog     = "浏览记录"
 	titleOrders   = "我的订单"
+	titleBuy      = "购买"
+	titlePay      = "充值"
+	titleMember   = "会员中心"
 	titleCheckin  = "签到"
 	titlePopedom  = "权限"
 	titleBenefits = "会员权益"
@@ -110,6 +113,18 @@ func RenderUlog(w io.Writer, p MemberPage) error { return renderMember(w, p, tit
 
 // RenderOrders renders the "我的订单" shell.
 func RenderOrders(w io.Writer, p MemberPage) error { return renderMember(w, p, titleOrders) }
+
+// RenderOrderInfo renders the order detail shell (v11 pt_member "会员中心").
+func RenderOrderInfo(w io.Writer, p MemberPage) error { return renderMember(w, p, titleMember) }
+
+// RenderBuy renders the "购买" shell.
+func RenderBuy(w io.Writer, p MemberPage) error { return renderMember(w, p, titleBuy) }
+
+// RenderPay renders the "充值" shell.
+func RenderPay(w io.Writer, p MemberPage) error { return renderMember(w, p, titlePay) }
+
+// RenderPaymentWeixin renders the wechat payment shell (v11 pt_member "会员中心").
+func RenderPaymentWeixin(w io.Writer, p MemberPage) error { return renderMember(w, p, titleMember) }
 
 // RenderCheckin renders the "签到" shell.
 func RenderCheckin(w io.Writer, p MemberPage) error { return renderMember(w, p, titleCheckin) }
