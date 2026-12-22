@@ -258,7 +258,11 @@
 //   - the novel_home_row runtime entry (PB57, novel_home_row.go): the
 //     page-tree -> typed-props -> HTML bridge for the horizontal novel row
 //     (NovelHomeRowProps / RenderNovelHomeRow / RenderNovelHomeRowPage),
-//     reusing the novelhomerow component (new template package).
+//     reusing the novelhomerow component (new template package);
+//   - the novel_home_zone runtime entry (PB58, novel_home_zone.go): the
+//     page-tree -> typed-props -> HTML bridge for the home novel category zone
+//     (NovelHomeZoneProps / RenderNovelHomeZone / RenderNovelHomeZonePage),
+//     reusing the novelhomezone component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

@@ -1,0 +1,12 @@
+<section class="bili-sec nv-sec--zone" data-component="novel_home_zone" aria-labelledby="nv-zone-heading">
+{{.SecHead}}
+  <div class="bili-sec__body nv-zone-groups">
+{{- range .Groups}}
+{{- if eq .Mode "text"}}
+    <div class="nv-zone-group nv-zone-group--text" data-layout="text" data-type-id="{{.TypeID}}">{{.Body}}</div>
+{{- else}}
+    <div class="nv-zone-group nv-zone-group--cover" data-layout="cover" data-type-id="{{.TypeID}}">{{.Body}}</div>
+{{- end}}
+{{- end}}
+  </div>
+</section>
