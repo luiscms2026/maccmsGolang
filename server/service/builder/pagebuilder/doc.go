@@ -161,7 +161,11 @@
 //   - the media_intro_panel runtime entry (PB32, media_intro_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the intro panel block
 //     (MediaIntroPanelProps / RenderMediaIntroPanel /
-//     RenderMediaIntroPanelPage), reusing the mediaintropanel component.
+//     RenderMediaIntroPanelPage), reusing the mediaintropanel component;
+//   - the media_related_panel runtime entry (PB33, media_related_panel.go): the
+//     page-tree -> typed-props -> HTML bridge for the related panel block
+//     (MediaRelatedPanelProps / RenderMediaRelatedPanel /
+//     RenderMediaRelatedPanelPage), reusing the mediarelatedpanel component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
