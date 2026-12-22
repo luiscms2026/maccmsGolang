@@ -234,7 +234,11 @@
 //   - the manga_home_row runtime entry (PB51, manga_home_row.go): the
 //     page-tree -> typed-props -> HTML bridge for the horizontal manga content
 //     row (MangaHomeRowProps / RenderMangaHomeRow / RenderMangaHomeRowPage),
-//     reusing the mangahomerow component (new template package).
+//     reusing the mangahomerow component (new template package);
+//   - the manga_list runtime entry (PB52, manga_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the manga cover grid/slider (MangaListProps
+//     / RenderMangaList / RenderMangaListPage), reusing the mangalist component
+//     (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

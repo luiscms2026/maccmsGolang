@@ -1,0 +1,8 @@
+{{- if .SearchCount}}<div class="nv-cat__count"><span data-lang="pb_manga_total" data-lang-arg="{{.Count}}">共 {{.Count}} 部</span>{{if .WD}} · 「{{.WD}}」{{end}}</div>{{end -}}
+{{- if .Cards}}{{- if .IsSlider}}<div class="{{.CoverCls}}"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>
+  <div class="pb-scroll-row" data-pb-scroll-row>
+    <button type="button" class="pb-scroll-row__btn pb-scroll-row__btn--prev" data-dir="-1" aria-label="向左" data-aria-label="carousel_prev_aria"><span class="pb-scroll-row__btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></span></button>
+    <div class="pb-scroll-row__viewport"><div class="pb-scroll-row__track">{{.Cards}}</div></div>
+    <button type="button" class="pb-scroll-row__btn pb-scroll-row__btn--next" data-dir="1" aria-label="向右" data-aria-label="carousel_next_aria"><span class="pb-scroll-row__btn-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></span></button>
+  </div>
+</div>{{else}}<div class="bili-grid pb-manga-list {{.CoverCls}}"{{if .CoverStyle}} style="{{.CoverStyle}}"{{end}}>{{.Cards}}</div>{{end -}}{{end -}}
