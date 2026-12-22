@@ -42,7 +42,11 @@
 //     chrome-widget renderer (RenderNotifyBell / RenderNotifyBellIcon) that
 //     reuses the notifybelltemplate / iconbellinline packages; notify_bell is
 //     not a palette block and never lives in a page-tree region, so it is
-//     rendered from a resolved runtime context, not from a JSON block.
+//     rendered from a resolved runtime context, not from a JSON block;
+//   - the site_footer runtime entry (PB03, site_footer.go): the page-tree ->
+//     typed-props -> HTML bridge for the footer region block
+//     (RenderSiteFooter / RenderSiteFooterPage / SiteFooterProps), reusing the
+//     sitefooter component package.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
