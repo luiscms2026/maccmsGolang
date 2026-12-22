@@ -278,7 +278,11 @@
 //   - the site_map runtime entry (PB62, site_map.go): the page-tree ->
 //     typed-props -> HTML bridge for the site map (SiteMapProps / RenderSiteMap
 //     / RenderSiteMapPage), reusing the sitemap component (new template
-//     package).
+//     package);
+//   - the topic_list runtime entry (PB63, topic_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the topic cover grid (TopicListProps /
+//     RenderTopicList / RenderTopicListPage), reusing the topiclist component
+//     (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
