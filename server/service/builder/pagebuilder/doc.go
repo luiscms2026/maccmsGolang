@@ -86,7 +86,11 @@
 //   - the section runtime entry (PB13, section.go): the page-tree ->
 //     typed-props -> HTML bridge for the layout section block (SectionProps /
 //     SectionBody / RenderSection / RenderSectionPage), reusing the section
-//     component.
+//     component;
+//   - the carousel-compact runtime entry (PB14, carousel_compact.go): the
+//     page-tree -> typed-props -> HTML bridge for the palette carousel block
+//     (CarouselCompactProps / RenderCarouselCompact /
+//     RenderCarouselCompactPage), reusing the carouselcompact component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
