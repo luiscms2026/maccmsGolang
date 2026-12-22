@@ -190,7 +190,11 @@
 //     reusing the websitedetail component;
 //   - the actor_list runtime entry (PB40, actor_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the actor list block (ActorListProps /
-//     RenderActorList / RenderActorListPage), reusing the actorlist component.
+//     RenderActorList / RenderActorListPage), reusing the actorlist component;
+//   - the art_list runtime entry (PB41, art_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the article list block (ArtListProps /
+//     RenderArtList / RenderArtListPage), reusing the artlist component (new
+//     template package, since only the actor_list package existed before).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
