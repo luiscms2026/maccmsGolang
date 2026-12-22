@@ -306,7 +306,11 @@
 //   - the benefits_panel runtime entry (PB69, benefits_panel.go): the page-tree
 //     -> typed-props -> HTML bridge for the member-benefits hero panel
 //     (BenefitsPanelProps / RenderBenefitsPanel / RenderBenefitsPanelPage),
-//     reusing the benefitspanel component (existing template package).
+//     reusing the benefitspanel component (existing template package);
+//   - the cards_list runtime entry (PB70, cards_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the card-key recharge form (RenderCardsList
+//     / RenderCardsListPage), reusing the cardslisttemplate component (existing
+//     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
