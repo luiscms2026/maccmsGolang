@@ -48,15 +48,21 @@ func (h *handler) verifyPassword(c *gin.Context) {
 		return
 	}
 
-	var body struct {
-		Pwd string `json:"pwd"`
+	var pwd string
+	if ct := c.ContentType(); strings.Contains(ct, "application/json") {
+		var body struct {
+			Pwd string `json:"pwd"`
+		}
+		if err := json.NewDecoder(c.Request.Body).Decode(&body); err != nil {
+			h.fail(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
+			return
+		}
+		pwd = body.Pwd
+	} else {
+		// The default theme detail_pwd form POSTs application/x-www-form-urlencoded.
+		pwd = c.PostForm("pwd")
 	}
-	dec := json.NewDecoder(c.Request.Body)
-	if err := dec.Decode(&body); err != nil {
-		h.fail(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
-		return
-	}
-	if body.Pwd == "" || len(body.Pwd) > 10 {
+	if pwd == "" || len(pwd) > 10 {
 		h.fail(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
 		return
 	}
@@ -70,10 +76,20 @@ func (h *handler) verifyPassword(c *gin.Context) {
 		return
 	}
 	if stored == "" {
+		// v11 PasswordUnlockService::verify returns not_found for a missing/
+		// recycled row and password_not_required only when the row exists with
+		// an empty password. The Scan above cannot tell the two apart, so the
+		// existence check is done first.
+		var exists int64
+		if err := h.db.WithContext(c.Request.Context()).Table("art").
+			Where("id = ? AND recycled_at IS NULL", id).Count(&exists).Error; err == nil && exists == 0 {
+			h.fail(c, http.StatusNotFound, "not_found", "未找到")
+			return
+		}
 		h.fail(c, http.StatusUnprocessableEntity, "password_not_required", "本文无需密码")
 		return
 	}
-	if subtle.ConstantTimeCompare([]byte(stored), []byte(body.Pwd)) != 1 {
+	if subtle.ConstantTimeCompare([]byte(stored), []byte(pwd)) != 1 {
 		h.fail(c, http.StatusUnprocessableEntity, "password_incorrect", "密码错误")
 		return
 	}

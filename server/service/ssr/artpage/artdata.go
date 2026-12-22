@@ -105,6 +105,7 @@ type TypeRef struct {
 	En           string `json:"en,omitempty"`
 	Name         string `json:"name"`
 	NameFallback bool   `json:"name_fallback,omitempty"`
+	URL          string `json:"url,omitempty"`
 }
 
 // TypeItem is one channel-home category chip (v11 channelTypeItems).

@@ -89,6 +89,7 @@ type ArtTypeRef struct {
 	En           string `json:"en,omitempty"`
 	Name         string `json:"name"`
 	NameFallback bool   `json:"name_fallback,omitempty"`
+	URL          string `json:"url,omitempty"`
 }
 
 // ArtTypeItem is one channel-home category chip.

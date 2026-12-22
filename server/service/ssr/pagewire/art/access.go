@@ -7,6 +7,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/artpage"
+	"gorm.io/gorm"
 )
 
 // accessPolicy is the production artpage.AccessPolicy adapter over the member
@@ -30,12 +31,14 @@ type accessPolicy struct {
 	memberSystemEnabled bool
 	popedomFilter       bool
 	allTypeIDs          func(ctx context.Context) ([]int32, error)
+	pointsExempt        func(ctx context.Context, groupIDs []uint16) (bool, error)
 }
 
 // NewAccessPolicy builds the production AccessPolicy. accessSvc/groupsSvc/defs
 // come from pagewire/actor.NewAccessService; allTypeIDs from
-// pagewire/actor.NewTypeIDSource.
-func NewAccessPolicy(accessSvc *access.Service, groupsSvc access.EffectiveGroupProvider, defs access.Definitions, memberSystemEnabled, popedomFilter bool, allTypeIDs func(ctx context.Context) ([]int32, error)) artpage.AccessPolicy {
+// pagewire/actor.NewTypeIDSource; pointsExempt reads user_group.points_exempt
+// (nil = never exempt, fail-closed).
+func NewAccessPolicy(accessSvc *access.Service, groupsSvc access.EffectiveGroupProvider, defs access.Definitions, memberSystemEnabled, popedomFilter bool, allTypeIDs func(ctx context.Context) ([]int32, error), pointsExempt func(ctx context.Context, groupIDs []uint16) (bool, error)) artpage.AccessPolicy {
 	return &accessPolicy{
 		access:              accessSvc,
 		groups:              groupsSvc,
@@ -43,6 +46,7 @@ func NewAccessPolicy(accessSvc *access.Service, groupsSvc access.EffectiveGroupP
 		memberSystemEnabled: memberSystemEnabled,
 		popedomFilter:       popedomFilter,
 		allTypeIDs:          allTypeIDs,
+		pointsExempt:        pointsExempt,
 	}
 }
 
@@ -68,9 +72,18 @@ func (p *accessPolicy) AllowRead(ctx context.Context, identity artpage.Identity,
 	return p.access.IsAllowed(ctx, userIDOf(identity), int(typeID), access.ActionPlay)
 }
 
-func (p *accessPolicy) IsPointsExempt(context.Context, artpage.Identity) (bool, error) {
-	// Not modeled in member/access (documented gap); fail-closed false.
-	return false, nil
+func (p *accessPolicy) IsPointsExempt(ctx context.Context, identity artpage.Identity) (bool, error) {
+	if p.pointsExempt == nil || p.groups == nil {
+		return false, nil
+	}
+	effIDs, err := p.groups.EffectiveGroupIDs(ctx, userIDOf(identity), time.Now())
+	if err != nil {
+		return false, err
+	}
+	if len(effIDs) == 0 {
+		return false, nil
+	}
+	return p.pointsExempt(ctx, effIDs)
 }
 
 func (p *accessPolicy) HiddenTypeIDs(ctx context.Context, identity artpage.Identity) ([]int32, error) {
@@ -128,4 +141,23 @@ func userIDOf(identity artpage.Identity) uint32 {
 		return 0
 	}
 	return uint32(identity.UserID)
+}
+
+// NewPointsExemptReader returns a reader that reports whether any of the given
+// group ids is points-exempt (user_group.points_exempt = 1, v11
+// UserAccessService::isPointsExempt).
+func NewPointsExemptReader(db *gorm.DB) func(ctx context.Context, groupIDs []uint16) (bool, error) {
+	return func(ctx context.Context, groupIDs []uint16) (bool, error) {
+		if db == nil || len(groupIDs) == 0 {
+			return false, nil
+		}
+		var count int64
+		err := db.WithContext(ctx).Table("user_group").
+			Where("id IN ? AND points_exempt = ?", groupIDs, 1).
+			Count(&count).Error
+		if err != nil {
+			return false, err
+		}
+		return count > 0, nil
+	}
 }

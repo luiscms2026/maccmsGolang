@@ -391,6 +391,7 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 
 	card := cardFromArtRow(*row, tr, url, true, overlayNames(tr.Class, classes), overlayNames(tr.Tag, tags))
 	card.PageCount = len(pages)
+	card.Pages = pages
 
 	translated, err := s.translatedLangs(ctx, id)
 	if err != nil {
@@ -541,6 +542,9 @@ func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, la
 			topOrder = append(topOrder, t.ID)
 			if root == nil {
 				r := typeRefFromRow(t, typeI18nRow{TypeID: t.ID, Name: i18nByName[t.ID]})
+				if t.En != "" {
+					r.URL, _ = s.buildTypePath(ctx, t.En)
+				}
 				root = &r
 			}
 		} else {
@@ -571,7 +575,7 @@ func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, la
 			item := TypeItem{ID: int64(c.ID), En: c.En, Name: overlay(i18nByName[c.ID], c.Name)}
 			item.URL, _ = s.buildTypePath(ctx, c.En)
 			// Per-category latest rail (v11 type_items[].items, lulu renders it).
-			rail, err := s.List(ctx, s.cfg.defaultLang(), map[string][]string{
+			rail, err := s.List(ctx, lang, map[string][]string{
 				"per_page": {strconv.Itoa(s.cfg.latestLimit())}, "type_id": {strconv.Itoa(int(c.ID))},
 			}, identity)
 			if err == nil {

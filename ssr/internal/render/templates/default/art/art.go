@@ -140,7 +140,7 @@ func typeLink(t *page.ArtTypeRef) *artindex.TypeLink {
 	if t == nil {
 		return nil
 	}
-	return &artindex.TypeLink{ID: t.ID, En: t.En, Name: t.Name}
+	return &artindex.TypeLink{ID: t.ID, En: t.En, Name: t.Name, URL: t.URL}
 }
 
 func typeLinks(ts []page.ArtTypeItem) []artindex.TypeLink {

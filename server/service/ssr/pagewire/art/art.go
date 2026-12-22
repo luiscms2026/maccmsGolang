@@ -127,12 +127,13 @@ func (r *Resolver) Resolve(ctx context.Context, site *resolve.Site, route resolv
 	}
 	// Glue the Art data into the shared page envelope (page.data.arts).
 	fr.page.Data.Arts = fr.art
-	// v11 Art.php::show renders detail_pwd as no-store: a password-pending
-	// detail must never be licensed for caching. Both the Result-level signal
+	// v11 Art.php::show renders ANY password-protected article (locked or
+	// unlocked) as cacheable=false: the unlocked body must never enter the
+	// shared cache and leak across identities. Both the Result-level signal
 	// (skips the licence) and the Page-level signal (SSR no-store header) are
 	// set.
 	res := resolve.Result{Kind: resolve.KindMiss, Page: fr.page, PageType: fr.pageType, Tags: fr.tags}
-	if fr.art != nil && fr.art.Password != nil && fr.art.Password.Pending {
+	if fr.art != nil && fr.art.Password != nil {
 		res.NoStore = true
 		fr.page.NoStore = true
 	}

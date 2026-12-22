@@ -584,7 +584,7 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 	}
 
 	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
-	policy := artwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, actorwire.NewTypeIDSource(db))
+	policy := artwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, actorwire.NewTypeIDSource(db), artwire.NewPointsExemptReader(db))
 
 	var identity artwire.IdentityResolver
 	if valkey != nil {

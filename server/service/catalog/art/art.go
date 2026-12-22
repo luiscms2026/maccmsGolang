@@ -1162,6 +1162,10 @@ func toI18nEntry(r I18nRow) I18nEntry {
 		Blurb:   r.Blurb,
 		Remarks: r.Remarks,
 		Content: r.Content,
+		Tag:     r.Tag,
+		Class:   r.Class,
+		Title:   r.Title,
+		Note:    r.Note,
 	}
 }
 
