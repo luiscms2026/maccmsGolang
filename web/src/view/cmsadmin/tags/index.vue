@@ -1,6 +1,17 @@
 <template>
   <div>
     <div class="gva-search-box">
+      <el-button type="primary" icon="plus" @click="openCreate">
+        新建标签
+      </el-button>
+      <el-button
+        type="danger"
+        icon="delete"
+        :disabled="selectedIds.length === 0 || mutating"
+        @click="onBatchDelete"
+      >
+        批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}
+      </el-button>
       <el-button type="primary" icon="refresh" :loading="loading" @click="reload">
         刷新
       </el-button>
@@ -13,7 +24,9 @@
         row-key="id"
         style="width: 100%"
         tooltip-effect="dark"
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="46" />
         <el-table-column align="left" label="ID" prop="id" width="90" />
         <el-table-column
           align="left"
@@ -35,6 +48,16 @@
           prop="use_count"
           width="110"
         />
+        <el-table-column align="left" label="操作" width="150" fixed="right">
+          <template #default="scope">
+            <el-button link type="primary" size="small" @click="openEdit(scope.row)">
+              编辑
+            </el-button>
+            <el-button link type="danger" size="small" @click="onDeleteOne(scope.row)">
+              删除
+            </el-button>
+          </template>
+        </el-table-column>
       </el-table>
 
       <el-empty
@@ -70,46 +93,58 @@
         />
       </div>
     </div>
+
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId === null ? '新建标签' : '编辑标签'"
+      width="420px"
+      :close-on-click-modal="false"
+    >
+      <el-form label-width="80px" @submit.prevent>
+        <el-form-item label="标签名" :error="nameError">
+          <el-input
+            v-model="nameInput"
+            placeholder="请输入标签名"
+            :maxlength="NAME_MAX"
+            clearable
+            @keyup.enter="onSubmit"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="mutating" @click="onSubmit">
+          保存
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
   import { computed, onMounted, ref } from 'vue'
-  import service from '@/utils/request'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import {
+    createTag,
+    deleteTags,
+    fetchTagsList,
+    updateTag
+  } from './api.js'
   import {
     LIST_STATE,
     ERROR_KIND,
     PAGE_SIZES,
     buildQuery,
-    parseListResponse,
-    classifyError,
     deriveState
   } from './listLogic.js'
+  import { NAME_MAX, validateName, validateDeleteIds } from './formLogic.js'
 
   defineOptions({
     name: 'CmsTagsList'
   })
 
-  const props = defineProps({
-    // 注入取数函数，接收 wire query { page, per_page }，返回请求层结果。
-    // 缺省走既有请求层 GET /admin/tags。
-    fetcher: {
-      type: Function,
-      default: null
-    },
-    // 初始每页条数，必须落在契约 per_page 1..100 内，否则回退 20。
-    initialPerPage: {
-      type: Number,
-      default: 20
-    }
-  })
-
   const page = ref(1)
-  const pageSize = ref(
-    props.initialPerPage >= 1 && props.initialPerPage <= 100
-      ? props.initialPerPage
-      : 20
-  )
+  const pageSize = ref(20)
   const loading = ref(false)
   const items = ref([])
   const pagination = ref({
@@ -120,6 +155,13 @@
   })
   const error = ref(null)
 
+  const selectedIds = ref([])
+  const mutating = ref(false)
+  const dialogVisible = ref(false)
+  const editingId = ref(null)
+  const nameInput = ref('')
+  const nameError = ref('')
+
   const state = computed(() =>
     deriveState(loading.value, items.value, error.value)
   )
@@ -129,20 +171,12 @@
       : '加载标签列表失败'
   )
 
-  const defaultFetcher = ({ page: p, per_page: pp }) =>
-    service({
-      url: '/admin/tags',
-      method: 'get',
-      params: { page: p, per_page: pp }
-    })
-
   const fetchList = async () => {
     const { query, errors } = buildQuery({
       page: page.value,
       per_page: pageSize.value
     })
     if (errors.length) {
-      // 契约：越界分页由服务端 422 拒绝；本地先行拦截，不发出非法请求。
       items.value = []
       error.value = {
         kind: ERROR_KIND.VALIDATION,
@@ -154,20 +188,17 @@
     loading.value = true
     error.value = null
     try {
-      const res = props.fetcher
-        ? await props.fetcher(query)
-        : await defaultFetcher(query)
-      const parsed = parseListResponse(res)
-      if (parsed.ok) {
-        items.value = parsed.items
-        pagination.value = parsed.pagination
+      const res = await fetchTagsList(query)
+      if (res.ok) {
+        items.value = res.items
+        pagination.value = res.pagination
       } else {
         items.value = []
-        error.value = parsed.error
+        error.value = res.error
       }
     } catch (e) {
       items.value = []
-      error.value = classifyError(e)
+      error.value = { kind: ERROR_KIND.UNKNOWN, code: 'unknown_error', message: e.message || '请求失败' }
     } finally {
       loading.value = false
     }
@@ -186,10 +217,100 @@
     fetchList()
   }
 
+  const onSelectionChange = (rows) => {
+    selectedIds.value = rows.map((row) => row.id)
+  }
+
+  const openCreate = () => {
+    editingId.value = null
+    nameInput.value = ''
+    nameError.value = ''
+    dialogVisible.value = true
+  }
+
+  const openEdit = (row) => {
+    editingId.value = row.id
+    nameInput.value = row.name
+    nameError.value = ''
+    dialogVisible.value = true
+  }
+
+  const onSubmit = async () => {
+    const checked = validateName(nameInput.value)
+    if (!checked.ok) {
+      nameError.value = checked.errors[0].message
+      return
+    }
+    nameError.value = ''
+    mutating.value = true
+    const result =
+      editingId.value === null
+        ? await createTag(checked.name)
+        : await updateTag(editingId.value, checked.name)
+    mutating.value = false
+    if (!result.ok) {
+      ElMessage.error(result.error && result.error.message ? result.error.message : '操作失败')
+      return
+    }
+    ElMessage.success(editingId.value === null ? '已创建标签' : '已更新标签')
+    dialogVisible.value = false
+    fetchList()
+  }
+
+  const onDeleteOne = async (row) => {
+    try {
+      await ElMessageBox.confirm(
+        `确认删除标签「${row.name}」？若仍被内容引用将无法删除。`,
+        '删除标签',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      )
+    } catch (e) {
+      return
+    }
+    await doDelete([row.id])
+  }
+
+  const onBatchDelete = async () => {
+    const checked = validateDeleteIds(selectedIds.value)
+    if (!checked.ok) {
+      ElMessage.error(checked.errors[0].message)
+      return
+    }
+    try {
+      await ElMessageBox.confirm(
+        `确认删除选中的 ${checked.ids.length} 个标签？若仍被内容引用将无法删除。`,
+        '批量删除',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      )
+    } catch (e) {
+      return
+    }
+    await doDelete(checked.ids)
+  }
+
+  const doDelete = async (ids) => {
+    mutating.value = true
+    const result = await deleteTags(ids)
+    mutating.value = false
+    if (!result.ok) {
+      ElMessage.error(result.error && result.error.message ? result.error.message : '删除失败')
+      return
+    }
+    ElMessage.success('已删除标签')
+    selectedIds.value = []
+    fetchList()
+  }
+
   onMounted(fetchList)
 </script>
 
 <style scoped>
+  .gva-search-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
   .gva-table-box :deep(.el-alert) {
     margin-bottom: 12px;
   }
