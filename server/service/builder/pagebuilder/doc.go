@@ -367,7 +367,11 @@
 //   - the user_invite_panel runtime entry (PB84, user_invite_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the member invite panel
 //     (RenderUserInvitePanel / RenderUserInvitePanelPage), reusing the
-//     userinvitepanel component (existing template package).
+//     userinvitepanel component (existing template package);
+//   - the user_mall_panel runtime entry (PB85, user_mall_panel.go): the
+//     page-tree -> typed-props -> HTML bridge for the member coin-mall panel
+//     (RenderUserMallPanel / RenderUserMallPanelPage), reusing the usermallpanel
+//     component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
