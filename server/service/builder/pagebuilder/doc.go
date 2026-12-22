@@ -270,6 +270,10 @@
 //   - the plot_list runtime entry (PB60, plot_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the plot card grid (PlotListProps /
 //     RenderPlotList / RenderPlotListPage), reusing the plotlist component (new
+//     template package);
+//   - the role_list runtime entry (PB61, role_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the role cover grid (RoleListProps /
+//     RenderRoleList / RenderRoleListPage), reusing the rolelist component (new
 //     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
