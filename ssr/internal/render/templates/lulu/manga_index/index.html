@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Favicon}}<link rel="icon" href="{{.Favicon}}">{{end}}
+</head>
+<body>
+<div class="vv-page-layout novel-page" data-size="wide">
+  <div class="novel-page__groups">
+    <section class="novel-page__type-group">
+      <div class="novel-page__sections">
+
+        <section class="vv-section-layout novel-page__section" data-divided="false" aria-labelledby="manga-sec-latest">
+          <header class="vv-section-layout__header">
+            <div class="vv-section-layout__heading">
+              <div class="vv-section-layout__eyebrow">漫画</div>
+              <h2 id="manga-sec-latest" class="vv-section-layout__title">最近更新</h2>
+            </div>
+          </header>
+          <div class="vv-section-layout__content">
+            {{if .Latest}}
+            <div class="vv-collection-layout vv-collection-layout--grid novel-page__card-grid" data-layout="grid" role="list" aria-label="最近更新">
+              {{range .Latest}}{{template "manga-card" .}}{{end}}
+            </div>
+            {{else}}
+            <div class="novel-page__empty" role="status">
+              <strong>暂无最近更新</strong>
+              <span>采集漫画后将显示在这里。</span>
+            </div>
+            {{end}}
+          </div>
+        </section>
+
+        <section class="vv-section-layout novel-page__section" data-divided="false" aria-labelledby="manga-sec-hot">
+          <header class="vv-section-layout__header">
+            <div class="vv-section-layout__heading">
+              <div class="vv-section-layout__eyebrow">漫画</div>
+              <h2 id="manga-sec-hot" class="vv-section-layout__title">热门漫画</h2>
+            </div>
+            <div class="vv-section-layout__actions">
+              <a class="novel-page__more" href="{{.HotMoreHref}}">更多</a>
+            </div>
+          </header>
+          <div class="vv-section-layout__content">
+            {{if .Hot}}
+            <div class="vv-collection-layout vv-collection-layout--grid novel-page__card-grid" data-layout="grid" role="list" aria-label="热门漫画">
+              {{range .Hot}}{{template "manga-card" .}}{{end}}
+            </div>
+            {{else}}
+            <div class="novel-page__empty" role="status">
+              <strong>暂无热门漫画</strong>
+              <span>稍后再来看看。</span>
+            </div>
+            {{end}}
+          </div>
+        </section>
+
+        {{range .Types}}
+        <section class="vv-section-layout novel-page__section" data-divided="false" aria-labelledby="manga-sec-type-{{.ID}}">
+          <header class="vv-section-layout__header">
+            <div class="vv-section-layout__heading">
+              <div class="vv-section-layout__eyebrow">漫画</div>
+              <h2 id="manga-sec-type-{{.ID}}" class="vv-section-layout__title">{{.Name}}</h2>
+            </div>
+            <div class="vv-section-layout__actions">
+              <a class="novel-page__more" href="{{$.TypeMoreHref .}}">更多</a>
+            </div>
+          </header>
+          <div class="vv-section-layout__content">
+            {{if .Items}}
+            <div class="vv-collection-layout vv-collection-layout--grid novel-page__card-grid" data-layout="grid" role="list" aria-label="{{.Name}}">
+              {{range .Items}}{{template "manga-card" .}}{{end}}
+            </div>
+            {{else}}
+            <div class="novel-page__empty" role="status">
+              <strong>暂无作品</strong>
+              <span>该分类下还没有漫画。</span>
+            </div>
+            {{end}}
+          </div>
+        </section>
+        {{end}}
+
+      </div>
+    </section>
+  </div>
+</div>
+
+<nav id="k-tabbar" class="k-tabbar{{if .LiveShown}} k-tabbar--live{{end}}" aria-label="底部导航">
+  <a href="/" data-k-nav="home"><span class="k-tabbar__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.8V21h14V9.8"/></svg></span><small class="k-tabbar__label">首页</small></a>
+  {{if .LiveShown}}<a href="/live" data-k-nav="live"><span class="k-tabbar__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="15" x="2" y="7" rx="2"/><path d="m17 2-5 5-5-5"/></svg></span><small class="k-tabbar__label">直播</small></a>{{end}}
+  <a href="/short-drama" data-k-nav="shorts"><span class="k-tabbar__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M17 3v18"/><path d="M3 8h4"/><path d="M3 16h4"/><path d="M17 8h4"/><path d="M17 16h4"/></svg></span><small class="k-tabbar__label">短视频</small></a>
+  <a href="/ai" data-k-nav="ai"><span class="k-tabbar__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M9 4.5a.75.75 0 0 1 .721.544l.813 2.846a3.75 3.75 0 0 0 2.576 2.576l2.846.813a.75.75 0 0 1 0 1.442l-2.846.813a3.75 3.75 0 0 0-2.576 2.576l-.813 2.846a.75.75 0 0 1-1.442 0l-.813-2.846a3.75 3.75 0 0 0-2.576-2.576l-2.846-.813a.75.75 0 0 1 0-1.442l2.846-.813A3.75 3.75 0 0 0 7.466 7.89l.813-2.846A.75.75 0 0 1 9 4.5ZM18 1.5a.75.75 0 0 1 .728.568l.258 1.036c.236.94.97 1.674 1.91 1.91l1.036.258a.75.75 0 0 1 0 1.456l-1.036.258c-.94.236-1.674.97-1.91 1.91l-.258 1.036a.75.75 0 0 1-1.456 0l-.258-1.036a2.625 2.625 0 0 0-1.91-1.91l-1.036-.258a.75.75 0 0 1 0-1.456l1.036-.258a2.625 2.625 0 0 0 1.91-1.91l.258-1.036A.75.75 0 0 1 18 1.5ZM16.5 15a.75.75 0 0 1 .712.513l.394 1.183c.10.10.0.4.948.949l1.183.395a.75.75 0 0 1 0 1.422l-1.183.394c-.41.137-.734.46-.949.949l-.395 1.183a.75.75 0 0 1-1.422 0l-.394-1.183a1.5 1.5 0 0 0-.949-.949l-1.183-.394a.75.75 0 0 1 0-1.422l1.183-.395a1.5 1.5 0 0 0 .949-.948l.394-1.183A.75.75 0 0 1 16.5 15Z" clip-rule="evenodd"/></svg></span><small class="k-tabbar__label">AI</small></a>
+  <a href="/art" data-k-nav="novels" aria-current="page" class="is-active"><span class="k-tabbar__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span><small class="k-tabbar__label">小说/漫画</small></a>
+</nav>
+</body>
+</html>
+
+{{define "manga-card"}}
+<div class="vv-collection-layout__item" role="listitem">
+  <a class="novel-card" href="{{.Href}}" aria-label="查看{{.Name}}详情">
+    <div class="novel-card__cover">
+      <span class="vv-image vv-image--loaded" data-state="loaded">
+        <img class="vv-image__element" src="{{.CoverSrc}}" alt="{{.Name}}" loading="lazy" decoding="async" style="object-fit: cover;">
+      </span>
+      {{if .Remarks}}<span class="novel-card__status">{{.Remarks}}</span>{{end}}
+    </div>
+    <div class="novel-card__body">
+      <strong>{{.DisplayName}}</strong>
+      {{if .ShowMeta}}{{if .Meta}}<p class="novel-card__meta"><span>{{.Meta}}</span></p>{{end}}{{end}}
+      {{if .LatestChapter}}<p class="novel-card__chapter">{{.LatestChapter}}</p>{{end}}
+    </div>
+  </a>
+</div>
+{{end}}
