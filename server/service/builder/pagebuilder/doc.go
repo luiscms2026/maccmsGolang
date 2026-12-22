@@ -153,7 +153,11 @@
 //   - the cinema_detail_stage runtime entry (PB30, cinema_detail_stage.go): the
 //     page-tree -> HTML bridge for the vod detail hero block
 //     (RenderCinemaDetailStage / RenderCinemaDetailStagePage), reusing the
-//     cinemadetailstage component (no designer props).
+//     cinemadetailstage component (no designer props);
+//   - the manga_detail runtime entry (PB31, manga_detail.go): the page-tree ->
+//     typed-props -> HTML bridge for the manga detail block (MangaDetailProps
+//     / RenderMangaDetail / RenderMangaDetailPage), reusing the mangadetail
+//     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
