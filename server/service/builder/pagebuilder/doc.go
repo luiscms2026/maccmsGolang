@@ -266,6 +266,10 @@
 //   - the paging runtime entry (PB59, paging.go): the page-tree -> typed-props
 //     -> HTML bridge for the shared pagination fragment (PagingProps /
 //     RenderPaging / RenderPagingPage), reusing the paging component (new
+//     template package);
+//   - the plot_list runtime entry (PB60, plot_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the plot card grid (PlotListProps /
+//     RenderPlotList / RenderPlotListPage), reusing the plotlist component (new
 //     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write

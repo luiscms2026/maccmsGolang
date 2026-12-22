@@ -1,0 +1,18 @@
+<div class="pb-plot-list" data-component="plot_list">
+{{- if .Cards}}
+  <div class="pb-plot-list__grid">
+{{- range .Cards}}
+    <a class="pb-plot-list__card" href="{{.Href}}" title="{{.Title}}">
+      <span class="pb-plot-list__thumb">
+        {{.Thumb}}
+{{- if .Badge}}<span class="pb-plot-list__badge">{{.Badge}}</span>{{end}}
+      </span>
+      <h2 class="pb-plot-list__title">{{.Title}}</h2>
+    </a>
+{{- end}}
+  </div>
+{{.Paging}}
+{{- else}}
+{{.Empty}}
+{{- end}}
+</div>
