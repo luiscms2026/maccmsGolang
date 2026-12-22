@@ -318,7 +318,11 @@
 //   - the member_filter_tabs runtime entry (PB72, member_filter_tabs.go): the
 //     page-tree -> typed-props -> HTML bridge for the member-center filter tabs
 //     (MemberFilterTabsProps / RenderMemberFilterTabs / RenderMemberFilterTabsPage),
-//     reusing the memberfiltertabs component (existing template package).
+//     reusing the memberfiltertabs component (existing template package);
+//   - the member_hub_menu runtime entry (PB73, member_hub_menu.go): the
+//     page-tree -> typed-props -> HTML bridge for the member-center hub menu
+//     (MemberHubMenuProps / RenderMemberHubMenu / RenderMemberHubMenuPage),
+//     reusing the memberhubmenu component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
