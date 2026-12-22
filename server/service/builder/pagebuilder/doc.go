@@ -246,7 +246,11 @@
 //   - the novel_genre_nav runtime entry (PB54, novel_genre_nav.go): the
 //     page-tree -> typed-props -> HTML bridge for the novel capsule tab strip
 //     (NovelGenreNavProps / RenderNovelGenreNav / RenderNovelGenreNavPage),
-//     reusing the novelgenrenav component (new template package).
+//     reusing the novelgenrenav component (new template package);
+//   - the novel_home_dock runtime entry (PB55, novel_home_dock.go): the
+//     page-tree -> typed-props -> HTML bridge for the novel home quick-entry
+//     dock (RenderNovelHomeDock / RenderNovelHomeDockPage), reusing the
+//     novelhomedock component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
