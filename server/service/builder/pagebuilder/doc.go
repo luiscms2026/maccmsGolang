@@ -145,7 +145,11 @@
 //   - the art_detail runtime entry (PB28, art_detail.go): the page-tree ->
 //     typed-props -> HTML bridge for the article detail block (ArtDetailProps
 //     / RenderArtDetail / RenderArtDetailPage), reusing the artdetailtemplate
-//     component.
+//     component;
+//   - the art_detail_novel runtime entry (PB29, art_detail_novel.go): the
+//     page-tree -> typed-props -> HTML bridge for the novel detail block
+//     (ArtDetailNovelProps / RenderArtDetailNovel /
+//     RenderArtDetailNovelPage), reusing the artdetailnoveltemplate component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
