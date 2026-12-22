@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.TitleOr}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page k-sess" data-k-dynamics-sessions>
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/user" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <div class="k-lib__head k-hist__head">
+    <h2 class="k-lib__head-title">
+      {{.TitleOr}}
+      <span class="k-lib__count" data-k-sess-count>0</span>
+    </h2>
+    <div class="k-hist__tools">
+      <button type="button" class="k-hist__clear" data-k-sess-clear>清空</button>
+    </div>
+  </div>
+
+  <div class="k-hist__search">
+    <input class="k-hist__search-input" type="search" data-k-sess-filter placeholder="搜索标题、类型、地区" aria-label="搜索标题、类型、地区">
+  </div>
+
+  <div class="k-sess__list k-hist__list" data-k-sess-panel role="list" hidden></div>
+  <div class="k-sess__empty" data-k-sess-empty>
+    <p class="k-sess__empty-title">还没有会话记录</p>
+    {{if .AIEnabled}}<a class="k-btn k-btn--primary k-btn--sm" href="/ai-chat">去AI聊天</a>{{end}}
+  </div>
+</div>
+</body>
+</html>

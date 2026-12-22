@@ -41,7 +41,6 @@ func TestRenderMemberShellTitles(t *testing.T) {
 		fn    func(w io.Writer, p MemberPage) error
 		title string
 	}{
-		{"favs", RenderFavs, titleFavs},
 		{"plays", RenderPlays, titlePlays},
 		{"downs", RenderDowns, titleDowns},
 		{"plog", RenderPlog, titlePlog},
@@ -59,7 +58,6 @@ func TestRenderMemberShellTitles(t *testing.T) {
 		{"cards", RenderCards, titleCards},
 		{"cash", RenderCash, titleCash},
 		{"portrait", RenderPortrait, titlePortrait},
-		{"dynamics", RenderDynamics, titleDynamics},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -83,7 +81,7 @@ func TestRenderMemberShellTitles(t *testing.T) {
 // TestRenderMemberEscapes asserts the title/empty-text are escaped and a custom
 // EmptyText overrides the default.
 func TestRenderMemberEscapes(t *testing.T) {
-	got := renderMemberShell(t, RenderFavs, MemberPage{
+	got := renderMemberShell(t, RenderOrders, MemberPage{
 		Envelope:  Envelope{SiteName: "看剧站", Title: `我的 <收藏> & "列表"`},
 		EmptyText: "暂无 <b>内容</b>",
 	})

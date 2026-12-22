@@ -39,7 +39,6 @@ var notifyTmpl = template.Must(template.ParseFS(notifyFS, "notify.html"))
 
 // zh-Hans page titles (widget/i18n.twig).
 const (
-	titleFavs     = "我的收藏"
 	titlePlays    = "播放历史"
 	titleDowns    = "下载记录"
 	titlePlog     = "积分记录"
@@ -56,7 +55,6 @@ const (
 	titleCards    = "卡券"
 	titleCash     = "提现"
 	titlePortrait = "头像"
-	titleDynamics = "会话记录"
 	titleReg      = "注册"
 	titleNotify   = "站内通知"
 )
@@ -75,7 +73,7 @@ func (p MemberPage) TitleOr() string {
 	if p.Title != "" {
 		return p.Title
 	}
-	return titleFavs
+	return titleMember
 }
 
 // EmptyTextOr returns the empty-state placeholder: the explicit EmptyText, else
@@ -95,9 +93,6 @@ func renderMember(w io.Writer, p MemberPage, title string) error {
 	}
 	return memberTmpl.Execute(w, p)
 }
-
-// RenderFavs renders the "我的收藏" shell.
-func RenderFavs(w io.Writer, p MemberPage) error { return renderMember(w, p, titleFavs) }
 
 // RenderPlays renders the "播放历史" shell.
 func RenderPlays(w io.Writer, p MemberPage) error { return renderMember(w, p, titlePlays) }
@@ -149,9 +144,6 @@ func RenderCash(w io.Writer, p MemberPage) error { return renderMember(w, p, tit
 
 // RenderPortrait renders the "头像" shell.
 func RenderPortrait(w io.Writer, p MemberPage) error { return renderMember(w, p, titlePortrait) }
-
-// RenderDynamics renders the "会话记录" shell.
-func RenderDynamics(w io.Writer, p MemberPage) error { return renderMember(w, p, titleDynamics) }
 
 // RegisterPage is the typed model for the register first screen.
 type RegisterPage struct {
