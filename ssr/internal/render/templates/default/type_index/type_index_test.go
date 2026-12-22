@@ -354,3 +354,25 @@ func TestPageJSONRoundTripContract(t *testing.T) {
 		t.Errorf("round-trip mismatch:\n got: %+v\nwant: %+v", back, p)
 	}
 }
+
+// TestRenderTypeIndexAlternates locks the hreflang alternates on the type page.
+func TestRenderTypeIndexAlternates(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "默认站",
+		Type:     TypeInfo{ID: 1, Mid: 1, Name: "电影", En: "dianying"},
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/type/dianying"},
+			{Lang: "en", Href: "https://example.test/en/type/dianying"},
+		},
+	})
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/type/dianying">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/type/dianying">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+	bare := render(t, Page{SiteName: "默认站", Type: TypeInfo{ID: 1, Mid: 1, Name: "电影"}})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternates must be absent when none are supplied:\n%s", bare)
+	}
+}
