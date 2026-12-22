@@ -227,6 +227,9 @@
           <el-input v-model="p.content" type="textarea" :rows="3" placeholder="正文内容" class="mt-2" />
         </div>
         <el-button link type="primary" icon="plus" @click="form.pages.push({ title: '', note: '', content: '' })">添加分页</el-button>
+        <el-form-item label="译文 (i18n)">
+          <el-input v-model="i18nText" type="textarea" :rows="4" placeholder='{"en": {"name": "Article", "tag": "news", "class": "world"}}' />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -407,6 +410,7 @@
   const editingId = ref(null)
   const form = reactive(emptyForm())
   const formRef = ref(null)
+  const i18nText = ref('{}')
 
   const formRules = {
     name: [{ required: true, message: '标题不能为空', trigger: 'blur' }],
@@ -416,6 +420,7 @@
   const openCreate = () => {
     editingId.value = null
     Object.assign(form, emptyForm())
+    i18nText.value = '{}'
     dialogVisible.value = true
   }
 
@@ -425,6 +430,7 @@
     try {
       const detail = await fetchArtDetail(row.id)
       Object.assign(form, fromDetail(detail))
+      i18nText.value = JSON.stringify(form.i18n || {}, null, 2)
       dialogVisible.value = true
     } catch (e) {
       const c = classifyCrudError(e)
@@ -435,11 +441,29 @@
   const onDialogClosed = () => {
     editingId.value = null
     Object.assign(form, emptyForm())
+    i18nText.value = '{}'
     formRef.value?.clearValidate()
   }
 
   const onSubmitForm = async () => {
     const isCreate = !editingId.value
+    let i18n = {}
+    const rawI18n = i18nText.value.trim()
+    if (rawI18n !== '' && rawI18n !== '{}') {
+      try {
+        const parsed = JSON.parse(rawI18n)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          i18n = parsed
+        } else {
+          ElMessage.error('译文 (i18n) 必须是 JSON 对象')
+          return
+        }
+      } catch {
+        ElMessage.error('译文 (i18n) 不是合法 JSON')
+        return
+      }
+    }
+    form.i18n = i18n
     const check = validateForm(form, { isCreate })
     if (!check.ok) {
       ElMessage.error(check.errors[0].message)

@@ -76,6 +76,8 @@ export function fromDetail(detail) {
     const v = detail[key]
     if (key === 'tags' || key === 'classes') {
       f[key] = Array.isArray(v) ? [...v] : []
+    } else if (key === 'i18n') {
+      f[key] = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
     } else if (key === 'pages') {
       f[key] = Array.isArray(v) && v.length ? v.map((p) => ({ title: p.title || '', note: p.note || '', content: p.content || '' })) : [{ title: '', note: '', content: '' }]
     } else if (['level', 'is_locked', 'points', 'points_detail', 'status', 'type_id'].includes(key)) {
@@ -164,5 +166,8 @@ export function buildPayload(form) {
     note: String(p.note ?? '').trim(),
     content: String(p.content ?? '')
   }))
+  if (form.i18n && typeof form.i18n === 'object' && !Array.isArray(form.i18n) && Object.keys(form.i18n).length > 0) {
+    payload.i18n = form.i18n
+  }
   return payload
 }
