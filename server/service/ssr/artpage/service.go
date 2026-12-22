@@ -296,14 +296,10 @@ func (s *Service) Detail(ctx context.Context, lang, idRaw string, identity Ident
 	card.Pages = pages
 	card.PageCount = len(pages)
 	password := s.detailPassword(ctx, *row, identity)
-	// v11 ArtPublicService::present merges the member-group / points / per-page
-	// restrictions into access_restricted, not just the password wall.
+	// v11 ArtPublicService::webArtPage (issue #804): the web detail page's
+	// access_restricted is ONLY the password lock (the blurb stays visible for
+	// points/member restrictions; those are judged per-page on the read page).
 	card.AccessRestricted = password != nil && password.Pending
-	if s.policy != nil {
-		if blocked, err := s.isBlocked(ctx, *row, identity, 1); err == nil {
-			card.AccessRestricted = blocked
-		}
-	}
 
 	translated, err := s.translatedLangs(ctx, id)
 	if err != nil {

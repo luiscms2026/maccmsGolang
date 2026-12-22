@@ -46,13 +46,11 @@ func verifyCookieValue(r *http.Request) string {
 
 // clientIP returns the client remote address (X-Forwarded-For first value, else
 // RemoteAddr), forwarded to the internal page API for guest identity keying.
+// clientIP returns the client remote address for guest identity keying. v11
+// ClientIp::resolve defaults to NOT trusting any proxy: X-Forwarded-For is
+// ignored unless REMOTE_ADDR matches a configured trusted proxy (none here), so
+// a forged XFF cannot spoof the rate-limit key or the guest unlock identity.
 func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i >= 0 {
-			return strings.TrimSpace(xff[:i])
-		}
-		return strings.TrimSpace(xff)
-	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host
 	}

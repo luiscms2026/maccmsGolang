@@ -297,12 +297,18 @@ func (r *Resolver) read(ctx context.Context, site *resolve.Site, lang, id string
 		title = title + " - " + r.meta.SiteName
 	}
 	var artID int64
+	var typeID int64
 	if data.Art != nil {
 		artID = data.Art.ID
+		typeID = data.Art.TypeID
 	}
 	tags := []string{cachegate.HomeTag}
 	if artID > 0 {
-		tags = []string{cachegate.ContentTag("art", int(artID)), cachegate.HomeTag}
+		tags = []string{
+			cachegate.ContentTag("art", int(artID)),
+			cachegate.CategoryTag("art", int(typeID)),
+			cachegate.HomeTag,
+		}
 	}
 	return fullResult{
 		page: &resolve.Page{

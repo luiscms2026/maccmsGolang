@@ -159,12 +159,8 @@ func bearerToken(header string) string {
 }
 
 func clientIP(c *gin.Context) string {
-	if ip := c.GetHeader("X-Forwarded-For"); ip != "" {
-		if i := strings.IndexByte(ip, ','); i >= 0 {
-			return strings.TrimSpace(ip[:i])
-		}
-		return strings.TrimSpace(ip)
-	}
+	// v11 ClientIp::resolve: no trusted proxy configured -> ignore XFF and use
+	// the socket remote address only, so a forged XFF cannot spoof the key.
 	return c.ClientIP()
 }
 
