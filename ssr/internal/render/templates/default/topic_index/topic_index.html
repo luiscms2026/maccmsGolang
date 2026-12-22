@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body id="topicIndexPage" class="topic-index-body">
+
+<div class="topic-index-app">
+  <header class="topic-index-appbar" role="banner">
+    <a class="topic-index-appbar-back" href="/" title="返回" aria-label="返回">
+      <i class="iconfont" aria-hidden="true">&#xe625;</i>
+    </a>
+    <div class="topic-index-appbar-title topic-index-appbar-title--mb" aria-hidden="true"><span>{{.HeadingOr}}</span></div>
+    <span class="topic-index-appbar-spacer" aria-hidden="true"></span>
+  </header>
+
+  <main class="topic-index-main" id="topicIndexMain">
+    <div class="topic-index-inner">
+      <h1 class="topic-index-page-h1">{{.HeadingOr}}</h1>
+
+      {{if .Items}}
+      <ul class="topic-feed-list" id="topicFeedList" aria-label="专题列表">
+        {{range .Items}}
+        <li class="topic-feed-card">
+          <a class="topic-feed-card-link" href="{{.CardHref}}" title="{{.Title}}">
+            <div class="topic-feed-cover-wrap">
+              {{if .Pic}}<img class="topic-feed-cover" src="{{.Pic}}" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+              <span class="topic-feed-badge">合集</span>
+            </div>
+            <div class="topic-feed-body">
+              <p class="topic-feed-title">{{.Title}}</p>
+              {{if .HasMeta}}<p class="topic-feed-sub">{{.Meta}}</p>{{end}}
+              <div class="topic-feed-stats">
+                <span class="topic-feed-stat">
+                  <span class="topic-feed-stat-ico topic-feed-stat-ico--eye" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M12 5C7 5 2.73 8.11 1 12c1.73 3.89 6 7 11 7s9.27-3.11 11-7c-1.73-3.89-6-7-11-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+                  </span>
+                  <span class="topic-feed-stat-val">{{.Hits}}</span>
+                </span>
+                {{if .HasUpFav}}
+                <span class="topic-feed-stat">
+                  <span class="topic-feed-stat-ico topic-feed-stat-ico--dashed topic-feed-stat-ico--like" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                  </span>
+                  <span class="topic-feed-stat-val">{{.UpVal}}</span>
+                </span>
+                <span class="topic-feed-stat">
+                  <span class="topic-feed-stat-ico topic-feed-stat-ico--dashed topic-feed-stat-ico--fav" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" focusable="false"><path fill="currentColor" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                  </span>
+                  <span class="topic-feed-stat-val">{{.FavVal}}</span>
+                </span>
+                {{end}}
+              </div>
+            </div>
+          </a>
+        </li>
+        {{end}}
+      </ul>
+      {{else}}
+      <div class="topic-index-status topic-index-status--empty" role="status">
+        <div class="no-data">
+          <div class="nodata-img"></div>
+          <p class="nodata-txt">暂无专题</p>
+        </div>
+      </div>
+      {{end}}
+
+      {{if .Pager.HasPages}}
+      <div class="mac-paging" data-page-url="{{.Pager.PageURLPattern}}" data-page-total="{{.Pager.TotalPages}}">
+        <ul class="page text_center clearfix">
+          <li class="hidden_mb"><a href="{{.Pager.PageURL 1}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>首页</a></li>
+          <li><a href="{{.Pager.PageURL .Pager.PrevPage}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>上一页</a></li>
+          <li><a href="{{.Pager.PageURL .Pager.NextPage}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>下一页</a></li>
+          <li class="hidden_mb"><a href="{{.Pager.PageURL .Pager.TotalPages}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>尾页</a></li>
+        </ul>
+        <div class="page_tips hidden_mb">第 {{.Pager.Page}} 页 / 共 {{.Pager.TotalPages}} 页</div>
+      </div>
+      {{end}}
+    </div>
+  </main>
+</div>
+
+</body>
+</html>

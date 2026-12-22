@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .MetaKeywords}}<meta name="keywords" content="{{.MetaKeywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+<meta property="og:type" content="article">
+{{if .SocialTitle}}<meta property="og:title" content="{{.SocialTitle}}">{{end}}
+{{if .SocialDescription}}<meta property="og:description" content="{{.SocialDescription}}">{{end}}
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Topic.Pic}}<meta property="og:image" content="{{.Topic.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+{{if .SocialTitle}}<meta name="twitter:title" content="{{.SocialTitle}}">{{end}}
+{{if .SocialDescription}}<meta name="twitter:description" content="{{.SocialDescription}}">{{end}}
+{{if .Topic.Pic}}<meta name="twitter:image" content="{{.Topic.Pic}}">{{end}}
+</head>
+<body id="topicDetailPage" class="topic-detail-body topic_wrap">
+<main class="site-main">
+<div class="topic-detail-root" data-detail-id="{{.Topic.ID}}">
+
+  <div class="topic-detail-hero">
+    {{if .Topic.Pic}}<img class="topic-detail-hero-img" src="{{.Topic.Pic}}" alt="{{.Topic.Name}}" width="1200" height="360" loading="lazy" decoding="async">{{end}}
+    <div class="topic-detail-hero-scrim" aria-hidden="true"></div>
+    <header class="topic-detail-appbar" role="banner">
+      <button type="button" class="topic-detail-appbar-back" id="topicDetailAppbarBack" title="返回" data-title="auth_back" aria-label="返回" data-aria-label="auth_back">
+        <i class="iconfont" aria-hidden="true">&#xe625;</i>
+      </button>
+      <p class="topic-detail-appbar-title" id="topicDetailAppbarTitle">{{.Topic.Name}}</p>
+      <span class="topic-detail-appbar-spacer" aria-hidden="true"></span>
+    </header>
+    <span data-lang="string_topic_feed_badge" class="topic-detail-hero-badge">合集</span>
+  </div>
+
+  <main class="topic-detail-main" id="topicDetailMain">
+    <div class="topic-detail-inner">
+      <h1 class="topic-detail-title">{{.Topic.Name}}{{if .Topic.Sub}} <small>{{.Topic.Sub}}</small>{{end}}</h1>
+      <p class="topic-detail-meta">
+        <span data-lang="string_topic_feed_badge">合集</span><span class="topic-detail-meta-sep">：</span><span>{{.ItemCount}}</span><span data-lang="string_yingpian">个影片</span>
+      </p>
+      {{if .Topic.BlurbText}}
+      <div class="topic-detail-desc">{{.Topic.BlurbText}}</div>
+      {{end}}
+
+      <div class="topic-detail-stats" aria-label="专题数据" data-aria-label="ui_885fc7fb3a">
+        <div class="topic-detail-stat">
+          <span class="topic-detail-stat-ico topic-detail-stat-ico--eye" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" focusable="false"><path fill="currentColor" d="M12 5C7 5 2.73 8.11 1 12c1.73 3.89 6 7 11 7s9.27-3.11 11-7c-1.73-3.89-6-7-11-7zm0 12a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+          </span>
+          <span class="topic-detail-stat-val" data-mac-hits="hits">{{.Topic.Hits}}</span>
+        </div>
+        <a class="topic-detail-stat topic-detail-stat--up js-topic-stat-up digg_link" href="#" role="button" aria-label="点赞专题" data-aria-label="ui_ebefeb0370" data-id="{{.Topic.ID}}" data-mid="3" data-type="up">
+          <span class="topic-detail-stat-ico topic-detail-stat-ico--dashed topic-detail-stat-ico--like" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" focusable="false"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </span>
+          <span class="topic-detail-stat-val digg_num">{{.Topic.Up}}</span>
+        </a>
+        <a class="topic-detail-stat topic-detail-stat--fav js-topic-stat-fav mac_ulog" href="#" role="button" tabindex="0" aria-label="收藏专题" data-aria-label="ui_3e45b19be2" data-id="{{.Topic.ID}}" data-mid="3" data-type="2" data-uid="">
+          <span class="topic-detail-stat-ico topic-detail-stat-ico--dashed topic-detail-stat-ico--fav" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" focusable="false"><path fill="currentColor" d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+          </span>
+          <span class="topic-detail-stat-val">{{.Topic.Fav}}</span>
+        </a>
+      </div>
+
+      <hr class="topic-detail-divider">
+
+      {{if .Topic.Content}}
+      <div class="topic-detail-desc topic-detail-desc--plain">
+        {{.Topic.Content}}
+      </div>
+      <hr class="topic-detail-divider">
+      {{end}}
+
+      <section class="topic-detail-vod-section" aria-labelledby="topicDetailVodHeading">
+        <h2 data-lang="string_topic_include" class="topic-detail-vod-heading" id="topicDetailVodHeading">该专题包含的影片</h2>
+
+        {{if .HasItems}}
+        <ul class="vodlist vodlist_wi topic-detail-vod-grid">
+          {{range .Items}}
+          <li class="vodlist_item mac-poster--v">
+            <a href="{{$.ItemHref .}}" class="vodlist_thumb lazyload" title="{{.Name}}" data-original="{{.Pic}}" style="background-image:url('{{$.LazyImageOr}}')">
+              <span class="mac_badge_top_right"></span>
+              <span class="mac_badge_bottom_right"></span>
+              <span class="play hidden_xs"></span>
+            </a>
+            <div class="vodlist_titbox">
+              <div class="vodlist_title"><a href="{{$.ItemHref .}}">{{.Name}}</a></div>
+              {{if .Hits}}<div class="vodlist_sub">{{.Hits}} <span data-lang="ui_a97907d085">次观看</span></div>{{end}}
+            </div>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <div class="topic-detail-empty" role="status">
+          <p class="topic-detail-empty-icon" aria-hidden="true"></p>
+          <p data-lang="string_type_no_data" class="topic-detail-empty-txt">暂无</p>
+        </div>
+        {{end}}
+      </section>
+
+    </div>
+  </main>
+
+</div>
+
+<span style="display:none" class="mac_hits hits" data-mid="3" data-id="{{.Topic.ID}}" data-type="hits"></span>
+<span style="display:none" class="mac_hits hits_day" data-mid="3" data-id="{{.Topic.ID}}" data-type="hits_day"></span>
+<span style="display:none" class="mac_hits hits_week" data-mid="3" data-id="{{.Topic.ID}}" data-type="hits_week"></span>
+<span style="display:none" class="mac_hits hits_month" data-mid="3" data-id="{{.Topic.ID}}" data-type="hits_month"></span>
+</main>
+</body>
+</html>
