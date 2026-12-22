@@ -77,6 +77,8 @@ type Page struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Heading is the panel title; empty defaults to DefaultHeading (分集剧情).
 	Heading string `json:"heading,omitempty"`
@@ -96,6 +98,12 @@ type Page struct {
 
 	// Items is the server-rendered plot-video grid (v11 items).
 	Items []Item `json:"items,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // Item is one 分集剧情 entry (v11 item in Plot::listPage): a video that has

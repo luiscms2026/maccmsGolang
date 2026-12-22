@@ -434,3 +434,28 @@ func TestPageZeroJSONContract(t *testing.T) {
 		t.Errorf("zero marshal contract mismatch:\n got: %s\nwant: %s", b, want)
 	}
 }
+
+// TestRenderAlternates locks the hreflang alternates (v11 page.alternates)
+// rendered as escaped <link rel="alternate"> entries on the index page, absent
+// when none are supplied.
+func TestRenderAlternates(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "默认站",
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/plot"},
+			{Lang: "en", Href: "https://example.test/en/plot"},
+		},
+	})
+
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/plot">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/plot">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+
+	bare := render(t, Page{SiteName: "默认站"})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternates must be absent when none are supplied:\n%s", bare)
+	}
+}
