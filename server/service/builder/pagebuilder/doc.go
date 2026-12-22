@@ -222,7 +222,11 @@
 //   - the gbook_list runtime entry (PB48, gbook_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the guestbook message list
 //     (GbookListProps / RenderGbookList / RenderGbookListPage), reusing the
-//     gbooklist component (new template package).
+//     gbooklist component (new template package);
+//   - the live_list runtime entry (PB49, live_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the live-stream grid (LiveListProps /
+//     RenderLiveList / RenderLiveListPage), reusing the livelist component
+//     (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
