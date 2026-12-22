@@ -55,6 +55,7 @@ const (
 	titleCards    = "卡券"
 	titleCash     = "提现"
 	titlePortrait = "头像"
+	titleReward   = "奖励"
 	titleReg      = "注册"
 	titleNotify   = "站内通知"
 )
@@ -147,6 +148,9 @@ func RenderCash(w io.Writer, p MemberPage) error { return renderMember(w, p, tit
 
 // RenderPortrait renders the "头像" shell.
 func RenderPortrait(w io.Writer, p MemberPage) error { return renderMember(w, p, titlePortrait) }
+
+// RenderReward renders the "下线奖励" shell (v11 pt_reward "奖励").
+func RenderReward(w io.Writer, p MemberPage) error { return renderMember(w, p, titleReward) }
 
 // RegisterPage is the typed model for the register first screen.
 type RegisterPage struct {
