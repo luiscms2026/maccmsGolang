@@ -359,7 +359,11 @@
 //   - the user_checkin_panel runtime entry (PB82, user_checkin_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the member daily-checkin panel
 //     (RenderUserCheckinPanel / RenderUserCheckinPanelPage), reusing the
-//     usercheckinpanel component (existing template package).
+//     usercheckinpanel component (existing template package);
+//   - the user_info_panel runtime entry (PB83, user_info_panel.go): the
+//     page-tree -> typed-props -> HTML bridge for the member profile-edit panel
+//     (RenderUserInfoPanel / RenderUserInfoPanelPage), reusing the userinfopanel
+//     component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
