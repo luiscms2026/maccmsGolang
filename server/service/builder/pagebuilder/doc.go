@@ -314,7 +314,11 @@
 //   - the favs_list runtime entry (PB71, favs_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the member favourites list (RenderFavsList
 //     / RenderFavsListPage), reusing the favslisttemplate component (existing
-//     template package).
+//     template package);
+//   - the member_filter_tabs runtime entry (PB72, member_filter_tabs.go): the
+//     page-tree -> typed-props -> HTML bridge for the member-center filter tabs
+//     (MemberFilterTabsProps / RenderMemberFilterTabs / RenderMemberFilterTabsPage),
+//     reusing the memberfiltertabs component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
