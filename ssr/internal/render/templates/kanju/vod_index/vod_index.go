@@ -65,6 +65,8 @@ type Page struct {
 	// Keywords is the SEO meta keywords (v11 widget/seo_meta.twig:
 	// maccms.seo.vod.key, falling back to site.keywords).
 	Keywords string `json:"keywords,omitempty"`
+	// Robots is the robots meta directive.
+	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
 	// Canonical is the fixed literal /vod or /{lang}/vod (with ?page=N from the

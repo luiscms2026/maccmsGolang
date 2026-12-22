@@ -238,6 +238,7 @@ func TestRenderMeta(t *testing.T) {
 		Title:       "视频",
 		Description: `合成 <影片> 描述 & "详情"`,
 		Keywords:    "电影, 动作 & 冒险",
+		Robots:      "index,follow",
 		Canonical:   "https://example.test/vod",
 	})
 
@@ -258,6 +259,9 @@ func TestRenderMeta(t *testing.T) {
 	}
 	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/vod">`) {
 		t.Errorf("canonical link missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
+		t.Errorf("robots meta missing:\n%s", got)
 	}
 	if !strings.Contains(got, "<title>视频 - 看剧站</title>") {
 		t.Errorf("document title missing:\n%s", got)

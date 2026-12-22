@@ -53,6 +53,12 @@ func TestRenderDownerNoJSFirstScreen(t *testing.T) {
 	if strings.Contains(got, "<片>") || strings.Contains(got, "<站>") {
 		t.Errorf("raw markup was not escaped:\n%s", got)
 	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
 }
 
 // TestRenderDownerSEO asserts canonical/robots/description/hreflang render as

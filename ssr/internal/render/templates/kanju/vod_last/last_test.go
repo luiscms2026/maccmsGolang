@@ -74,6 +74,12 @@ func TestRenderMetadata(t *testing.T) {
 	if !strings.Contains(got, `<title>视频 - 看剧站</title>`) {
 		t.Errorf("document title missing:\n%s", got)
 	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
 	if !strings.Contains(got, `<meta name="keywords" content="最近更新,最新影片">`) {
 		t.Errorf("keywords meta missing:\n%s", got)
 	}
