@@ -267,6 +267,10 @@ type i18nDTO struct {
 	Blurb   string `json:"blurb"`
 	Remarks string `json:"remarks"`
 	Content string `json:"content"`
+	Tag     string `json:"tag"`
+	Class   string `json:"class"`
+	Title   string `json:"title"`
+	Note    string `json:"note"`
 }
 
 func toDetailDTO(d art.Detail) detailDTO {
@@ -325,7 +329,7 @@ func toDetailDTO(d art.Detail) detailDTO {
 func i18nViews(m map[string]art.I18nEntry) map[string]i18nDTO {
 	out := make(map[string]i18nDTO, len(m))
 	for lang, e := range m {
-		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Content: e.Content}
+		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Content: e.Content, Tag: e.Tag, Class: e.Class, Title: e.Title, Note: e.Note}
 	}
 	return out
 }
@@ -912,12 +916,12 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 		in := &art.I18nInput{}
 		for k := range entry {
 			switch k {
-			case "name", "sub", "blurb", "remarks", "content":
+			case "name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note":
 			default:
 				return nil, false
 			}
 		}
-		for _, k := range []string{"name", "sub", "blurb", "remarks", "content"} {
+		for _, k := range []string{"name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note"} {
 			if v, present := entry[k]; present {
 				s, ok := v.(string)
 				if !ok {
@@ -934,6 +938,14 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 					in.Remarks = s
 				case "content":
 					in.Content = s
+				case "tag":
+					in.Tag = s
+				case "class":
+					in.Class = s
+				case "title":
+					in.Title = s
+				case "note":
+					in.Note = s
 				}
 			}
 		}

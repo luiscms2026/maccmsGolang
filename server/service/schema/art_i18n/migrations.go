@@ -95,6 +95,10 @@ var artI18nUp = []string{
   status TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '译文状态 0=机翻未校对 1=人工已校对',
   source VARCHAR(10) NOT NULL DEFAULT 'manual' COMMENT '译文来源 manual=人工 mt=机器翻译',
   updated_at DATETIME NULL DEFAULT NULL COMMENT '译文更新时间',
+  tag VARCHAR(255) NOT NULL DEFAULT '' COMMENT '标签译文（逗号分隔，v10 *_tag，20261010110001 ALTER 合并）',
+  class VARCHAR(255) NOT NULL DEFAULT '' COMMENT '扩展分类译文（逗号分隔，v10 *_class，20261010110001 ALTER 合并）',
+  title MEDIUMTEXT NULL DEFAULT NULL COMMENT '分页小节标题译文（$$$ 分隔，同 art.title，20261010130001 ALTER 合并）',
+  note MEDIUMTEXT NULL DEFAULT NULL COMMENT '分页小节备注译文（$$$ 分隔，同 art.note，20261010130001 ALTER 合并）',
   PRIMARY KEY (art_id, lang),
   KEY idx_lang_name (lang, name(64))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='文章译文（v10 mac_content_lang content_type=art）'`,

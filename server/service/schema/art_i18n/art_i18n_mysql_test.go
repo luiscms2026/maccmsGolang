@@ -148,18 +148,9 @@ func TestEmptyDBApplyReplayAndCompositePrimaryKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ColumnTypes(art_i18n): %v", err)
 	}
-	for _, want := range []string{"art_id", "lang", "name", "sub", "blurb", "remarks", "content", "status", "source", "updated_at"} {
+	for _, want := range []string{"art_id", "lang", "name", "sub", "blurb", "remarks", "content", "status", "source", "updated_at", "tag", "class", "title", "note"} {
 		if _, ok := findColumn(cols, want); !ok {
 			t.Fatalf("art_i18n.%s column missing: %v", want, colNames(cols))
-		}
-	}
-
-	// "需核增量" negative: the unconsumed ALTER columns (issue #742 tag/class,
-	// issue #792 title/note) must be absent — they have no Go consumer and are
-	// not in domains/03-catalog.md §B.
-	for _, absent := range []string{"tag", "class", "title", "note"} {
-		if _, ok := findColumn(cols, absent); ok {
-			t.Fatalf("art_i18n unexpectedly has unconsumed column %q (ALTER merged): %v", absent, colNames(cols))
 		}
 	}
 

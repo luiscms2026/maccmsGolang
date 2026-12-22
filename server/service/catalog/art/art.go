@@ -87,6 +87,8 @@ const (
 	PwdMaxLength         = 10
 	PwdURLMaxLength      = 255
 	BlurbMaxLength       = 255
+	TagMaxLength         = 255
+	ClassMaxLength       = 255
 	JumpURLMaxLength     = 150
 	ScreenshotMaxLength  = 1024
 	ScreenshotNameMaxLen = 255
@@ -298,6 +300,10 @@ type I18nEntry struct {
 	Blurb   string
 	Remarks string
 	Content string
+	Tag     string
+	Class   string
+	Title   string
+	Note    string
 }
 
 // Detail is the full article detail view: the main-table row, its pages, and
@@ -371,6 +377,10 @@ type I18nInput struct {
 	Blurb   string
 	Remarks string
 	Content string
+	Tag     string
+	Class   string
+	Title   string
+	Note    string
 }
 
 // I18nRow is one stored art_i18n row (the five base translatable columns).
@@ -380,6 +390,10 @@ type I18nRow struct {
 	Blurb   string
 	Remarks string
 	Content string
+	Tag     string
+	Class   string
+	Title   string
+	Note    string
 }
 
 // Links is the taxonomy/i18n/relations payload written atomically with the
@@ -887,6 +901,19 @@ func (s *Service) normalizeI18n(raw map[string]*I18nInput) (map[string]*I18nRow,
 		} else {
 			row.Content = in.Content
 		}
+		if row.Tag, err = guardString(in.Tag, TagMaxLength); err != nil {
+			return nil, err
+		}
+		if row.Class, err = guardString(in.Class, ClassMaxLength); err != nil {
+			return nil, err
+		}
+		// title/note are $$$-joined page translations (mediumtext, byte-capped
+		// like content).
+		if len(in.Title) > MaxCombinedContentBytes || len(in.Note) > MaxCombinedContentBytes {
+			return nil, ErrValidationFailed
+		}
+		row.Title = in.Title
+		row.Note = in.Note
 		out[lang] = row
 	}
 	return out, nil

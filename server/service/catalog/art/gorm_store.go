@@ -82,6 +82,10 @@ type artI18nRow struct {
 	Status    int8       `gorm:"column:status"`
 	Source    string     `gorm:"column:source"`
 	UpdatedAt *time.Time `gorm:"column:updated_at"`
+	Tag       string     `gorm:"column:tag"`
+	Class     string     `gorm:"column:class"`
+	Title     *string    `gorm:"column:title"`
+	Note      *string    `gorm:"column:note"`
 }
 
 // TableName pins the model to v11's art_i18n table name.
@@ -404,6 +408,10 @@ func (s *GormStore) I18n(ctx context.Context, id int32) (map[string]I18nRow, err
 			Blurb:   rows[i].Blurb,
 			Remarks: rows[i].Remarks,
 			Content: strFromPtr(rows[i].Content),
+			Tag:     rows[i].Tag,
+			Class:   rows[i].Class,
+			Title:   strFromPtr(rows[i].Title),
+			Note:    strFromPtr(rows[i].Note),
 		}
 	}
 	return out, nil
@@ -521,10 +529,14 @@ func writeLinks(tx *gorm.DB, artID int32, links Links) error {
 				Status:    1,
 				Source:    "manual",
 				UpdatedAt: timePtr(time.Now()),
+				Tag:       r.Tag,
+				Class:     r.Class,
+				Title:     &r.Title,
+				Note:      &r.Note,
 			}
 			if err := tx.Clauses(clause.OnConflict{
 				Columns:   []clause.Column{{Name: "art_id"}, {Name: "lang"}},
-				DoUpdates: clause.AssignmentColumns([]string{"name", "sub", "blurb", "remarks", "content", "status", "source", "updated_at"}),
+				DoUpdates: clause.AssignmentColumns([]string{"name", "sub", "blurb", "remarks", "content", "status", "source", "updated_at", "tag", "class", "title", "note"}),
 			}).Create(&row).Error; err != nil {
 				return err
 			}
