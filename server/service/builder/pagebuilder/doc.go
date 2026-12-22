@@ -262,7 +262,11 @@
 //   - the novel_home_zone runtime entry (PB58, novel_home_zone.go): the
 //     page-tree -> typed-props -> HTML bridge for the home novel category zone
 //     (NovelHomeZoneProps / RenderNovelHomeZone / RenderNovelHomeZonePage),
-//     reusing the novelhomezone component (new template package).
+//     reusing the novelhomezone component (new template package);
+//   - the paging runtime entry (PB59, paging.go): the page-tree -> typed-props
+//     -> HTML bridge for the shared pagination fragment (PagingProps /
+//     RenderPaging / RenderPagingPage), reusing the paging component (new
+//     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
