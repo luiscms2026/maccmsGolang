@@ -322,7 +322,11 @@
 //   - the member_hub_menu runtime entry (PB73, member_hub_menu.go): the
 //     page-tree -> typed-props -> HTML bridge for the member-center hub menu
 //     (MemberHubMenuProps / RenderMemberHubMenu / RenderMemberHubMenuPage),
-//     reusing the memberhubmenu component (existing template package).
+//     reusing the memberhubmenu component (existing template package);
+//   - the member_profile_card runtime entry (PB74, member_profile_card.go): the
+//     page-tree -> typed-props -> HTML bridge for the member-center profile card
+//     (RenderMemberProfileCard / RenderMemberProfileCardPage), reusing the
+//     memberprofilecard component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
