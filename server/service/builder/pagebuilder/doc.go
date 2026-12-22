@@ -250,7 +250,11 @@
 //   - the novel_home_dock runtime entry (PB55, novel_home_dock.go): the
 //     page-tree -> typed-props -> HTML bridge for the novel home quick-entry
 //     dock (RenderNovelHomeDock / RenderNovelHomeDockPage), reusing the
-//     novelhomedock component (new template package).
+//     novelhomedock component (new template package);
+//   - the novel_home_grid runtime entry (PB56, novel_home_grid.go): the
+//     page-tree -> typed-props -> HTML bridge for the 猜你喜欢 novel grid
+//     (NovelHomeGridProps / RenderNovelHomeGrid / RenderNovelHomeGridPage),
+//     reusing the novelhomegrid component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
