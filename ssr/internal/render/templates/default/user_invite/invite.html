@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+</head>
+<body class="mac-invite-wrap">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav mac-invite-mnav">
+        <a href="/user/index" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title">邀请推广</span>
+      </div>
+      <div class="co-right co-right-bg invite-page">
+        <h2 class="mac-invite-page-title">邀请推广</h2>
+
+        {{if .HasError}}
+        <div class="no-data invite-error" role="alert">
+          <div class="nodata-img"></div>
+          <p class="nodata-txt">{{.Error}}</p>
+        </div>
+        {{else}}
+        <div class="invite-header-card">
+          <p class="invite-card-kicker">我的推广信息</p>
+          <div class="invite-hero">
+            <div class="invite-hero-main">
+              <p class="invite-code-line">
+                <span class="invite-code-label">邀请码：</span>
+                <span class="invite-code-value mac-invite-code">{{.InviteCodeOr}}</span>
+              </p>
+              <p class="invite-code-hint">邀请好友领VIP</p>
+            </div>
+          </div>
+          <div class="invite-link-stack">
+            <div class="invite-link-block">
+              <div class="invite-link-bar">推广链接（UID）</div>
+              <div class="invite-link-body-wrap">
+                <a class="invite-link-body" href="{{.UIDLink}}" target="_blank" rel="noopener">{{.UIDLink}}</a>
+              </div>
+            </div>
+            {{if .HasInviteCode}}
+            <div class="invite-link-block">
+              <div class="invite-link-bar">推广链接（邀请码）</div>
+              <div class="invite-link-body-wrap">
+                <a class="invite-link-body" href="{{.CodeLink}}" target="_blank" rel="noopener">/user/reg?invite_code={{.InviteCode}}</a>
+              </div>
+            </div>
+            {{end}}
+          </div>
+        </div>
+
+        <div class="invite-stats-card">
+          <div class="invite-stats-head">
+            <span class="invite-stats-title">累计邀请人数</span>
+            <strong class="invite-stats-num">{{.Total}}</strong>
+          </div>
+
+          {{if .HasItems}}
+          <table width="100%" border="0" cellspacing="1" cellpadding="0" class="table">
+            <thead>
+            <tr>
+              <td width="15%" align="center">UID</td>
+              <td width="25%" align="center">账号</td>
+              <td width="20%" align="center">邀请人数</td>
+              <td width="20%" align="center">二级下线</td>
+              <td width="20%" align="center">注册时间</td>
+            </tr>
+            </thead>
+            <tbody>
+            {{range .Items}}
+            <tr>
+              <td align="center">{{.ID}}</td>
+              <td align="center">{{.Name}}</td>
+              <td align="center">{{.InviteCount}}</td>
+              <td align="center">
+                {{if gt .SubCount 0}}
+                <details class="mac-invite-sub"><summary>{{.SubCount}}</summary><ul>{{range .SubInvitees}}<li>{{.ID}} · {{.Name}}</li>{{end}}</ul></details>
+                {{else}}0{{end}}
+              </td>
+              <td align="center">{{.CreatedAt}}</td>
+            </tr>
+            {{end}}
+            </tbody>
+          </table>
+          {{else}}
+          <p class="invite-empty-txt">暂时还没有邀请人，快发起邀请吧～</p>
+          {{end}}
+
+          {{if and .HasPager (not .HasError)}}
+          <div class="mac-paging" aria-label="分页">
+            <ul class="page text_center clearfix">
+              <li class="hidden_mb"><a href="{{.PagerURL 1}}"{{if not .HasPrev}} class="btns_disad"{{end}}>首页</a></li>
+              <li><a href="{{.PagerURL .PrevPage}}"{{if not .HasPrev}} class="btns_disad"{{end}}>上一页</a></li>
+              <li><a href="{{.PagerURL .NextPage}}"{{if not .HasNext}} class="btns_disad"{{end}}>下一页</a></li>
+              <li class="hidden_mb"><a href="{{.PagerURL .PageCount}}"{{if not .HasNext}} class="btns_disad"{{end}}>尾页</a></li>
+            </ul>
+            <div class="page_tips hidden_mb">第 {{.CurrentPage}} 页 / 共 {{.PageCount}} 页</div>
+          </div>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
