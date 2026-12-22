@@ -290,7 +290,11 @@
 //   - the vod_list_np2 runtime entry (PB65, vod_list_np2.go): the page-tree ->
 //     typed-props -> HTML bridge for the np2 热门推荐 row (VodListNp2Props /
 //     RenderVodListNp2 / RenderVodListNp2Page), reusing the vodlistnp2 component
-//     (new template package).
+//     (new template package);
+//   - the website_list runtime entry (PB66, website_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the website row list (WebsiteListProps /
+//     RenderWebsiteList / RenderWebsiteListPage), reusing the websitelist
+//     component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
