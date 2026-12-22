@@ -339,6 +339,10 @@
 //   - the order_list runtime entry (PB77, order_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the member recharge-order list
 //     (RenderOrderList / RenderOrderListPage), reusing the orderlist component
+//     (existing template package);
+//   - the pay_shell runtime entry (PB78, pay_shell.go): the page-tree ->
+//     typed-props -> HTML bridge for the member-center pay shell (PayShellProps
+//     / RenderPayShell / RenderPayShellPage), reusing the payshell component
 //     (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
