@@ -91,7 +91,7 @@ func RenderRead(w io.Writer, m page.Model) error {
 	if card == nil {
 		card = &page.ArtCard{}
 	}
-	art := artread.ReadArt{ID: card.ID, Name: card.Name, Tags: card.Tags}
+	art := artread.ReadArt{ID: card.ID, Name: card.Name, Tags: card.Tags, Purchase: &artread.ReadPurchase{Points: card.PurchasePoints}}
 	var body artread.ReadBody
 	if a.ReadPage != nil {
 		body = artread.ReadBody{

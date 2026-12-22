@@ -73,6 +73,7 @@ type ArtCard struct {
 	Up               int64         `json:"up,omitempty"`
 	Down             int64         `json:"down,omitempty"`
 	ScoreNum         int64         `json:"score_num,omitempty"`
+	PurchasePoints   int64         `json:"purchase_points,omitempty"`
 	Pages            []ArtPageMeta `json:"pages,omitempty"`
 }
 

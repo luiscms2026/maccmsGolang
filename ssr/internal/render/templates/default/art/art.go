@@ -105,6 +105,7 @@ func RenderRead(w io.Writer, m page.Model) error {
 		SourceName: card.SourceName,
 		Hits:       card.Hits,
 		UpdatedAt:  card.UpdatedAt,
+		Purchase:   artread.Purchase{Points: card.PurchasePoints},
 		Pages:      readChapters(card.Pages),
 	}
 	var read artread.Read
