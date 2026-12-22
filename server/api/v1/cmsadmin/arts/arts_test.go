@@ -436,3 +436,17 @@ func TestParseI18nPagesContract(t *testing.T) {
 		}
 	}
 }
+
+func TestWriteServiceErrorMapsContentTooLarge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	a := &ArtsApi{}
+	a.writeServiceError(c, art.ErrContentTooLarge)
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d, want 422", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "art_content_too_large") {
+		t.Fatalf("body = %s, want art_content_too_large", w.Body.String())
+	}
+}

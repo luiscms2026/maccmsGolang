@@ -996,7 +996,6 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 				return nil, false
 			}
 			var titles, notes, contents []string
-			combined := 0
 			for _, p := range pages {
 				pm, ok := p.(map[string]any)
 				if !ok {
@@ -1040,12 +1039,6 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 				titles = append(titles, pageTitle)
 				notes = append(notes, pageNote)
 				contents = append(contents, pageContent)
-				// v11 normalizePages accumulates pre-sanitize title+note+content
-				// bytes across pages (MEDIUMTEXT ceiling).
-				combined += len(pageTitle) + len(pageNote) + len(pageContent)
-				if combined > art.MaxCombinedContentBytes {
-					return nil, false
-				}
 			}
 			in.Title = strings.Join(titles, "$$$")
 			in.Note = strings.Join(notes, "$$$")

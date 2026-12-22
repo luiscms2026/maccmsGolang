@@ -893,9 +893,6 @@ func (s *Service) normalizeI18n(raw map[string]*I18nInput) (map[string]*I18nRow,
 		if row.Remarks, err = guardString(in.Remarks, RemarksMaxLength); err != nil {
 			return nil, err
 		}
-		if len(in.Content) > MaxCombinedContentBytes {
-			return nil, ErrValidationFailed
-		}
 		if s.purify != nil {
 			row.Content = s.purify(in.Content)
 		} else {
@@ -907,10 +904,11 @@ func (s *Service) normalizeI18n(raw map[string]*I18nInput) (map[string]*I18nRow,
 		if row.Class, err = guardString(in.Class, ClassMaxLength); err != nil {
 			return nil, err
 		}
-		// title/note are $$$-joined page translations (mediumtext, byte-capped
-		// like content).
-		if len(in.Title) > MaxCombinedContentBytes || len(in.Note) > MaxCombinedContentBytes {
-			return nil, ErrValidationFailed
+		// title/note are $$$-joined page translations; v11 normalizePages sums
+		// the pre-sanitize bytes of title+note+content across pages against the
+		// MEDIUMTEXT ceiling and throws ArtContentTooLarge (422, not 500).
+		if len(in.Title)+len(in.Note)+len(in.Content) > MaxCombinedContentBytes {
+			return nil, ErrContentTooLarge
 		}
 		row.Title = in.Title
 		row.Note = in.Note

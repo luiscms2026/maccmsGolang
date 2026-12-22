@@ -42,6 +42,9 @@ type writeInvalidator interface {
 // This package does NOT mount the router or register the art.* Casbin points —
 // that global wiring stays with W07 (InitArtsRouter + the permission catalog).
 func NewProductionArtsApi(db *gorm.DB, resolver ActorResolver, invalidator writeInvalidator) *ArtsApi {
+	// v11 ArtService.php:600-601 stores content as sanitize + imgSrcToMac(…,
+	// upload.protocol). Load the current protocol once at wiring time.
+	protocol := loadUploadProtocol(db)
 	svc := art.NewService(
 		art.NewGormStore(db),
 		art.WithTypeLookup(art.NewTypeLookup(db)),
@@ -50,9 +53,28 @@ func NewProductionArtsApi(db *gorm.DB, resolver ActorResolver, invalidator write
 		art.WithTagNames(art.NewTagNames(db)),
 		art.WithClassNames(art.NewClassNames(db)),
 		art.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, taxonomy.PinyinTable(), maxLen) }),
-		art.WithPurify(art.SanitizeHTML),
+		art.WithPurify(art.PurifyContent(protocol)),
 		art.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))
 	return NewArtsApi(svc, recycle, resolver)
+}
+
+// loadUploadProtocol reads the v11 `upload` scope's protocol (http/https),
+// defaulting to http (v11 ImageProtocol::fromConfig).
+func loadUploadProtocol(db *gorm.DB) string {
+	if db == nil {
+		return "http"
+	}
+	var v string
+	if err := db.Table("config").
+		Select("value").
+		Where("scope = ? AND name = ?", "upload", "protocol").
+		Scan(&v).Error; err != nil || v == "" {
+		return "http"
+	}
+	if v == "https" {
+		return "https"
+	}
+	return "http"
 }

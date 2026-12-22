@@ -163,3 +163,37 @@ func skipElement(z *html.Tokenizer, tag string) {
 		}
 	}
 }
+
+// imgSrcRe matches one <img> tag's src attribute value (v11
+// ContentProtocol::IMG_SRC — only the src attribute is rewritten).
+var imgSrcRe = regexp.MustCompile(`(?is)<img[^>]*?src\s*=\s*["']([^"']*)["']`)
+
+// imgSrcToMac converts `<protocol>:` image references inside `<img src>` to the
+// stored `mac:` form (v11 ContentProtocol::imgSrcToMac), so stored content is
+// protocol-agnostic and follows the site's current upload.protocol on output.
+// Non-image URLs (e.g. <a href>) are left untouched.
+func imgSrcToMac(html, protocol string) string {
+	if html == "" || protocol == "" {
+		return html
+	}
+	return imgSrcRe.ReplaceAllStringFunc(html, func(m string) string {
+		parts := imgSrcRe.FindStringSubmatch(m)
+		if len(parts) != 2 {
+			return m
+		}
+		src := parts[1]
+		converted := strings.ReplaceAll(src, protocol+":", "mac:")
+		if converted == src {
+			return m
+		}
+		return strings.Replace(m, src, converted, 1)
+	})
+}
+
+// PurifyContent composes the v11 content write pipeline: sanitize then convert
+// <img src> protocols to the stored `mac:` form (ArtService.php:600-601).
+func PurifyContent(protocol string) func(string) string {
+	return func(s string) string {
+		return imgSrcToMac(SanitizeHTML(s), protocol)
+	}
+}
