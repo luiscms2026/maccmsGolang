@@ -310,6 +310,10 @@
 //   - the cards_list runtime entry (PB70, cards_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the card-key recharge form (RenderCardsList
 //     / RenderCardsListPage), reusing the cardslisttemplate component (existing
+//     template package);
+//   - the favs_list runtime entry (PB71, favs_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the member favourites list (RenderFavsList
+//     / RenderFavsListPage), reusing the favslisttemplate component (existing
 //     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
