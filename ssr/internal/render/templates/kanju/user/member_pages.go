@@ -179,12 +179,12 @@ type NotifyPage struct {
 	Items []NotifyItem `json:"items,omitempty"`
 }
 
-// NotifyItem is one notification entry (v11 notify item: title/name,
-// content/body, time/created_at).
+// NotifyItem is one notification entry (v11 notify item: title/content/
+// created_at).
 type NotifyItem struct {
-	Title   string `json:"title,omitempty"`
-	Content string `json:"content,omitempty"`
-	Time    string `json:"time,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Content   string `json:"content,omitempty"`
+	CreatedAt string `json:"created_at,omitempty"`
 }
 
 // TitleOr returns the page title, defaulting to "站内通知".

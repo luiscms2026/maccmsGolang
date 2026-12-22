@@ -20,7 +20,7 @@
     <li class="k-notify__item">
       <strong>{{if .Title}}{{.Title}}{{else}}通知{{end}}</strong>
       {{if .Content}}<p>{{.Content}}</p>{{end}}
-      {{if .Time}}<time>{{.Time}}</time>{{end}}
+      {{if .CreatedAt}}<time>{{.CreatedAt}}</time>{{end}}
     </li>
     {{end}}
   </ul>

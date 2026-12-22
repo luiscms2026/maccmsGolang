@@ -136,7 +136,7 @@ func TestRenderNotify(t *testing.T) {
 	got := renderNotify(t, NotifyPage{
 		Envelope: Envelope{SiteName: "看剧站"},
 		Items: []NotifyItem{
-			{Title: `消息 <一>`, Content: "内容 & 更多", Time: "2026-12-22"},
+			{Title: `消息 <一>`, Content: "内容 & 更多", CreatedAt: "2026-12-22"},
 			{Content: "无标题通知"},
 		},
 	})
