@@ -98,13 +98,27 @@
         </template>
       </el-alert>
 
+      <div class="mb-3 cms-orders-list__toolbar">
+        <el-button
+          type="danger"
+          :disabled="selectedIds.length === 0 || deleting"
+          :loading="deleting"
+          icon="delete"
+          @click="onBatchDelete"
+        >
+          批量删除{{ selectedIds.length ? `（${selectedIds.length}）` : '' }}
+        </el-button>
+      </div>
+
       <el-table
         v-loading="state.phase === 'loading'"
         :data="state.items"
         row-key="id"
         border
         element-loading-text="加载中..."
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="46" />
         <el-table-column align="left" label="ID" prop="id" width="90" />
         <el-table-column align="left" label="订单号" prop="code" min-width="210" show-overflow-tooltip />
         <el-table-column align="left" label="会员" min-width="140" show-overflow-tooltip>
@@ -168,8 +182,9 @@
 </template>
 
 <script setup>
-  import { computed, onMounted, reactive } from 'vue'
-  import { fetchOrdersList } from './api.js'
+  import { computed, onMounted, reactive, ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { deleteOrders, fetchOrdersList } from './api.js'
   import {
     createListModel,
     DEFAULT_PAGE,
@@ -180,7 +195,8 @@
     STATUS_PENDING,
     STATUS_CANCELED,
     PAY_TYPE_OPTIONS,
-    formatErrorTitle
+    formatErrorTitle,
+    validateDeleteIds
   } from './listLogic.js'
 
   defineOptions({
@@ -244,6 +260,40 @@
     return 'info'
   }
 
+  const selectedIds = ref([])
+  const deleting = ref(false)
+
+  const onSelectionChange = (rows) => {
+    selectedIds.value = rows.map((row) => row.id)
+  }
+
+  const onBatchDelete = async () => {
+    const checked = validateDeleteIds(selectedIds.value)
+    if (!checked.ok) {
+      ElMessage.error(checked.errors[0].message)
+      return
+    }
+    try {
+      await ElMessageBox.confirm(
+        `确认删除选中的 ${checked.ids.length} 笔订单？此操作不可撤销。`,
+        '批量删除',
+        { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+      )
+    } catch (e) {
+      return
+    }
+    deleting.value = true
+    const result = await deleteOrders(checked.ids)
+    deleting.value = false
+    if (!result.ok) {
+      ElMessage.error(result.message)
+      return
+    }
+    ElMessage.success(`已删除 ${result.data && result.data.deleted != null ? result.data.deleted : checked.ids.length} 笔订单`)
+    selectedIds.value = []
+    load()
+  }
+
   const errorTitle = computed(() => formatErrorTitle(state.error))
 
   onMounted(() => {
@@ -255,6 +305,11 @@
   .cms-orders-list__date-sep {
     margin: 0 8px;
     color: #909399;
+  }
+
+  .cms-orders-list__toolbar {
+    display: flex;
+    justify-content: flex-end;
   }
 
   .cms-orders-list__muted {
