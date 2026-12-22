@@ -100,9 +100,27 @@ func TestDeleteFiresBumpMeiliAndContentTags(t *testing.T) {
 		t.Fatalf("syncs = %+v, want [mid=8]", rec.syncs)
 	}
 	// delete additionally invalidates the content/home tags (categoryID nil —
-	// the type_id enrichment is the documented Store contract gap).
+	// actor has no type_id channel column).
 	if len(rec.contents) != 1 || rec.contents[0].domain != "actor" || rec.contents[0].id != 1 || rec.contents[0].categoryID != nil {
 		t.Fatalf("contents = %+v, want [actor/1/nil]", rec.contents)
+	}
+}
+
+func TestDeleteFiresCategoryTagForArt(t *testing.T) {
+	rec := &recordingInvalidator{}
+	svc, store := svcWithInvalidator(rec)
+	// art rows carry a type_id (channel id); the delete tail must invalidate
+	// category:{art}:{type_id} (v11 invalidateContentMany category_id).
+	store.Add("art", Row{ID: 9, Status: 1, TypeID: 42, RecycledAt: at(fixedNow())})
+
+	if n, err := svc.Delete(context.Background(), Art, []int32{9}); err != nil || n != 1 {
+		t.Fatalf("Delete = (%d, %v), want (1, nil)", n, err)
+	}
+	if len(rec.contents) != 1 || rec.contents[0].domain != "art" || rec.contents[0].id != 9 {
+		t.Fatalf("contents = %+v, want [art/9/42]", rec.contents)
+	}
+	if rec.contents[0].categoryID == nil || *rec.contents[0].categoryID != 42 {
+		t.Fatalf("categoryID = %v, want 42", rec.contents[0].categoryID)
 	}
 }
 

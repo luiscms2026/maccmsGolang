@@ -200,7 +200,7 @@ func TestGormStorePurgeCleansRelatedRowsAndDeassociates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PurgeRecycled: %v", err)
 	}
-	if hasLive || len(deleted) != 1 || deleted[0] != 1 {
+	if hasLive || len(deleted) != 1 || deleted[0].ID != 1 {
 		t.Fatalf("PurgeRecycled = (deleted=%v hasLive=%v), want ([1], false)", deleted, hasLive)
 	}
 

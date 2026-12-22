@@ -53,6 +53,9 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 )
 
+// artPageRe matches a valid article page segment (v11 route.php `[1-9]\d{0,8}`).
+var artPageRe = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+
 // Meta is the page-level SEO context the Resolver needs.
 type Meta struct {
 	SiteName    string
@@ -157,6 +160,11 @@ func (r *Resolver) ResolveFull(ctx context.Context, site *resolve.Site, req reso
 func (r *Resolver) resolveArt(ctx context.Context, site *resolve.Site, route resolve.Route, req resolve.Request) (fullResult, error) {
 	kind, id, page, ok := parseArtPath(req.Path)
 	if !ok {
+		// /art/{id}/{page} with an invalid page segment is a hard 404 (v11
+		// route.php `[1-9]\d{0,8}`), never a detail fallback.
+		if kind == artKindRead {
+			return fullResult{}, artpage.ErrNotFound
+		}
 		// Custom url_rule.art template or {en} alias: the route already carries
 		// the article id (reverse-resolved by the custom-route hook or the
 		// literal /art/{id} shape).
@@ -413,10 +421,12 @@ func parseArtPath(path string) (artKind, string, int, bool) {
 		return artKindDetail, id, 0, true
 	case 3:
 		id := segs[1]
-		page, err := strconv.Atoi(segs[2])
-		if err != nil || page < 1 || id == "" {
-			return artKindRead, "", 0, false
+		// v11 route.php page segment is `[1-9]\d{0,8}`: no zero, no leading
+		// zero, at most 9 digits. Anything else is a 404, not a detail fallback.
+		if id == "" || !artPageRe.MatchString(segs[2]) {
+			return artKindRead, id, 0, false
 		}
+		page, _ := strconv.Atoi(segs[2])
 		return artKindRead, id, page, true
 	default:
 		return artKindList, "", 0, false

@@ -355,7 +355,7 @@ func (f failingStore) Recycle(context.Context, string, []int32, time.Time) (int6
 func (f failingStore) Restore(context.Context, string, []int32) (int64, error) {
 	return 0, f.err
 }
-func (f failingStore) PurgeRecycled(context.Context, string, []int32) ([]int32, bool, error) {
+func (f failingStore) PurgeRecycled(context.Context, string, []int32) ([]Purged, bool, error) {
 	return nil, false, f.err
 }
 

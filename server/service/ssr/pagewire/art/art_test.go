@@ -29,7 +29,10 @@ func TestParseArtPath(t *testing.T) {
 		{"/en/art/42.html", artKindDetail, "42", 0, true},
 		{"/art/1/2", artKindRead, "1", 2, true},
 		{"/en/art/42/3", artKindRead, "42", 3, true},
-		{"/art/1/0", artKindRead, "", 0, false},
+		{"/art/1/0", artKindRead, "1", 0, false},
+		{"/art/1/abc", artKindRead, "1", 0, false},
+		{"/art/1/1234567890", artKindRead, "1", 0, false},
+		{"/art/1/0123", artKindRead, "1", 0, false},
 		{"/vod/1.html", artKindList, "", 0, false},
 	}
 	for _, c := range cases {

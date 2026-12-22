@@ -190,6 +190,56 @@
               <el-switch v-model="form.is_locked" :active-value="1" :inactive-value="0" />
             </el-form-item>
           </el-col>
+          <el-col :span="12">
+            <el-form-item label="密码">
+              <el-input v-model="form.pwd" maxlength="10" show-word-limit placeholder="留空无密码墙" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="密码链接">
+              <el-input v-model="form.pwd_url" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="整篇积分">
+              <el-input-number v-model="form.points" :min="0" :max="65535" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="按页积分">
+              <el-input-number v-model="form.points_detail" :min="0" :max="65535" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="字母">
+              <el-input v-model="form.letter" maxlength="1" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="颜色">
+              <el-input v-model="form.color" maxlength="6" placeholder="RRGGBB" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="模板">
+              <el-input v-model="form.tpl" maxlength="30" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="跳转链接">
+              <el-input v-model="form.jump_url" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="幻灯图">
+              <el-input v-model="form.pic_slide" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注">
+              <el-input v-model="form.remarks" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
           <el-col :span="24">
             <el-form-item label="简介">
               <el-input v-model="form.blurb" type="textarea" :rows="2" clearable />

@@ -1,10 +1,22 @@
 package art
 
 import (
+	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
 )
+
+// selfClosingRawTagRe matches self-closing non-void elements. x/net/html treats
+// iframe/script/style/etc. as raw-text elements: a self-closing <iframe/> enters
+// raw-text mode and would swallow the rest of the document. Expanding it to
+// <iframe></iframe> lets skipElement drop exactly the element and keep the
+// following sibling content.
+var selfClosingRawTagRe = regexp.MustCompile(`(?is)<(iframe|script|style|object|embed|textarea|title|xmp|noembed|noframes|noscript|plaintext|form|select|option|video|audio)\b([^>]*?)/>`)
+
+func expandSelfClosing(s string) string {
+	return selfClosingRawTagRe.ReplaceAllString(s, "<$1$2></$1>")
+}
 
 // SanitizeHTML is the production content sanitizer: it walks the HTML token
 // stream and keeps a v11 HtmlSanitizer-style safe allowlist, stripping
@@ -16,6 +28,7 @@ func SanitizeHTML(s string) string {
 	if s == "" {
 		return ""
 	}
+	s = expandSelfClosing(s)
 	z := html.NewTokenizer(strings.NewReader(s))
 	var b strings.Builder
 
@@ -30,7 +43,10 @@ func SanitizeHTML(s string) string {
 			name, hasAttr := z.TagName()
 			tag := string(name)
 			if !allowedTag(tag) {
-				if voidElements[tag] {
+				// A self-closing token (e.g. <iframe/>) has no matching end tag;
+				// skip just this token. A non-void start tag needs depth tracking
+				// to skip its nested content.
+				if tt == html.SelfClosingTagToken || voidElements[tag] {
 					continue
 				}
 				skipElement(z, tag)
@@ -100,10 +116,8 @@ func renderAttrs(z *html.Tokenizer) string {
 // allowedAttr reports whether an attribute name/value pair is safe.
 func allowedAttr(key, val string) bool {
 	switch key {
-	case "href":
+	case "href", "src":
 		return safeURL(val)
-	case "src":
-		return safeURL(val) || strings.HasPrefix(val, "mac:")
 	case "alt", "title", "width", "height", "colspan", "rowspan", "class", "id", "rel", "target":
 		return true
 	default:
@@ -111,9 +125,8 @@ func allowedAttr(key, val string) bool {
 	}
 }
 
-// safeURL rejects control characters (which browsers decode to a scheme
-// separator), javascript:/vbscript:/data: schemes, and anything not
-// http/https/mac (v11 ImageProtocol allows only http/https/mac).
+// safeURL enforces the v11 URI whitelist (http/https/mac) and rejects control
+// characters (which browsers decode to a scheme separator).
 func safeURL(u string) bool {
 	for _, r := range u {
 		if r < 0x20 || r == 0x7F {
@@ -121,10 +134,11 @@ func safeURL(u string) bool {
 		}
 	}
 	lower := strings.ToLower(strings.TrimSpace(u))
-	if strings.HasPrefix(lower, "javascript:") || strings.HasPrefix(lower, "vbscript:") || strings.HasPrefix(lower, "data:") {
-		return false
-	}
-	return true
+	return strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "mac:") ||
+		strings.HasPrefix(lower, "/") ||
+		lower == ""
 }
 
 // skipElement advances the tokenizer past an element (and any nested elements)

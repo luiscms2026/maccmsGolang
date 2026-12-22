@@ -57,6 +57,7 @@ var errMissingDependency = errors.New("content: gorm store missing database depe
 // recycleRow is the minimal row shape PurgeRecycled locks and inspects.
 type recycleRow struct {
 	ID         int32
+	TypeID     int32
 	RecycledAt *time.Time
 }
 
@@ -78,6 +79,9 @@ type entitySpec struct {
 	tag      bool
 	class    bool
 	relation bool
+	// hasTypeID reports whether the table carries a type_id channel column
+	// that must be returned for category page-cache invalidation.
+	hasTypeID bool
 	// chapters is the optional chapter table (manga only), whose FK column is
 	// "<table>_id".
 	chapters string
@@ -89,8 +93,10 @@ type entitySpec struct {
 // tableSpecs is the closed whitelist of tables the store accepts, keyed by the
 // v11 table name, each with the mid and the related-row cleanup it needs.
 var tableSpecs = map[string]entitySpec{
-	"art":   {entity: Art, tag: true, class: true, relation: true},
-	"manga": {entity: Manga, tag: true, class: true, relation: true, chapters: "manga_chapter"},
+	"art":     {entity: Art, tag: true, class: true, relation: true, hasTypeID: true},
+	"manga":   {entity: Manga, tag: true, class: true, relation: true, chapters: "manga_chapter", hasTypeID: true},
+	"topic":   {entity: Topic, tag: true, relation: true, hasTypeID: true},
+	"website": {entity: Website, tag: true, class: true, hasTypeID: true},
 	"actor": {
 		entity: Actor,
 		tag:    true,
@@ -100,9 +106,7 @@ var tableSpecs = map[string]entitySpec{
 			{table: "role", column: "actor_id"},
 		},
 	},
-	"role":    {entity: Role},
-	"topic":   {entity: Topic, tag: true, relation: true},
-	"website": {entity: Website, tag: true, class: true},
+	"role": {entity: Role},
 }
 
 // specFor validates and resolves table to its cleanup spec.
@@ -165,7 +169,7 @@ func (s *GormStore) Restore(ctx context.Context, table string, ids []int32) (int
 // rows, reject all-or-nothing when any existing row is not recycled
 // (hasLive=true, nothing deleted), otherwise delete the related rows and the
 // main rows. Missing ids are ignored. It returns the deleted ids ascending.
-func (s *GormStore) PurgeRecycled(ctx context.Context, table string, ids []int32) ([]int32, bool, error) {
+func (s *GormStore) PurgeRecycled(ctx context.Context, table string, ids []int32) ([]Purged, bool, error) {
 	if s == nil || s.db == nil {
 		return nil, false, errMissingDependency
 	}
@@ -177,15 +181,19 @@ func (s *GormStore) PurgeRecycled(ctx context.Context, table string, ids []int32
 		return nil, false, nil
 	}
 
-	var deleted []int32
+	var deleted []Purged
 	var hasLive bool
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Lock the candidate rows (v11 lock(true)); SELECT the full id set, not
 		// only the recycled ones, so a live row is detected below.
+		selectCols := []string{"id", "recycled_at"}
+		if spec.hasTypeID {
+			selectCols = []string{"id", "type_id", "recycled_at"}
+		}
 		var rows []recycleRow
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Table(table).
-			Select("id", "recycled_at").
+			Select(selectCols).
 			Where("id IN ?", ids).
 			Find(&rows).Error; err != nil {
 			return err
@@ -200,21 +208,25 @@ func (s *GormStore) PurgeRecycled(ctx context.Context, table string, ids []int32
 			}
 		}
 
-		deleted = make([]int32, 0, len(rows))
+		deleted = make([]Purged, 0, len(rows))
 		for _, r := range rows {
-			deleted = append(deleted, r.ID)
+			deleted = append(deleted, Purged{ID: r.ID, TypeID: r.TypeID})
 		}
-		sort.Slice(deleted, func(i, j int) bool { return deleted[i] < deleted[j] })
+		sort.Slice(deleted, func(i, j int) bool { return deleted[i].ID < deleted[j].ID })
 
 		if len(deleted) == 0 {
 			return nil
 		}
 
-		if err := cleanupRelated(tx, spec, deleted); err != nil {
+		purgedIDs := make([]int32, 0, len(deleted))
+		for _, p := range deleted {
+			purgedIDs = append(purgedIDs, p.ID)
+		}
+		if err := cleanupRelated(tx, spec, purgedIDs); err != nil {
 			return err
 		}
 
-		return tx.Exec("DELETE FROM "+table+" WHERE id IN ?", deleted).Error
+		return tx.Exec("DELETE FROM "+table+" WHERE id IN ?", purgedIDs).Error
 	})
 	if err != nil {
 		return nil, false, err

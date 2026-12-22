@@ -119,8 +119,8 @@ func (s *sqliteContentStore) Restore(ctx context.Context, table string, ids []in
 // non-recycled row the whole batch is rejected (hasLive=true) and nothing is
 // deleted; otherwise the recycled rows are physically deleted and their ids
 // returned in ascending order. Ids that do not exist are ignored.
-func (s *sqliteContentStore) PurgeRecycled(ctx context.Context, table string, ids []int32) ([]int32, bool, error) {
-	var deleted []int32
+func (s *sqliteContentStore) PurgeRecycled(ctx context.Context, table string, ids []int32) ([]content.Purged, bool, error) {
+	var deleted []content.Purged
 	hasLive := false
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var live int64
@@ -133,11 +133,19 @@ func (s *sqliteContentStore) PurgeRecycled(ctx context.Context, table string, id
 			hasLive = true
 			return nil
 		}
-		if err := tx.Table(table).Select("id").
+		type row struct {
+			ID     int32
+			TypeID int32 `gorm:"column:type_id"`
+		}
+		var rows []row
+		if err := tx.Table(table).Select("id", "type_id").
 			Where("id IN ? AND recycled_at IS NOT NULL", ids).
 			Order("id ASC").
-			Scan(&deleted).Error; err != nil {
+			Scan(&rows).Error; err != nil {
 			return err
+		}
+		for _, r := range rows {
+			deleted = append(deleted, content.Purged{ID: r.ID, TypeID: r.TypeID})
 		}
 		return tx.Table(table).
 			Where("id IN ? AND recycled_at IS NOT NULL", ids).

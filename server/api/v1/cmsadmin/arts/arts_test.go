@@ -402,3 +402,29 @@ func emptyRecycleSvc() *content.Service {
 	svc, _ := newRecycleSvc()
 	return svc
 }
+
+func TestParseI18nPagesContract(t *testing.T) {
+	// Valid per-page write is accepted and $$$-joined.
+	m, valid := parseI18n(map[string]any{
+		"en": map[string]any{"pages": []any{
+			map[string]any{"title": "t1", "note": "n1", "content": "c1"},
+			map[string]any{"title": "t2", "note": "n2", "content": "c2"},
+		}},
+	})
+	if !valid || m["en"].Title != "t1$$$t2" || m["en"].Content != "c1$$$c2" {
+		t.Fatalf("parseI18n pages = (%+v, %v), want joined title/note/content", m, valid)
+	}
+	// Invalid shapes must be rejected (v11 normalizeI18n -> 422).
+	invalid := []any{
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t", "note": "n", "content": "c", "bogus": "x"}}}},   // unknown page key
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "a$$$b", "note": "n", "content": "c"}}}},             // $$$ in page field
+		map[string]any{"en": map[string]any{"content": "a$$$b"}},                                                                        // $$$ in single-page content
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t", "note": "n", "content": "c"}}, "title": "x"}},   // pages + flat title mixed
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t", "note": "n", "content": "c"}}, "content": "x"}}, // pages + content mixed
+	}
+	for i, v := range invalid {
+		if _, ok := parseI18n(v); ok {
+			t.Errorf("case %d: parseI18n accepted invalid input", i)
+		}
+	}
+}

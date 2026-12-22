@@ -141,9 +141,10 @@ type Store interface {
 	// (and, in the production adapter, their related rows). It is
 	// all-or-nothing: if any id refers to an existing non-recycled row it
 	// deletes nothing and reports hasLive=true so the service can reject the
-	// whole batch; ids that do not exist are ignored. It returns the ids
-	// actually deleted in ascending order.
-	PurgeRecycled(ctx context.Context, table string, ids []int32) (deleted []int32, hasLive bool, err error)
+	// whole batch; ids that do not exist are ignored. It returns the rows
+	// actually deleted in ascending id order, each with its category id
+	// (type_id, 0 when the table has no channel column).
+	PurgeRecycled(ctx context.Context, table string, ids []int32) (deleted []Purged, hasLive bool, err error)
 }
 
 // WriteInvalidator is the write-after cache/index invalidation sink for
@@ -266,6 +267,14 @@ func (s *Service) Delete(ctx context.Context, e Entity, ids []int32) (int64, err
 	return int64(len(deleted)), nil
 }
 
+// Purged is one physically-deleted row: its id and its category id (type_id;
+// 0 when the table has no channel column), needed for the write-after
+// category page-cache invalidation (v11 invalidateContentMany category_id).
+type Purged struct {
+	ID     int32
+	TypeID int32
+}
+
 // bumpAndSync fires the domain bump + Meili sync shared by recycle/restore/delete
 // (v11 RecycleBinService::recycle/restore: bumpDomain($domain) + syncMeili).
 func (s *Service) bumpAndSync(ctx context.Context, e Entity, ids []int32) {
@@ -276,17 +285,20 @@ func (s *Service) bumpAndSync(ctx context.Context, e Entity, ids []int32) {
 	s.invalidator.SyncMeili(ctx, int(e.Mid), ids)
 }
 
-// invalidateContents fires the per-id content/home page-cache invalidation after
-// a physical delete. The category tag is NOT covered here: the Store contract
-// returns only ids, not each deleted row's type_id, so categoryID is nil. The
-// per-entity category enrichment (v11 invalidateContentMany with category_id)
-// is a contract gap the integrator must close when the Store can supply type_id.
-func (s *Service) invalidateContents(ctx context.Context, e Entity, deleted []int32) {
+// invalidateContents fires the per-id content/category/home page-cache
+// invalidation after a physical delete (v11 ArtService::delete
+// invalidateContentMany with category_id = type_id). Rows without a channel
+// column pass a nil categoryID.
+func (s *Service) invalidateContents(ctx context.Context, e Entity, deleted []Purged) {
 	if s.invalidator == nil {
 		return
 	}
-	for _, id := range deleted {
-		_ = s.invalidator.InvalidateContent(ctx, e.Name, id, nil)
+	for _, p := range deleted {
+		var categoryID *int32
+		if p.TypeID != 0 {
+			categoryID = &p.TypeID
+		}
+		_ = s.invalidator.InvalidateContent(ctx, e.Name, p.ID, categoryID)
 	}
 }
 
@@ -296,6 +308,7 @@ func (s *Service) invalidateContents(ctx context.Context, e Entity, deleted []in
 type Row struct {
 	ID         int32
 	Status     int8
+	TypeID     int32
 	RecycledAt *time.Time
 }
 
@@ -375,7 +388,7 @@ func (m *MemoryStore) Restore(_ context.Context, table string, ids []int32) (int
 // deletion, matching v11's lock-then-verify-then-delete transaction: if any
 // existing row among ids is not recycled, nothing is deleted and hasLive is
 // true.
-func (m *MemoryStore) PurgeRecycled(_ context.Context, table string, ids []int32) ([]int32, bool, error) {
+func (m *MemoryStore) PurgeRecycled(_ context.Context, table string, ids []int32) ([]Purged, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -385,13 +398,13 @@ func (m *MemoryStore) PurgeRecycled(_ context.Context, table string, ids []int32
 			return nil, true, nil
 		}
 	}
-	deleted := make([]int32, 0, len(ids))
+	deleted := make([]Purged, 0, len(ids))
 	for _, id := range ids {
-		if _, ok := t[id]; ok {
+		if r, ok := t[id]; ok {
 			delete(t, id)
-			deleted = append(deleted, id)
+			deleted = append(deleted, Purged{ID: id, TypeID: r.TypeID})
 		}
 	}
-	sort.Slice(deleted, func(i, j int) bool { return deleted[i] < deleted[j] })
+	sort.Slice(deleted, func(i, j int) bool { return deleted[i].ID < deleted[j].ID })
 	return deleted, false, nil
 }

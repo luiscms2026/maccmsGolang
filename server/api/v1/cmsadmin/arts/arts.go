@@ -262,12 +262,13 @@ type detailDTO struct {
 }
 
 // i18nDTO is one language translation in the detail view (v11 formatI18n:
-// the $$$-joined title/note/content are split back into per-page `pages`).
+// keeps the $$$-joined `content` and splits title/note/content into `pages`).
 type i18nDTO struct {
 	Name    string        `json:"name"`
 	Sub     string        `json:"sub"`
 	Blurb   string        `json:"blurb"`
 	Remarks string        `json:"remarks"`
+	Content string        `json:"content"`
 	Tag     string        `json:"tag"`
 	Class   string        `json:"class"`
 	Pages   []i18nPageDTO `json:"pages,omitempty"`
@@ -336,7 +337,7 @@ func toDetailDTO(d art.Detail) detailDTO {
 func i18nViews(m map[string]art.I18nEntry) map[string]i18nDTO {
 	out := make(map[string]i18nDTO, len(m))
 	for lang, e := range m {
-		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Tag: e.Tag, Class: e.Class, Pages: splitI18nPages(e.Title, e.Note, e.Content)}
+		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Content: e.Content, Tag: e.Tag, Class: e.Class, Pages: splitI18nPages(e.Title, e.Note, e.Content)}
 	}
 	return out
 }
@@ -959,9 +960,16 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 			}
 		}
 		// v11 normalizeI18n: `pages` (per-page {title,note,content}) is mutually
-		// exclusive with the single-page `content`; on store they are $$$-joined.
+		// exclusive with the single-page `content` and with the flat title/note
+		// fields; on store the per-page values are $$$-joined.
 		if rawPages, hasPages := entry["pages"]; hasPages {
 			if _, hasContent := entry["content"]; hasContent {
+				return nil, false
+			}
+			if _, hasTitle := entry["title"]; hasTitle {
+				return nil, false
+			}
+			if _, hasNote := entry["note"]; hasNote {
 				return nil, false
 			}
 			pages, ok := rawPages.([]any)
@@ -974,6 +982,13 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 				if !ok {
 					return nil, false
 				}
+				for k := range pm {
+					switch k {
+					case "title", "note", "content":
+					default:
+						return nil, false
+					}
+				}
 				for _, f := range []struct {
 					key string
 					dst *[]string
@@ -982,6 +997,11 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 				} {
 					fv, ok := stringField(pm[f.key])
 					if !ok {
+						return nil, false
+					}
+					// A per-page field must not itself contain the separator
+					// (v11 normalizeI18n rejects $$$ in single-page mode).
+					if strings.Contains(fv, "$$$") {
 						return nil, false
 					}
 					*f.dst = append(*f.dst, fv)
@@ -995,6 +1015,11 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 			if v, present := entry[k]; present {
 				s, ok := v.(string)
 				if !ok {
+					return nil, false
+				}
+				// Single-page content must not contain the page separator (v11
+				// normalizeI18n: str_contains($content, '$$$') -> validation error).
+				if k == "content" && strings.Contains(s, "$$$") {
 					return nil, false
 				}
 				switch k {
