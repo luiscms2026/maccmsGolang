@@ -194,7 +194,11 @@
 //   - the art_list runtime entry (PB41, art_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the article list block (ArtListProps /
 //     RenderArtList / RenderArtListPage), reusing the artlist component (new
-//     template package, since only the actor_list package existed before).
+//     template package, since only the actor_list package existed before);
+//   - the breadcrumb runtime entry (PB42, breadcrumb.go): the page-tree ->
+//     typed-props -> HTML bridge for the nav block (BreadcrumbProps /
+//     RenderBreadcrumb / RenderBreadcrumbPage), reusing the breadcrumb
+//     component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
