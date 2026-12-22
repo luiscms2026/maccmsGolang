@@ -9,6 +9,7 @@ import time
 
 BASE = '2ecd873650d2e4d01cdb3038fe7575b949553e99'
 REF = '5dea46f1ea4f853dd345f4df6004ff7335fd13e7'
+MAX_TASK_ATTEMPTS = 3
 THEMES = ('default', 'kanju', 'lulu')
 SCOPES = {f'frontend-{t}': (f'ssr/internal/render/templates/{t}/actor/',
                            f'ssr/internal/render/templates/{t}/actor_index/',
@@ -17,18 +18,36 @@ SCOPES = {f'frontend-{t}': (f'ssr/internal/render/templates/{t}/actor/',
                            f'ssr/internal/render/templates/{t}/art_index/',
                            f'ssr/internal/render/templates/{t}/art_detail/',
                            f'ssr/internal/render/templates/{t}/art_read/',
-                           f'ssr/internal/render/templates/{t}/role/') for t in THEMES}
+                           f'ssr/internal/render/templates/{t}/role/',
+                           f'ssr/internal/render/templates/{t}/topic/',
+                           f'ssr/internal/render/templates/{t}/topic_index/',
+                           f'ssr/internal/render/templates/{t}/topic_detail/',
+                           f'ssr/internal/render/templates/{t}/website/',
+                           f'ssr/internal/render/templates/{t}/live/',
+                           f'ssr/internal/render/templates/{t}/live_index/',
+                           f'ssr/internal/render/templates/{t}/live_detail/') for t in THEMES}
 SCOPES.update({
     'backend': ('server/service/ssr/actorpage/', 'server/service/ssr/pagewire/actor',
                 'server/service/ssr/artpage/', 'server/service/ssr/pagewire/art',
-                'server/service/ssr/rolepage/', 'server/service/ssr/pagewire/role'),
+                'server/service/ssr/rolepage/', 'server/service/ssr/pagewire/role',
+                'server/service/ssr/topicpage/', 'server/service/ssr/pagewire/topic',
+                'server/service/ssr/websitepage/', 'server/service/ssr/pagewire/website',
+                'server/service/ssr/livepage/', 'server/service/ssr/pagewire/live'),
     'admin': ('web/src/view/cmsadmin/actors/', 'web/src/view/cmsadmin/arts/', 'web/src/view/cmsadmin/roles/',
+              'web/src/view/cmsadmin/topics/', 'web/src/view/cmsadmin/websites/',
+              'web/src/view/cmsadmin/live/', 'web/src/view/cmsadmin/live-categories/',
               'server/api/v1/cmsadmin/actors/', 'server/api/v1/cmsadmin/arts/', 'server/api/v1/cmsadmin/roles/',
+              'server/api/v1/cmsadmin/topics/', 'server/api/v1/cmsadmin/websites/', 'server/api/v1/cmsadmin/live/',
               'server/service/catalog/actor/', 'server/service/catalog/art/', 'server/service/catalog/roles/',
+              'server/service/catalog/topic/', 'server/service/catalog/topicrecommend/',
+              'server/service/catalog/website/', 'server/service/catalog/websiterepeat/',
+              'server/service/catalog/links/', 'server/service/catalog/live/',
               'server/service/catalog/article/', 'server/service/catalog/content/'),
     'pagebuilder': ('server/service/builder/pagebuilder/',
                     'server/service/builder/page-builder-kit-components-chrome-channel_strip-',
-                    'server/service/builder/page-builder-kit-components-chrome-notify_bell-'),
+                    'server/service/builder/page-builder-kit-components-chrome-notify_bell-',
+                    'server/service/builder/page-builder-kit-components-chrome-site_footer-',
+                    'server/service/builder/page-builder-kit-components-chrome-bottom_nav-'),
     'integration': ('server/', 'ssr/', 'web/src/'),
 })
 
@@ -65,6 +84,23 @@ def environment(root):
     return docs
 
 
+def record_module_head(role, order, head):
+    """Snapshot a completed worker handoff so later work on the branch cannot contaminate staging."""
+    token = order.splitlines()[0].split()[0]
+    if '-' not in token:
+        return
+    module = token.split('-', 1)[1]
+    if not module:
+        return
+    path = Path.home()/'.local/state/maccmsgo/module-heads'/f'{module}.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.loads(path.read_text()) if path.exists() else {}
+    data[role] = head
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data, indent=2) + '\n')
+    tmp.rename(path)
+
+
 def run(root, role, *, once=False):
     os.umask(0o077)
     tree = root/'worktrees'/role
@@ -83,8 +119,15 @@ def run(root, role, *, once=False):
     if (state/'active').exists():
         raise RuntimeError('interrupted order: inspect branch and active before resuming')
     proc = sp.Popen(args, stdin=sp.PIPE, stdout=sp.PIPE)
+    max_attempts = MAX_TASK_ATTEMPTS if not once else 1
     try:
         while proc.poll() is None:
+            if not once and not (state/'next').exists() and not (state.parent/'pause').exists():
+                qdir = state/'queue'
+                qdir.mkdir(exist_ok=True)
+                queued = sorted(qdir.glob('*.order'))
+                if queued:
+                    queued[0].rename(state/'next')
             if not (state/'next').is_file() or (state.parent/'pause').exists():
                 time.sleep(3)
                 continue
@@ -98,18 +141,39 @@ def run(root, role, *, once=False):
                                 (docs/'reference/memory/shared/index.md').read_text(),
                                 f'{role} {branch} HEAD={start}。可写路径前缀仅 {SCOPES[role]}。', order])
             print('START', start, order.splitlines()[0], flush=True)
-            with (state/'usage.jsonl').open('a') as usage:
-                text = turn(proc, prompt, usage)
-            head = git('rev-parse', 'HEAD')
-            result = state/str(time.time_ns())
-            result.with_suffix('.out').write_text(f'{start}..{head}\n{text}\n')
-            sp.run(['git','merge-base','--is-ancestor',start,head], check=True)
-            changed = git('diff','--no-renames','--name-only','-z',start,head).split('\0')
-            if (git('branch','--show-current') != branch or git('status','--porcelain','-uall') or
-                    any(p and not p.startswith(SCOPES[role]) for p in changed)):
-                raise RuntimeError('branch, scope or dirty handoff; coordinator must inspect')
-            (state/'active').rename(result.with_suffix('.order'))
-            print('RETURN', head, result.name, 'not an approval', flush=True)
+            result = None
+            for attempt in range(1, max_attempts + 1):
+                try:
+                    with (state/'usage.jsonl').open('a') as usage:
+                        text = turn(proc, prompt, usage)
+                    head = git('rev-parse', 'HEAD')
+                    result = state/str(time.time_ns())
+                    result.with_suffix('.out').write_text(f'{start}..{head}\n{text}\n')
+                    sp.run(['git','merge-base','--is-ancestor',start,head], check=True)
+                    changed = git('diff','--no-renames','--name-only','-z',start,head).split('\0')
+                    if (git('branch','--show-current') != branch or git('status','--porcelain','-uall') or
+                            any(p and not p.startswith(SCOPES[role]) for p in changed)):
+                        raise RuntimeError('branch, scope or dirty handoff; coordinator must inspect')
+                    if not once:
+                        record_module_head(role, order, head)
+                    (state/'active').rename(result.with_suffix('.order'))
+                    print('RETURN', head, result.name, 'not an approval', flush=True)
+                    break
+                except Exception as exc:
+                    fail_base = state/('failed-'+str(time.time_ns()))
+                    fail_base.with_suffix('.log').write_text(
+                        f'order={order.splitlines()[0]} attempt={attempt}/{max_attempts}\n{exc}\n')
+                    print('TASK_FAILED', order.splitlines()[0], attempt, max_attempts, flush=True)
+                    if attempt >= max_attempts or proc.poll() is not None:
+                        (state/'active').rename(fail_base.with_suffix('.order'))
+                        print('TASK_ABANDONED', order.splitlines()[0], flush=True)
+                        raise
+                    if git('branch', '--show-current') != branch or git('status', '--porcelain', '-uall'):
+                        (state/'active').rename(fail_base.with_suffix('.order'))
+                        print('TASK_ABANDONED_DIRTY', order.splitlines()[0], flush=True)
+                        raise
+            if result is None:
+                raise RuntimeError('order finished without result')
             if once:
                 return result.with_suffix('.out')
         raise RuntimeError('pi exited')

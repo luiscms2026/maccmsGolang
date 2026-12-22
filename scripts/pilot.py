@@ -12,13 +12,18 @@ from modules import environment, git, run, turn, SCOPES
 START = '0635508b9b55b3bcd8e9b2761e59955f9950b321'
 GUARD = '17eddb88204d15afd126770464c743c5ce74a3cc'
 STATE = Path.home()/'.local/state/maccmsgo'
-MODULES = ['PB01', 'MOD01', 'ART01', 'ROLE01', 'PB02']
+MODULES = ['PB01', 'MOD01', 'ART01', 'ROLE01', 'PB02', 'TOPIC01', 'WEBSITE01', 'LIVE01', 'PB03', 'PB04']
 GROUPS = {
     'PB01': ['pagebuilder'],
     'MOD01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
     'ART01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
     'ROLE01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'TOPIC01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'WEBSITE01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'LIVE01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
     'PB02': ['pagebuilder'],
+    'PB03': ['pagebuilder'],
+    'PB04': ['pagebuilder'],
 }
 GOALS = {
     'PB01': '频道导航组件族：真实预设/页面树经运行注册、属性校验、默认值、图标和安全链接到最终 HTML，编辑与发布路径不能丢配置；包含实际 SSR 首屏消费和图标静态资源。仅处理该组件及必要接线。',
@@ -26,6 +31,11 @@ GOALS = {
     'ART01': '文章/资讯频道三主题与管理：/art、/:lang/art 列表首页，/art/:id、/:lang/art/:id 详情（含密码墙），/art/:id/:page、/:lang/art/:id/:page 分页阅读，三主题完整首屏与 v11 数据/SEO/语言/URL/权限/缓存；后台文章管理完整 CRUD、回收恢复、标签分类 i18n、菜单权限与写后缓存失效。未接好生产链路绝不标完成。',
     'ROLE01': '角色列表/详情三主题与管理：/role、/:lang/role 列表，/role/:id、/:lang/role/:id 详情，三主题完整首屏与 v11 数据/SEO/语言/URL/权限/缓存；后台角色管理完整 CRUD、回收恢复、标签/关联与写后缓存失效。未接好生产链路绝不标完成。',
     'PB02': 'notify_bell 通知铃铛组件族：v11 组件定义、fixture、模板、图标、属性与默认值、运行注册表/渲染、发布/页面树与 SSR 首屏消费；仅处理该组件及必要接线。',
+    'TOPIC01': '专题频道三主题与管理：/topic、/:lang/topic 列表，/topic/:id、/:lang/topic/:id 详情；三主题首屏与 SEO/语言/URL/权限/缓存；后台专题管理完整 CRUD/回收恢复/关联写入与写后失效。未接好生产链路绝不标完成。',
+    'WEBSITE01': '网址导航三主题与管理：/website、/:lang/website 列表，/website/:id、/:lang/website/:id 详情；三主题首屏与 SEO/语言/URL/权限/缓存；后台网址管理完整 CRUD/回收恢复/关联写入与写后失效。未接好生产链路绝不标完成。',
+    'LIVE01': '直播频道三主题与管理：/live、/:lang/live 列表，/live/:id、/:lang/live/:id 详情；三主题首屏与 SEO/语言/URL/权限/缓存；后台直播与直播分类管理完整 CRUD/回收恢复/关联写入与写后失效。未接好生产链路绝不标完成。',
+    'PB03': 'site_footer 站点页脚组件族：v11 定义、fixture、模板、属性/默认值、运行注册/渲染、发布与 SSR 首屏消费。仅处理该组件及必要接线。',
+    'PB04': 'bottom_nav 底部导航组件族：v11 定义、fixture、模板、属性/默认值、运行注册/渲染、发布与 SSR 首屏消费。仅处理该组件及必要接线。',
 }
 
 
@@ -155,6 +165,9 @@ def pilot(root):
     state = load_state()
     for module in MODULES:
         info = state['modules'].setdefault(module, {'status': 'pending'})
+        if 'max_attempts' not in info:
+            info['max_attempts'] = 3 if info.get('attempts', 0) < 3 else info.get('attempts', 0) + 3
+            save_state(state)
         if info['status'] == 'accepted':
             continue
         folder = logs/('20261221-'+module)
@@ -187,7 +200,7 @@ def pilot(root):
                 print('REUSE_READY_HANDOFF', module, expected, flush=True)
             else:
                 attempt = info.get('attempts', 0) + 1
-                if attempt > 50:
+                if attempt > info.get('max_attempts', 3):
                     print('ESCALATE', module, 'too many integration/review attempts', flush=True)
                     return 1
                 if prev_review:
