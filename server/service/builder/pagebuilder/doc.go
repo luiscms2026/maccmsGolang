@@ -165,7 +165,11 @@
 //   - the media_related_panel runtime entry (PB33, media_related_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the related panel block
 //     (MediaRelatedPanelProps / RenderMediaRelatedPanel /
-//     RenderMediaRelatedPanelPage), reusing the mediarelatedpanel component.
+//     RenderMediaRelatedPanelPage), reusing the mediarelatedpanel component;
+//   - the plot_detail runtime entry (PB34, plot_detail.go): the page-tree ->
+//     HTML bridge for the plot reader block (RenderPlotDetail /
+//     RenderPlotDetailPage), reusing the plotdetail component (no designer
+//     props).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
