@@ -302,7 +302,11 @@
 //   - the auth_page runtime entry (PB68, auth_page.go): the page-tree ->
 //     typed-props -> HTML bridge for the unified login/register/find-password
 //     page (AuthPageProps / RenderAuthPage / RenderAuthPagePage), reusing the
-//     authpage component (new template package).
+//     authpage component (new template package);
+//   - the benefits_panel runtime entry (PB69, benefits_panel.go): the page-tree
+//     -> typed-props -> HTML bridge for the member-benefits hero panel
+//     (BenefitsPanelProps / RenderBenefitsPanel / RenderBenefitsPanelPage),
+//     reusing the benefitspanel component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
