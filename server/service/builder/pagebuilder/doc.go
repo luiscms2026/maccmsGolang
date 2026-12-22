@@ -294,7 +294,11 @@
 //   - the website_list runtime entry (PB66, website_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the website row list (WebsiteListProps /
 //     RenderWebsiteList / RenderWebsiteListPage), reusing the websitelist
-//     component (new template package).
+//     component (new template package);
+//   - the auth_form runtime entry (PB67, auth_form.go): the page-tree ->
+//     typed-props -> HTML bridge for the unified login/register form
+//     (AuthFormProps / RenderAuthForm / RenderAuthFormPage), reusing the
+//     authform component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
