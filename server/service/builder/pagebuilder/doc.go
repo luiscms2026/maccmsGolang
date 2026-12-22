@@ -71,7 +71,11 @@
 //   - the auth_modals runtime entry (PB09, auth_modals.go): the auth-modal
 //     config-map -> typed Config -> HTML bridge (AuthModalsConfig /
 //     RenderAuthModals), reusing the authmodals component; auth_modals has no
-//     designer props and is configured via the __auth_modal__ virtual route.
+//     designer props and is configured via the __auth_modal__ virtual route;
+//   - the ads_grid runtime entry (PB10, ads_grid.go): the page-tree ->
+//     typed-props -> HTML bridge for the content-region ads_grid block
+//     (AdsGridProps / RenderAdsGrid / RenderAdsGridPage), reusing the adsgrid
+//     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
