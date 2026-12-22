@@ -336,8 +336,15 @@ func applyFilter(db *gorm.DB, f Filter) *gorm.DB {
 			db = db.Where("points = 0 AND points_detail = 0")
 		}
 	}
-	if f.Pic != nil && *f.Pic == "empty" {
-		db = db.Where("pic = ''")
+	if f.Pic != nil {
+		switch *f.Pic {
+		case "empty":
+			db = db.Where("pic = ''")
+		case "external":
+			db = db.Where("(pic LIKE 'http://%' OR pic LIKE 'https://%')")
+		case "sync_failed":
+			db = db.Where("EXISTS (SELECT 1 FROM image_sync_failure f WHERE f.mid = 2 AND f.rid = art.id AND f.field = 'pic')")
+		}
 	}
 	if f.Wd != nil && *f.Wd != "" {
 		like := "%" + escapeLike(*f.Wd) + "%"

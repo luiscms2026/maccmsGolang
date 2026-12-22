@@ -599,8 +599,7 @@ func (a *ArtsApi) parseListQuery(c *gin.Context) (art.Filter, art.Query, bool) {
 	}
 	if v, present := raw["pic"]; present {
 		s := v[0]
-		// Only "empty" is supported by this slice (art.Filter doc).
-		if s != "empty" {
+		if s != "empty" && s != "external" && s != "sync_failed" {
 			a.invalid(c)
 			return f, q, false
 		}

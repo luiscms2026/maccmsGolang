@@ -361,7 +361,7 @@ func TestValidation(t *testing.T) {
 	}{
 		{"unknown_write_key", http.MethodPost, "/admin/arts", `{"type_id":1,"name":"x","pages":[{"title":"T","note":"","content":"C"}],"bogus":1}`},
 		{"unknown_filter_key", http.MethodGet, "/admin/arts?check=1", ""},
-		{"unsupported_pic_filter", http.MethodGet, "/admin/arts?pic=external", ""},
+		{"unsupported_pic_filter", http.MethodGet, "/admin/arts?pic=bogus", ""},
 		{"bad_page", http.MethodGet, "/admin/arts?page=0", ""},
 		{"bad_per_page", http.MethodGet, "/admin/arts?per_page=101", ""},
 		{"bad_order", http.MethodGet, "/admin/arts?order=bogus", ""},

@@ -248,7 +248,7 @@ func (s *Service) Detail(ctx context.Context, lang, idRaw string, identity Ident
 	if err := s.requireLang(lang); err != nil {
 		return ArtData{}, err
 	}
-	id, err := parseArtID(idRaw)
+	id, err := s.resolveArtID(ctx, idRaw)
 	if err != nil {
 		return ArtData{}, ErrNotFound
 	}
@@ -296,7 +296,14 @@ func (s *Service) Detail(ctx context.Context, lang, idRaw string, identity Ident
 	card.Pages = pages
 	card.PageCount = len(pages)
 	password := s.detailPassword(ctx, *row, identity)
+	// v11 ArtPublicService::present merges the member-group / points / per-page
+	// restrictions into access_restricted, not just the password wall.
 	card.AccessRestricted = password != nil && password.Pending
+	if s.policy != nil {
+		if blocked, err := s.isBlocked(ctx, *row, identity, 1); err == nil {
+			card.AccessRestricted = blocked
+		}
+	}
 
 	translated, err := s.translatedLangs(ctx, id)
 	if err != nil {
@@ -321,7 +328,7 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 	if err := s.requireLang(lang); err != nil {
 		return ArtData{}, err
 	}
-	id, err := parseArtID(idRaw)
+	id, err := s.resolveArtID(ctx, idRaw)
 	if err != nil {
 		return ArtData{}, ErrNotFound
 	}
@@ -686,14 +693,27 @@ func (s *Service) requireLang(lang string) error {
 	return ErrNotFound
 }
 
-// parseArtID parses the detail id segment into a uint32 art id.
-func parseArtID(raw string) (uint32, error) {
+// resolveArtID parses the detail id segment into a uint32 art id: the numeric
+// fast path covers art_id_mode=0; a non-numeric {en} alias is reverse-resolved
+// through the url_rule service (art_id_mode=1).
+func (s *Service) resolveArtID(ctx context.Context, raw string) (uint32, error) {
 	if raw == "" {
 		return 0, ErrNotFound
 	}
-	n, err := strconv.ParseUint(raw, 10, 32)
-	if err != nil || n == 0 {
+	if n, err := strconv.ParseUint(raw, 10, 32); err == nil && n > 0 {
+		return uint32(n), nil
+	}
+	if s.urls == nil {
 		return 0, ErrNotFound
 	}
-	return uint32(n), nil
+	res, err := s.urls.Parse(ctx, "/art/"+raw+".html")
+	if err != nil || res.Kind != urlrule.KindArt {
+		return 0, ErrNotFound
+	}
+	if v, ok := res.Params["id"]; ok {
+		if n, ok := v.(int64); ok && n > 0 {
+			return uint32(n), nil
+		}
+	}
+	return 0, ErrNotFound
 }

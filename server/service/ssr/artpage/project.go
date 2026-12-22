@@ -2,9 +2,28 @@ package artpage
 
 import (
 	"strings"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/article"
 )
+
+// pageCountFromTitle returns the v11 list `page_count` expression: the number
+// of $$$-joined segments in the title column (0 for an empty title).
+func pageCountFromTitle(title string) int {
+	if title == "" {
+		return 0
+	}
+	return strings.Count(title, article.Separator) + 1
+}
+
+// formatUpdatedAt renders the v11 updated_at display string (RFC3339; empty for
+// a nil time).
+func formatUpdatedAt(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return t.Format(time.RFC3339)
+}
 
 // overlay reproduces v11 pick / ContentI18nOverlay::text: a non-empty
 // translation replaces the main-table value.
@@ -120,6 +139,8 @@ func (s *Service) cardFromArtRow(row artRow, tr artI18nRow, url string, detail b
 		LatestChapter:  article.LatestChapter(row.Title),
 		Classes:        classes,
 		URL:            url,
+		PageCount:      pageCountFromTitle(row.Title),
+		UpdatedAt:      formatUpdatedAt(row.UpdatedAt),
 		PurchasePoints: int64(s.effectivePoints(row)),
 	}
 	if detail {

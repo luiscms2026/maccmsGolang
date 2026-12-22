@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -121,7 +122,7 @@ func (r *Resolver) Resolve(ctx context.Context, site *resolve.Site, route resolv
 	if route.Kind != "art" {
 		return resolve.Result{Kind: resolve.KindMiss}, nil
 	}
-	fr, err := r.resolveArt(ctx, site, req)
+	fr, err := r.resolveArt(ctx, site, route, req)
 	if err != nil {
 		return mapArtError(err)
 	}
@@ -146,16 +147,23 @@ func (r *Resolver) ResolveFull(ctx context.Context, site *resolve.Site, req reso
 	if r.art == nil {
 		return fullResult{}, errNoService
 	}
-	fr, err := r.resolveArt(ctx, site, req)
+	fr, err := r.resolveArt(ctx, site, resolve.Route{Kind: "art"}, req)
 	if err != nil {
 		return fullResult{}, err
 	}
 	return fr, nil
 }
 
-func (r *Resolver) resolveArt(ctx context.Context, site *resolve.Site, req resolve.Request) (fullResult, error) {
+func (r *Resolver) resolveArt(ctx context.Context, site *resolve.Site, route resolve.Route, req resolve.Request) (fullResult, error) {
 	kind, id, page, ok := parseArtPath(req.Path)
 	if !ok {
+		// Custom url_rule.art template or {en} alias: the route already carries
+		// the article id (reverse-resolved by the custom-route hook or the
+		// literal /art/{id} shape).
+		if route.ID != "" {
+			lang := r.effectiveLang(langFromPath(req.Path))
+			return r.detail(ctx, site, lang, route.ID, req)
+		}
 		return fullResult{}, artpage.ErrNotFound
 	}
 	lang := r.effectiveLang(langFromPath(req.Path))
@@ -228,10 +236,12 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 
 	title := ""
 	description := ""
+	keywords := ""
 	canonical := ""
 	if data.Art != nil {
 		title = data.Art.Name
-		description = data.Art.Blurb
+		description = stripTagsTruncate(data.Art.Blurb, 150)
+		keywords = strings.Join(data.Art.Tags, ",")
 		canonical = r.langPrefix(lang) + data.Art.URL
 	}
 	if title != "" && r.meta.SiteName != "" {
@@ -256,6 +266,7 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 			Template:    r.theme(site) + "/art_detail",
 			Title:       title,
 			Description: description,
+			Keywords:    keywords,
 			Canonical:   canonical,
 			Data:        resolve.PageData{},
 		},
@@ -471,3 +482,17 @@ func firstQuery(q map[string][]string, key string) string {
 }
 
 var errNoService = errors.New("pagewire/art: no art service wired")
+
+// tagRe matches an HTML tag for the v11 strip_tags-equivalent meta description.
+var tagRe = regexp.MustCompile(`<[^>]*>`)
+
+// stripTagsTruncate strips HTML tags and truncates to n runes (v11
+// strip_tags|slice(0,n)).
+func stripTagsTruncate(s string, n int) string {
+	s = tagRe.ReplaceAllString(s, "")
+	r := []rune(s)
+	if len(r) > n {
+		r = r[:n]
+	}
+	return string(r)
+}
