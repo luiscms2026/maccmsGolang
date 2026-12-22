@@ -226,7 +226,11 @@
 //   - the live_list runtime entry (PB49, live_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the live-stream grid (LiveListProps /
 //     RenderLiveList / RenderLiveListPage), reusing the livelist component
-//     (new template package).
+//     (new template package);
+//   - the manga_genre_nav runtime entry (PB50, manga_genre_nav.go): the
+//     page-tree -> typed-props -> HTML bridge for the manga genre capsule strip
+//     (MangaGenreNavProps / RenderMangaGenreNav / RenderMangaGenreNavPage),
+//     reusing the mangagenrenav component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
