@@ -59,7 +59,11 @@
 //   - the header_decor runtime entry (PB06, header_decor.go): the page-tree ->
 //     typed-props -> HTML bridge for the hero region block
 //     (HeaderDecorProps / ResolveHeaderDecor / RenderHeaderDecor), reusing the
-//     headerdecor component.
+//     headerdecor component;
+//   - the app_top_chrome runtime entry (PB07, app_top_chrome.go): the
+//     page-tree -> typed-props -> HTML bridge for the np2 site_header block
+//     (AppTopChromeProps / ResolveAppTopChrome / RenderAppTopChrome), reusing
+//     the apptopchrome component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
