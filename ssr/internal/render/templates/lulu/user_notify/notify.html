@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body>
+<div class="k-page k-notify">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="{{.BackLabel}}">{{svgIcon "chevronL" 18}}</a>
+    <span class="k-page__bar-title">{{.Heading}}</span>
+  </header>
+
+  {{if .Items}}
+  <ul class="k-notify__list">
+    {{range .Items}}
+    <li class="k-notify__item">
+      <strong>{{.ItemTitle}}</strong>
+      {{if .HasContent}}<p>{{.ItemContent}}</p>{{end}}
+      {{if .HasTime}}<time>{{.ItemTime}}</time>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="k-notify__empty">
+    <span class="k-notify__ico" aria-hidden="true">{{svgIcon "bell" 28}}</span>
+    <p class="k-notify__empty-title">{{.EmptyTitle}}</p>
+    <p class="k-notify__empty-desc">{{.EmptyDesc}}</p>
+  </div>
+  {{end}}
+</div>
+</body>
+</html>
