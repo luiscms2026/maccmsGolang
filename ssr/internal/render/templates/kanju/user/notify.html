@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{or .Title "站内通知"}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page k-notify">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{or .Title "站内通知"}}</span>
+  </header>
+
+  {{if .Items}}
+  <ul class="k-notify__list">
+    {{range .Items}}
+    <li class="k-notify__item">
+      <strong>{{if .Title}}{{.Title}}{{else}}通知{{end}}</strong>
+      {{if .Content}}<p>{{.Content}}</p>{{end}}
+      {{if .Time}}<time>{{.Time}}</time>{{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="k-notify__empty">
+    <p class="k-notify__empty-title">暂无新通知</p>
+    <p class="k-notify__empty-desc">系统消息与活动提醒会显示在这里。</p>
+  </div>
+  {{end}}
+</div>
+</body>
+</html>
