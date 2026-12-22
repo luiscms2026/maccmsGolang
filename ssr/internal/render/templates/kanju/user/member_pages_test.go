@@ -55,6 +55,7 @@ func TestRenderMemberShellTitles(t *testing.T) {
 		{"benefits", RenderBenefits, titleBenefits},
 		{"upgrade", RenderUpgrade, titleUpgrade},
 		{"mall", RenderMall, titleMall},
+		{"mall-orders", RenderMallOrders, titleMember},
 		{"cards", RenderCards, titleCards},
 		{"cash", RenderCash, titleCash},
 		{"portrait", RenderPortrait, titlePortrait},

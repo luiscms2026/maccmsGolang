@@ -136,6 +136,9 @@ func RenderUpgrade(w io.Writer, p MemberPage) error { return renderMember(w, p, 
 // RenderMall renders the "积分商城" shell.
 func RenderMall(w io.Writer, p MemberPage) error { return renderMember(w, p, titleMall) }
 
+// RenderMallOrders renders the mall-orders shell (v11 pt_member "会员中心").
+func RenderMallOrders(w io.Writer, p MemberPage) error { return renderMember(w, p, titleMember) }
+
 // RenderCards renders the "卡券" shell.
 func RenderCards(w io.Writer, p MemberPage) error { return renderMember(w, p, titleCards) }
 
