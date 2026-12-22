@@ -202,7 +202,11 @@
 //   - the comment_feed runtime entry (PB43, comment_feed.go): the page-tree ->
 //     typed-props -> HTML bridge for the comment list block (CommentFeedProps
 //     / RenderCommentFeed / RenderCommentFeedPage), reusing the commentfeed
-//     component (new template package).
+//     component (new template package);
+//   - the empty_state runtime entry (PB44, empty_state.go): the page-tree ->
+//     typed-props -> HTML bridge for the empty-state block (EmptyStateProps /
+//     RenderEmptyState / RenderEmptyStatePage), reusing the emptystate
+//     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
