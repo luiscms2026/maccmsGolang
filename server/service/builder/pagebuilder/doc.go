@@ -125,7 +125,12 @@
 //     component;
 //   - the spacer runtime entry (PB23, spacer.go): the page-tree -> typed-props
 //     -> HTML bridge for the spacer block (SpacerProps / RenderSpacer /
-//     RenderSpacerPage), reusing the spacer component.
+//     RenderSpacerPage), reusing the spacer component;
+//   - the content_feed runtime entry (PB24, content_feed.go): the page-tree ->
+//     typed-props -> HTML bridge for the list dispatcher block
+//     (ContentFeedProps / RenderContentFeed / RenderContentFeedPage), reusing
+//     the contentfeed component (new template package, since only the icon
+//     package existed before).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

@@ -1,0 +1,16 @@
+<div class="pb-content-feed"
+     data-pb-cf-root
+     data-bind="{{ .Bind }}"
+     data-num="{{ .Num }}"
+     data-type="{{ .TypeID }}"
+     data-by="{{ .By }}"
+     data-start="0"
+     data-span="6"{{ if .Cover }} data-type-cover="{{ .CoverW }}/{{ .CoverH }}:{{ .CoverO }}"{{ end }}>
+  <div class="pb-content-feed__list" data-pb-cf-list>{{ .Body }}</div>
+  <div class="pb-content-feed__refresh-wrap">
+    <button type="button" class="pb-content-feed__refresh" data-pb-cf-refresh>
+      <span class="pb-content-feed__refresh-ico" aria-hidden="true"><svg focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></span>
+      <span data-lang="content_guess_refresh">换一换</span>
+    </button>
+  </div>
+</div>
