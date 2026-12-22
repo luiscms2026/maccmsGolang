@@ -83,7 +83,7 @@ func TestResolverDispatchAndProjection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("channel: %v", err)
 	}
-	if fr.page.Template != "default/art_index" || fr.page.Title != "文章 - 测试站" || fr.page.Canonical != "/art" {
+	if fr.page.Template != "default/art_index" || fr.page.Title != "文章首页 - 测试站" || fr.page.Canonical != "/art" {
 		t.Fatalf("channel page = %+v", fr.page)
 	}
 	if fr.art == nil || fr.art.Module != "art" || len(fr.art.HotItems) == 0 || len(fr.art.LatestItems) == 0 {

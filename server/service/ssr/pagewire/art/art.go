@@ -56,6 +56,38 @@ import (
 type Meta struct {
 	SiteName    string
 	DefaultLang string
+	// ArtName / ArtKey / ArtDes are the v11 `seo.art_name` / `art_key` /
+	// `art_des` config values (the channel-home title/keywords/description).
+	ArtName string
+	ArtKey  string
+	ArtDes  string
+}
+
+// ArtNameOrDefault returns the configured channel title, falling back to the
+// v11 factory default "文章首页".
+func (m Meta) ArtNameOrDefault() string {
+	if m.ArtName != "" {
+		return m.ArtName
+	}
+	return "文章首页"
+}
+
+// ArtKeyOrDefault returns the configured channel keywords, falling back to the
+// v11 factory default.
+func (m Meta) ArtKeyOrDefault() string {
+	if m.ArtKey != "" {
+		return m.ArtKey
+	}
+	return "新闻资讯,娱乐新闻,八卦娱乐,狗仔队,重大事件"
+}
+
+// ArtDesOrDefault returns the configured channel description, falling back to
+// the v11 factory default.
+func (m Meta) ArtDesOrDefault() string {
+	if m.ArtDes != "" {
+		return m.ArtDes
+	}
+	return "提供最新最快的新闻资讯"
 }
 
 // TokenSource extracts the raw member token from the resolve request (nil until
@@ -164,16 +196,18 @@ func (r *Resolver) channel(ctx context.Context, site *resolve.Site, lang string,
 		return fullResult{}, err
 	}
 
-	title := "文章"
+	title := r.meta.ArtNameOrDefault()
 	if r.meta.SiteName != "" {
-		title = "文章 - " + r.meta.SiteName
+		title = title + " - " + r.meta.SiteName
 	}
 	return fullResult{
 		page: &resolve.Page{
-			Template:  r.theme(site) + "/art_index",
-			Title:     title,
-			Canonical: r.langPrefix(lang) + "/art",
-			Data:      resolve.PageData{},
+			Template:    r.theme(site) + "/art_index",
+			Title:       title,
+			Keywords:    r.meta.ArtKeyOrDefault(),
+			Description: r.meta.ArtDesOrDefault(),
+			Canonical:   r.langPrefix(lang) + "/art",
+			Data:        resolve.PageData{},
 		},
 		art:      &data,
 		pageType: cachepolicy.PageCategory,

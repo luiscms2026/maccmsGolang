@@ -611,10 +611,41 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 		LatestLimit:  latestLimit,
 	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix))
 
+	artName, artKey, artDes := loadArtSeo(context.Background(), db)
 	return artwire.New(svc, identity, memberTokenSource, artwire.Meta{
 		SiteName:    snapshot.SiteName,
 		DefaultLang: cfg.DefaultLang,
+		ArtName:     artName,
+		ArtKey:      artKey,
+		ArtDes:      artDes,
 	}), nil
+}
+
+// loadArtSeo reads the v11 `seo` scope's art channel SEO fields (art_name /
+// art_key / art_des), falling back to empty (the Resolver uses the factory
+// defaults).
+func loadArtSeo(ctx context.Context, db *gorm.DB) (name, key, des string) {
+	if db == nil {
+		return "", "", ""
+	}
+	var rows []urlRuleConfigRow
+	if err := db.WithContext(ctx).Table("config").
+		Select("name", "value").
+		Where("scope = ? AND name IN ?", "seo", []string{"art_name", "art_key", "art_des"}).
+		Find(&rows).Error; err != nil {
+		return "", "", ""
+	}
+	for _, r := range rows {
+		switch r.Name {
+		case "art_name":
+			name = strValue(r.Value)
+		case "art_key":
+			key = strValue(r.Value)
+		case "art_des":
+			des = strValue(r.Value)
+		}
+	}
+	return name, key, des
 }
 
 // loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the
