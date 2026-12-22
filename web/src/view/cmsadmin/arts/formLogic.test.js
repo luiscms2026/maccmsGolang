@@ -72,3 +72,12 @@ test('buildPayload 组装正文/标签/分类', () => {
   assert.equal(p.pages[0].title, 'T')
   assert.equal(p.pages[0].content, ' C ')
 })
+
+test('relations 从 emptyForm/fromDetail/buildPayload 往返', () => {
+  const f = emptyForm()
+  assert.equal(f.relations, '')
+  const g = fromDetail({ id: 1, relations: [{ dst_mid: 2, dst_id: 3 }] })
+  assert.equal(g.relations, JSON.stringify([{ dst_mid: 2, dst_id: 3 }]))
+  const p = buildPayload(g)
+  assert.deepEqual(p.relations, [{ dst_mid: 2, dst_id: 3 }])
+})

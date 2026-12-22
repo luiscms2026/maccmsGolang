@@ -251,6 +251,11 @@
             </el-form-item>
           </el-col>
           <el-col :span="24">
+            <el-form-item label="关联内容 (JSON)">
+              <el-input v-model="form.relations" type="textarea" :rows="2" placeholder='[{"dst_mid": 2, "dst_id": 3}]' clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
             <el-form-item label="简介">
               <el-input v-model="form.blurb" type="textarea" :rows="2" clearable />
             </el-form-item>

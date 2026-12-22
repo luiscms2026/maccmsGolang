@@ -127,8 +127,8 @@ func (s *Service) cardFromArtRow(row artRow, tr artI18nRow, url string, detail b
 		En:             row.En,
 		Letter:         row.Letter,
 		Author:         row.Author,
-		Pic:            row.Pic,
-		PicThumb:       row.PicThumb,
+		Pic:            s.imageProtocol(row.Pic),
+		PicThumb:       s.imageProtocol(row.PicThumb),
 		Remarks:        overlay(tr.Remarks, row.Remarks),
 		Blurb:          overlay(tr.Blurb, row.Blurb),
 		Score:          row.Score,
@@ -144,7 +144,7 @@ func (s *Service) cardFromArtRow(row artRow, tr artI18nRow, url string, detail b
 		PurchasePoints: int64(s.effectivePoints(row)),
 	}
 	if detail {
-		card.PicSlide = row.PicSlide
+		card.PicSlide = s.imageProtocol(row.PicSlide)
 		card.Color = row.Color
 		card.SourceName = row.SourceName
 		card.JumpURL = row.JumpURL

@@ -996,6 +996,7 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 				return nil, false
 			}
 			var titles, notes, contents []string
+			combined := 0
 			for _, p := range pages {
 				pm, ok := p.(map[string]any)
 				if !ok {
@@ -1039,6 +1040,12 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 				titles = append(titles, pageTitle)
 				notes = append(notes, pageNote)
 				contents = append(contents, pageContent)
+				// v11 normalizePages accumulates pre-sanitize title+note+content
+				// bytes across pages (MEDIUMTEXT ceiling).
+				combined += len(pageTitle) + len(pageNote) + len(pageContent)
+				if combined > art.MaxCombinedContentBytes {
+					return nil, false
+				}
 			}
 			in.Title = strings.Join(titles, "$$$")
 			in.Note = strings.Join(notes, "$$$")
@@ -1457,6 +1464,8 @@ func (a *ArtsApi) writeServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, art.ErrValidationFailed):
 		a.writeError(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
+	case errors.Is(err, art.ErrContentTooLarge):
+		a.writeError(c, http.StatusUnprocessableEntity, "art_content_too_large", "文章正文过大")
 	case errors.Is(err, art.ErrTypeInvalid):
 		a.writeError(c, http.StatusUnprocessableEntity, "art_type_invalid", "文章分类无效")
 	case errors.Is(err, art.ErrNotFound):

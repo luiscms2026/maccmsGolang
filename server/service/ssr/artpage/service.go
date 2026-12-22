@@ -41,6 +41,7 @@ package artpage
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
@@ -72,6 +73,10 @@ type Config struct {
 	// content pricing via `points`; false = per-page via `points_detail`). The
 	// constructor caller sets it explicitly (defaults to true).
 	ArtPointsType bool
+	// UploadProtocol is the v11 upload.protocol (`http`/`https`); empty means
+	// `http`. Stored `mac:` image references are converted back to it on read
+	// (v11 ImageProtocol::apply).
+	UploadProtocol string
 }
 
 func (c Config) defaultLang() string {
@@ -136,6 +141,19 @@ func (s *Service) WithPasswordUnlock(p PasswordUnlock) *Service {
 func (s *Service) WithPurchaseCheck(p PurchaseCheck) *Service {
 	s.purchase = p
 	return s
+}
+
+// imageProtocol applies v11 ImageProtocol::apply: replace every stored `mac:`
+// image-reference prefix with the current upload.protocol (`http` by default).
+func (s *Service) imageProtocol(v string) string {
+	if v == "" {
+		return v
+	}
+	proto := s.cfg.UploadProtocol
+	if proto == "" {
+		proto = "http"
+	}
+	return strings.ReplaceAll(v, "mac:", proto+":")
 }
 
 // List returns the filtered article list (v11 ArtPublicService::list).
@@ -368,7 +386,9 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 	}
 	if !restricted {
 		readPage.Note = b.note
-		readPage.Content = b.content
+		// v11 content_img_url / ImageProtocol::apply: stored `mac:` image
+		// references are converted back to the current upload.protocol.
+		readPage.Content = s.imageProtocol(b.content)
 	}
 	if page > 1 {
 		prev := page - 1

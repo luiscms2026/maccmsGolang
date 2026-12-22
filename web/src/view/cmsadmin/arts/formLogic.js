@@ -63,6 +63,7 @@ export function emptyForm() {
     pwd: '',
     pwd_url: '',
     pic_screenshot: '',
+    relations: '',
     tags: [],
     classes: [],
     i18n: {},
@@ -85,6 +86,8 @@ export function fromDetail(detail) {
     } else if (key === 'pages') {
       f[key] = Array.isArray(v) && v.length ? v.map((p) => ({ title: p.title || '', note: p.note || '', content: p.content || '' })) : [{ title: '', note: '', content: '' }]
     } else if (key === 'pic_screenshot') {
+      f[key] = Array.isArray(v) ? JSON.stringify(v) : ''
+    } else if (key === 'relations') {
       f[key] = Array.isArray(v) ? JSON.stringify(v) : ''
     } else if (['level', 'is_locked', 'points', 'points_detail', 'status', 'type_id', 'group_id'].includes(key)) {
       f[key] = v === null || v === undefined ? '' : Number(v)
@@ -172,6 +175,14 @@ export function buildPayload(form) {
     try {
       const arr = JSON.parse(form.pic_screenshot)
       if (Array.isArray(arr)) payload.pic_screenshot = arr
+    } catch {
+      // leave unset on malformed JSON; server rejects missing/invalid
+    }
+  }
+  if (typeof form.relations === 'string' && form.relations.trim() !== '') {
+    try {
+      const arr = JSON.parse(form.relations)
+      if (Array.isArray(arr)) payload.relations = arr
     } catch {
       // leave unset on malformed JSON; server rejects missing/invalid
     }

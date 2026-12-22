@@ -616,13 +616,15 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 		hotLimit, latestLimit = 12, 24
 	}
 	artPointsType := loadArtPointsType(context.Background(), db)
+	uploadProtocol := loadUploadProtocol(context.Background(), db)
 	svc := artpage.New(db, urls, artpage.Config{
-		SiteName:      snapshot.SiteName,
-		DefaultLang:   cfg.DefaultLang,
-		EnabledLangs:  snapshot.Langs,
-		HotLimit:      hotLimit,
-		LatestLimit:   latestLimit,
-		ArtPointsType: artPointsType,
+		SiteName:       snapshot.SiteName,
+		DefaultLang:    cfg.DefaultLang,
+		EnabledLangs:   snapshot.Langs,
+		HotLimit:       hotLimit,
+		LatestLimit:    latestLimit,
+		ArtPointsType:  artPointsType,
+		UploadProtocol: uploadProtocol,
 	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix)).WithPurchaseCheck(artwire.NewPurchaseCheck(db))
 
 	artName, artKey, artDes := loadArtSeo(context.Background(), db)
@@ -660,6 +662,26 @@ func loadArtSeo(ctx context.Context, db *gorm.DB) (name, key, des string) {
 		}
 	}
 	return name, key, des
+}
+
+// loadUploadProtocol reads the v11 `upload` scope's protocol (`http`/`https`),
+// defaulting to `http` when missing (v11 ImageProtocol::fromConfig).
+func loadUploadProtocol(ctx context.Context, db *gorm.DB) string {
+	if db == nil {
+		return "http"
+	}
+	var rows []urlRuleConfigRow
+	if err := db.WithContext(ctx).Table("config").
+		Select("name", "value").
+		Where("scope = ? AND name = ?", "upload", "protocol").
+		Find(&rows).Error; err != nil || len(rows) == 0 {
+		return "http"
+	}
+	p := strValue(rows[0].Value)
+	if p == "https" {
+		return "https"
+	}
+	return "http"
 }
 
 // loadArtPointsType reads the v11 `user` scope's art_points_type flag,
