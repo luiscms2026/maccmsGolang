@@ -79,7 +79,10 @@
 //   - the friend_links runtime entry (PB11, friend_links.go): the page-tree ->
 //     typed-props -> HTML bridge for the palette friend_links block
 //     (FriendLinksProps / RenderFriendLinks / RenderFriendLinksPage), reusing
-//     the friendlinks component.
+//     the friendlinks component;
+//   - the grid runtime entry (PB12, grid.go): the page-tree -> typed-props ->
+//     HTML bridge for the layout grid block (GridProps / GridChildren /
+//     RenderGrid / RenderGridPage), reusing the grid component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
