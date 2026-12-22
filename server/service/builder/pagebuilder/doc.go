@@ -133,7 +133,11 @@
 //     package existed before);
 //   - the member_nav runtime entry (PB25, member_nav.go): the page-tree ->
 //     typed-props -> HTML bridge for the member-shell nav widget
-//     (MemberNavProps / RenderMemberNav), reusing the membernav component.
+//     (MemberNavProps / RenderMemberNav), reusing the membernav component;
+//   - the manga_mosaic_hero runtime entry (PB26, manga_mosaic_hero.go): the
+//     page-tree -> typed-props -> HTML bridge for the scaffold-placed mosaic
+//     hero block (MangaMosaicHeroProps / RenderMangaMosaicHero /
+//     RenderMangaMosaicHeroPage), reusing the mangamosaichero component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
