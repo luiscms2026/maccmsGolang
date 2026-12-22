@@ -355,7 +355,11 @@
 //   - the user_cash_panel runtime entry (PB81, user_cash_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the member cash-withdraw panel
 //     (RenderUserCashPanel / RenderUserCashPanelPage), reusing the usercashpanel
-//     component (existing template package).
+//     component (existing template package);
+//   - the user_checkin_panel runtime entry (PB82, user_checkin_panel.go): the
+//     page-tree -> typed-props -> HTML bridge for the member daily-checkin panel
+//     (RenderUserCheckinPanel / RenderUserCheckinPanelPage), reusing the
+//     usercheckinpanel component (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
