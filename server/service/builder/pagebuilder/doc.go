@@ -242,7 +242,11 @@
 //   - the novel_catalog runtime entry (PB53, novel_catalog.go): the page-tree ->
 //     typed-props -> HTML bridge for the novel channel home catalog
 //     (NovelCatalogProps / RenderNovelCatalog / RenderNovelCatalogPage),
-//     reusing the novelcatalog component (new template package).
+//     reusing the novelcatalog component (new template package);
+//   - the novel_genre_nav runtime entry (PB54, novel_genre_nav.go): the
+//     page-tree -> typed-props -> HTML bridge for the novel capsule tab strip
+//     (NovelGenreNavProps / RenderNovelGenreNav / RenderNovelGenreNavPage),
+//     reusing the novelgenrenav component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
