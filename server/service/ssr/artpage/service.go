@@ -405,6 +405,8 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 		popedom = 1
 	}
 
+	password := s.detailPassword(ctx, *row, identity)
+
 	return ArtData{
 		SiteName:   s.cfg.SiteName,
 		Lang:       lang,
@@ -413,6 +415,7 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 		ReadPage:   &readPage,
 		Param:      &ArtParam{ID: int64(id), Page: page},
 		Popedom:    &popedom,
+		Password:   password,
 		Alternates: s.detailAlternates(translated, "/art/"+idRaw+"/"+strconv.Itoa(page)),
 	}, nil
 }
@@ -423,7 +426,10 @@ func (s *Service) isBlocked(ctx context.Context, row artRow, identity Identity, 
 	if s.policy == nil {
 		return true, ErrDependencyUnavailable
 	}
-	pointsLocked := int(row.Points) > 0
+	// A chargeable article is locked when either the whole-content price or the
+	// per-page price is set (v11 resolvePrice: whole `points` vs per-page
+	// `points_detail`, both block until exempt/purchased).
+	pointsLocked := int(row.Points) > 0 || int(row.PointsDetail) > 0
 
 	allowed, err := s.policy.AllowRead(ctx, identity, int32(row.TypeID))
 	if err != nil {

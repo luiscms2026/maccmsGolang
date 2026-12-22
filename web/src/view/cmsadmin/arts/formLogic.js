@@ -62,6 +62,7 @@ export function emptyForm() {
     pwd_url: '',
     tags: [],
     classes: [],
+    i18n: {},
     pages: [{ title: '', note: '', content: '' }]
   }
 }

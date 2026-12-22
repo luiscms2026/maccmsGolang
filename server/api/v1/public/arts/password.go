@@ -50,20 +50,41 @@ func (h *handler) verifyPassword(c *gin.Context) {
 
 	var pwd string
 	if ct := c.ContentType(); strings.Contains(ct, "application/json") {
-		var body struct {
-			Pwd string `json:"pwd"`
-		}
-		if err := json.NewDecoder(c.Request.Body).Decode(&body); err != nil {
+		var raw map[string]json.RawMessage
+		if err := json.NewDecoder(c.Request.Body).Decode(&raw); err != nil {
 			h.fail(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
 			return
 		}
-		pwd = body.Pwd
+		// v11 PasswordVerifyRequest: additionalProperties=false — only `pwd`.
+		for k := range raw {
+			if k != "pwd" {
+				h.fail(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
+				return
+			}
+		}
+		if v, ok := raw["pwd"]; ok {
+			_ = json.Unmarshal(v, &pwd)
+		}
 	} else {
 		// The default theme detail_pwd form POSTs application/x-www-form-urlencoded.
 		pwd = c.PostForm("pwd")
 	}
 	if pwd == "" || len(pwd) > 10 {
 		h.fail(c, http.StatusUnprocessableEntity, "validation_failed", "参数校验失败")
+		return
+	}
+
+	// v11 PasswordUnlockService::assertMinInterval: 5s per-identity min interval.
+	identity := h.identity(c)
+	spanKey := h.prefix + "pwdspan:" + identity
+	ok, err := h.valkey.SetNX(c.Request.Context(), spanKey, "1", 5*time.Second).Result()
+	if err != nil {
+		h.fail(c, http.StatusServiceUnavailable, "dependency_unavailable", "服务暂不可用")
+		return
+	}
+	if !ok {
+		c.Header("Retry-After", "5")
+		h.fail(c, http.StatusTooManyRequests, "too_many_requests", "操作过于频繁")
 		return
 	}
 
@@ -97,10 +118,9 @@ func (h *handler) verifyPassword(c *gin.Context) {
 	// v11 ClientIdentity::resolve: member -> u:{id}, guest -> ip:{ip}. The key
 	// matches pagewire/art.UnlockKey so the internal listener re-checks the
 	// same evidence.
-	identity := h.identity(c)
 	key := h.prefix + "pwdok:art:view:" + strconv.FormatInt(id, 10) + ":" + identity
 	if err := h.valkey.Set(c.Request.Context(), key, "1", unlockTTL).Err(); err != nil {
-		h.fail(c, http.StatusServiceUnavailable, "password_service_unavailable", "服务暂不可用")
+		h.fail(c, http.StatusServiceUnavailable, "dependency_unavailable", "服务暂不可用")
 		return
 	}
 
