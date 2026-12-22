@@ -936,6 +936,10 @@ func parseStringList(v any, max int) ([]string, bool) {
 	return out, true
 }
 
+// phpTrim is PHP trim()'s default character list, matching the art package's
+// page-field trimming.
+const phpTrim = " \t\n\r\x00\x0B"
+
 // parseI18n parses the i18n object: {lang: {name,sub,blurb,remarks,content} | null}.
 // A null language entry marks deletion.
 func parseI18n(v any) (map[string]*art.I18nInput, bool) {
@@ -986,6 +990,11 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 			if !ok || len(pages) == 0 {
 				return nil, false
 			}
+			// v11 normalizeI18n calls normalizePages: the same per-page count and
+			// length ceilings as the main-table pages apply to i18n pages.
+			if len(pages) > art.MaxPages {
+				return nil, false
+			}
 			var titles, notes, contents []string
 			for _, p := range pages {
 				pm, ok := p.(map[string]any)
@@ -999,11 +1008,12 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 						return nil, false
 					}
 				}
+				var pageTitle, pageNote, pageContent string
 				for _, f := range []struct {
 					key string
-					dst *[]string
+					dst *string
 				}{
-					{"title", &titles}, {"note", &notes}, {"content", &contents},
+					{"title", &pageTitle}, {"note", &pageNote}, {"content", &pageContent},
 				} {
 					fv, ok := stringField(pm[f.key])
 					if !ok {
@@ -1015,8 +1025,20 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 					if strings.Contains(fv, "$$$") || hasDisallowedChar(fv) {
 						return nil, false
 					}
-					*f.dst = append(*f.dst, fv)
+					*f.dst = fv
 				}
+				// v11 normalizePages length/byte ceilings, trimmed like the main
+				// table's per-page fields.
+				pageTitle = strings.Trim(pageTitle, phpTrim)
+				pageNote = strings.Trim(pageNote, phpTrim)
+				if utf8.RuneCountInString(pageTitle) > art.MaxPageTitleLength ||
+					utf8.RuneCountInString(pageNote) > art.MaxPageNoteLength ||
+					len(pageContent) > art.MaxPageContentBytes {
+					return nil, false
+				}
+				titles = append(titles, pageTitle)
+				notes = append(notes, pageNote)
+				contents = append(contents, pageContent)
 			}
 			in.Title = strings.Join(titles, "$$$")
 			in.Note = strings.Join(notes, "$$$")

@@ -15,10 +15,21 @@ var langSegments = map[string]bool{
 	"map": true, "comment": true, "ai-chat": true,
 }
 
-// linkAttrRe matches the URL-bearing attributes that LangPrefixedLinks rewrites:
-// href, data-*-url/href/link, and GET form action. `<link>` (canonical/hreflang)
-// is excluded because it already carries per-language canonical addresses.
-var linkAttrRe = regexp.MustCompile(`(?i)(\s(?:href|action|data-[a-z0-9-]*(?:url|href|link)[a-z0-9-]*)\s*=\s*)(["'])([^"'\s<>]*)`)
+// tagRe matches one complete HTML tag (name + attributes + `>`). It is used to
+// bound the attribute rewrite to inside tags only, so `<script>` string
+// literals and `<link>` canonical/hreflang are never touched (v11
+// LangPrefixedLinks::apply operates per-tag).
+var tagRe = regexp.MustCompile(`<[a-zA-Z][a-zA-Z0-9-]*\b[^<>]*>`)
+
+// attrRe matches one URL-bearing attribute value inside a tag: the attribute
+// name and `=`, the opening quote, and the value (stops before the closing
+// quote so the original closing quote is left in place — no double quote is
+// emitted).
+var attrRe = regexp.MustCompile(`(?i)(\s(?:href|action|data-[a-z0-9-]*(?:url|href|link)[a-z0-9-]*)\s*=\s*)(["'])(/[^"'\s<>]*)`)
+
+// postFormRe detects `<form ... method="post">` so its `action` is NOT
+// re-prefixed (v11 only rewrites GET form actions).
+var postFormRe = regexp.MustCompile(`(?i)<form\b[^<>]*\smethod\s*=\s*["']?post`)
 
 // langPrefixLinks applies v11 LangPrefixedLinks::apply to the rendered HTML:
 // when lang is a non-default language, internal href/action/data-* URLs get the
@@ -29,18 +40,51 @@ func langPrefixLinks(html, lang string) string {
 	if lang == "" || lang == "zh-Hans" {
 		return html
 	}
-	return linkAttrRe.ReplaceAllStringFunc(html, func(m string) string {
-		parts := linkAttrRe.FindStringSubmatch(m)
-		if len(parts) != 4 {
-			return m
+	return tagRe.ReplaceAllStringFunc(html, func(tag string) string {
+		name := strings.ToLower(tagName(tag))
+		// <link> carries per-language canonical/hreflang; never rewrite.
+		if name == "link" {
+			return tag
 		}
-		url := parts[3]
-		prefixed := prefixPath(url, lang)
-		if prefixed == url {
-			return m
+		// <script>/<style> are not markup; leave their string literals alone.
+		if name == "script" || name == "style" {
+			return tag
 		}
-		return parts[1] + parts[2] + prefixed + parts[2]
+		// A POST form's action must not be rewritten (v11: only GET forms).
+		if name == "form" && postFormRe.MatchString(tag) {
+			actionRe := regexp.MustCompile(`(?i)(\s(?:href|data-[a-z0-9-]*(?:url|href|link)[a-z0-9-]*)\s*=\s*)(["'])(/[^"'\s<>]*)`)
+			return actionRe.ReplaceAllStringFunc(tag, func(m string) string {
+				return rewriteAttr(m, lang, actionRe)
+			})
+		}
+		return attrRe.ReplaceAllStringFunc(tag, func(m string) string {
+			return rewriteAttr(m, lang, attrRe)
+		})
 	})
+}
+
+// rewriteAttr rewrites one matched attribute: prefix the URL value and keep the
+// original closing quote (the regex stops before it).
+func rewriteAttr(m, lang string, re *regexp.Regexp) string {
+	parts := re.FindStringSubmatch(m)
+	if len(parts) != 4 {
+		return m
+	}
+	url := parts[3]
+	prefixed := prefixPath(url, lang)
+	if prefixed == url {
+		return m
+	}
+	return parts[1] + parts[2] + prefixed
+}
+
+// tagName returns the lower-cased tag name of a matched tag (`<a href=...>` → "a").
+func tagName(tag string) string {
+	i := 1
+	for i < len(tag) && tag[i] != ' ' && tag[i] != '\t' && tag[i] != '\n' && tag[i] != '\r' && tag[i] != '>' && tag[i] != '/' {
+		i++
+	}
+	return tag[1:i]
 }
 
 // prefixPath re-prefixes one internal URL (v11 LangPrefixedLinks::path).

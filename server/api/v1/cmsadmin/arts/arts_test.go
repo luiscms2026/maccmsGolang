@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -426,6 +427,8 @@ func TestParseI18nPagesContract(t *testing.T) {
 		map[string]any{"zh-Hans": nil},                                  // null deletion of default language
 		map[string]any{"en": map[string]any{"title": "x", "note": "n"}}, // flat title/note (not in I18N_FIELDS)
 		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t\u0001", "note": "n", "content": "c"}}}}, // control char in page title
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": strings.Repeat("a", 256), "note": "n", "content": "c"}}}},  // title over MaxPageTitleLength
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t", "note": strings.Repeat("a", 1001), "content": "c"}}}}, // note over MaxPageNoteLength
 	}
 	for i, v := range invalid {
 		if _, ok := parseI18n(v); ok {
