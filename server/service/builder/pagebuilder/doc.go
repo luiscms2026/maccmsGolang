@@ -238,7 +238,11 @@
 //   - the manga_list runtime entry (PB52, manga_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the manga cover grid/slider (MangaListProps
 //     / RenderMangaList / RenderMangaListPage), reusing the mangalist component
-//     (new template package).
+//     (new template package);
+//   - the novel_catalog runtime entry (PB53, novel_catalog.go): the page-tree ->
+//     typed-props -> HTML bridge for the novel channel home catalog
+//     (NovelCatalogProps / RenderNovelCatalog / RenderNovelCatalogPage),
+//     reusing the novelcatalog component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /

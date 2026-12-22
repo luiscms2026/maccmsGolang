@@ -1,0 +1,53 @@
+<section class="nv-cat" data-component="novel_catalog" aria-label="小说书库" data-lang-aria-label="pb_novel_catalog_aria">
+  <div class="nv-cat__sticky">
+    <div class="nv-cat__hero">
+      <div class="nv-cat__hero-row">
+        <div class="nv-cat__tabs" role="tablist" aria-label="小说分类" data-lang-aria-label="pb_novel_types_aria">
+{{- range .Tabs}}
+          <a class="nv-cat__tab{{if .On}} is-on{{end}}" href="{{.Href}}" role="tab" aria-selected="{{if .On}}true{{else}}false{{end}}">{{.Label}}</a>
+{{- end}}
+        </div>
+{{- if .ShowSearch}}
+        <button type="button" class="nv-cat__search" data-nv-search-open aria-expanded="false" aria-label="搜索小说" data-lang-aria-label="pb_novel_search_aria" title="搜索小说" data-lang-title="pb_novel_search_aria">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.7"></circle><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path></svg>
+        </button>
+{{- end}}
+      </div>
+{{- if .ShowSearch}}
+      <form class="nv-cat__searchbar" action="{{.SearchAction}}" method="get" data-nv-search-form hidden>
+        <input type="hidden" name="module" value="art">
+        <div class="nv-cat__search-field">
+          <svg class="nv-cat__search-ico" width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.7"></circle><path d="M11 11L14.5 14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"></path></svg>
+          <input class="nv-cat__search-input" type="search" name="wd" placeholder="输入书名、作者或关键词" data-lang-placeholder="pb_novel_search_placeholder" autocomplete="off" enterkeyhint="search" aria-label="搜索小说" data-lang-aria-label="pb_novel_search_aria">
+        </div>
+        <button type="submit" class="nv-cat__search-submit" data-lang="string_search">搜索</button>
+        <button type="button" class="nv-cat__search-cancel" data-nv-search-close data-lang="string_cancel">取消</button>
+      </form>
+{{- end}}
+    </div>
+    <div class="nv-cat__panel">
+{{- if .HasSubTypes}}
+      <div class="nv-cat__subrow" role="navigation" aria-label="细分类" data-lang-aria-label="pb_novel_subs_aria">
+{{- range .Pills}}
+        <a class="nv-cat__pill{{if .On}} is-on{{end}}" href="{{.Href}}"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>
+{{- end}}
+      </div>
+{{- end}}
+      <div class="nv-cat__sortrow">
+        <div class="nv-cat__sorts">
+{{- range .Sorts}}
+          <a class="nv-cat__sort{{if .On}} is-on{{end}}" href="{{.Href}}" aria-current="{{if .On}}true{{else}}false{{end}}"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>
+{{- end}}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="nv-cat__body">
+{{- if .ShowCount}}
+    <div class="nv-cat__count"><span data-lang="pb_novel_total" data-lang-arg="{{.Count}}">共 {{.Count}} 本</span></div>
+{{- end}}
+{{- if .Cards}}
+    <div class="nv-cat__list">{{.Cards}}</div>
+{{- end}}
+  </div>
+</section>
