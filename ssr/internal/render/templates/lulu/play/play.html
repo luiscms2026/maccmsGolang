@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .Favicon}}<link rel="icon" href="{{.Favicon}}">{{end}}
+{{if .Vod.Name}}
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="{{.Vod.Name}}">
+<meta property="og:description" content="{{or .Description .Vod.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Poster}}<meta property="og:image" content="{{.Vod.Poster}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Vod.Name}}">
+<meta name="twitter:description" content="{{or .Description .Vod.Name}}">
+{{if .Vod.Poster}}<meta name="twitter:image" content="{{.Vod.Poster}}">{{end}}
+{{end}}
+<link rel="stylesheet" href="{{.PlayerArtCSS}}">
+<link rel="stylesheet" href="{{.LuluPlayCSS}}">
+</head>
+<body>
+{{$page := .}}
+{{if .HasError}}
+<main class="lulu-play lulu-play--error" data-lulu-play role="alert">
+  <div class="lulu-play__stack">
+    <header class="lulu-play__header">
+      <p class="lulu-play__eyebrow">NOW PLAYING</p>
+      <h1 class="lulu-play__title">播放页暂时无法加载</h1>
+    </header>
+    <p class="lulu-play__error-msg">{{.Error}}</p>
+  </div>
+</main>
+{{else}}
+<div class="lulu-play" data-lulu-play>
+
+  <header class="lulu-play__bar" role="banner">
+    <div class="lulu-play__bar-inner">
+      <a class="lulu-play__bar-btn is-back" href="{{.BackHref}}" data-k-safe-back hx-boost="false" aria-label="返回" title="返回">
+        {{svgIcon "chevronL" 22 "1.8"}}
+      </a>
+      <strong class="lulu-play__bar-title">正在播放</strong>
+      <div class="lulu-play__bar-actions">
+        <button type="button" class="lulu-play__bar-btn" data-k-open="share" aria-label="分享" title="分享">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M15.75 4.5a3 3 0 1 1 .825 2.066l-8.421 4.679a3.002 3.002 0 0 1 0 1.51l8.421 4.679a3 3 0 1 1-.729 1.31l-8.421-4.678a3 3 0 1 1 0-4.132l8.421-4.679a3 3 0 0 1-.096-.755Z" clip-rule="evenodd"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="lulu-play__page" data-size="wide">
+    <div class="lulu-play__stack">
+
+      <header class="lulu-play__header">
+        <p class="lulu-play__eyebrow">NOW PLAYING</p>
+        <h1 class="lulu-play__title">{{.DisplayTitle}}</h1>
+      </header>
+
+      {{if .ShowMemberTryseeHint}}
+      <p class="lulu-play__trysee lulu-play__trysee--member" role="status">
+        <span class="lulu-play__trysee-hint">当前账号已具备播放权限，不受试看时长限制（试看仅对无播放权限的游客生效）。</span>
+      </p>
+      {{end}}
+
+      <div class="lulu-play__shell">
+        {{if .ShowGate}}
+        <div class="lulu-gate lulu-play__gate" data-k-unlock-gate data-k-gate-state="{{.Gate.StateOr}}" data-k-gate-reason="{{.Gate.Reason}}" data-mid="vod" data-dimension="play" data-id="{{.Vod.ID}}" data-sid="{{.SIDOr}}" data-nid="{{.NIDOr}}" data-k-fail="解锁失败，请稍后重试" data-k-pwd-fail="密码错误，请重试">
+          <span class="lulu-gate__icon lulu-gate__icon--{{.GateIconTone}}" aria-hidden="true">{{svgIcon .GateIcon .GateIconSize .GateIconStroke}}</span>
+          <strong class="lulu-gate__title">{{.GateTitle}}</strong>
+          <p class="lulu-gate__hint">{{.GateHint}}</p>
+          <div class="lulu-gate__acts">
+            {{if .GateIsPassword}}
+            <form class="lulu-gate__form" data-k-pwd-form>
+              <input class="lulu-gate__input" type="password" inputmode="numeric" autocomplete="current-password" maxlength="10" data-k-pwd-input aria-label="请输入访问密码" placeholder="请输入访问密码">
+              <button type="submit" class="k-btn k-btn--primary" data-k-pwd-unlock>解锁</button>
+            </form>
+            {{else if and (eq .Gate.StateOr "locked") .GateIsPoints}}
+            <button type="button" class="k-btn k-btn--primary" data-k-unlock>积分购买</button>
+            {{if .IsPayEnabled}}
+            <a class="k-btn k-btn--outline" href="/user/buy">去充值</a>
+            {{end}}
+            <a class="k-btn k-btn--outline" href="/user/upgrade">升级会员</a>
+            {{else if and (eq .Gate.StateOr "locked") .IsPayEnabled}}
+            <a class="k-btn k-btn--primary" href="/user/upgrade">升级会员</a>
+            <a class="k-btn k-btn--outline" href="/user/buy">去充值</a>
+            <a class="k-btn k-btn--outline" href="/user/login">请先登录</a>
+            {{else if eq .Gate.StateOr "locked"}}
+            <a class="k-btn k-btn--primary" href="/user/login">请先登录</a>
+            {{end}}
+            {{if .GateHasPlayerLink}}
+            <a class="k-btn k-btn--primary" href="{{.Gate.PlayerURL}}">前往播放器</a>
+            {{end}}
+          </div>
+        </div>
+        {{else}}
+        <section class="lulu-play__player k-apt vv-video-player"
+                 data-k-artplayer
+                 data-k-trysee="{{.TryseeMin}}"
+                 data-k-trysee-ended-text="试看结束，完整内容请解锁后观看。"
+                 data-k-player-aaaa="{{.PlayerAAAAOr}}"
+                 data-k-danmaku-api="/api/danmaku/dplayer"
+                 data-k-parse-config="{{.PlayerConfigOr}}"
+                 data-k-sources="{{.SourcesJSONOr}}">
+          <div class="k-apt__mount lulu-play__mount vv-video-player__artplayer"></div>
+          {{if gt .TryseeMin 0}}
+          <p class="lulu-trysee-live" data-k-trysee-live role="status">
+            <span class="lulu-trysee-live__text">
+              <strong>试看内容</strong>
+              <span class="lulu-trysee-live__sep" aria-hidden="true">·</span>
+              <span class="lulu-trysee-live__hint">{{.TryseeHint}}</span>
+            </span>
+          </p>
+          <div class="lulu-trysee-end" data-k-trysee-end-panel hidden>
+            <div class="lulu-trysee-end__backdrop" aria-hidden="true"></div>
+            <div class="lulu-trysee-end__card lulu-trysee-end__gate" role="dialog" aria-modal="true" aria-labelledby="lulu-trysee-end-title">
+              <span class="lulu-gate__icon lulu-gate__icon--vip" aria-hidden="true">{{svgIcon "crownSolid" 26 "0"}}</span>
+              <strong class="lulu-gate__title lulu-trysee-end__title" id="lulu-trysee-end-title">试看结束，完整内容请解锁后观看。</strong>
+              <p class="lulu-gate__hint lulu-trysee-end__hint">会员专享</p>
+              <div class="lulu-gate__acts lulu-trysee-end__acts">
+                {{if .IsPayEnabled}}
+                <a class="k-btn k-btn--primary" href="/user/upgrade">升级会员</a>
+                <a class="k-btn k-btn--outline" href="/user/buy">去充值</a>
+                {{end}}
+                <a class="k-btn k-btn--outline" href="/user/login">请先登录</a>
+              </div>
+            </div>
+          </div>
+          {{end}}
+          <noscript><p class="k-apt__fallback">播放器需要启用 JavaScript。</p></noscript>
+        </section>
+        {{end}}
+      </div>
+
+      {{if .HasEpisodes}}
+      <nav class="lulu-play__eps" aria-label="选集" data-k-eps-panel>
+        <div class="lulu-play__eps-scroll">
+          {{range .Episodes}}
+          <a class="lulu-play__ep{{if eq .NID $page.NIDOr}} is-current{{end}}"
+             href="{{$page.PlayHref .}}"
+             {{if eq .NID $page.NIDOr}}aria-current="page"{{end}}>{{.EpisodeName}}</a>
+          {{end}}
+        </div>
+      </nav>
+      {{end}}
+
+      {{$icons := .VisibleIcons}}
+      {{if $icons}}
+      <section class="vv-ad-slot video-player-page__icon-ads lulu-play__icon-ads" data-slot-code="播放_图标轮播" data-size-preset="square" data-aspect-ratio="1" aria-label="播放_图标轮播" data-lulu-play-icons>
+        <div class="vv-horizontal-scroller vv-ad-horizontal lulu-play__icon-scroller" data-play-ad-scroller tabindex="0" role="region" aria-label="横滑广告列表" onpointerdown="this.focus()">
+          <div class="lulu-play-icon-loop" role="list">
+            {{range $icons}}
+            <div class="vv-horizontal-scroller__item vv-ad-horizontal__item lulu-play__icon-item" role="listitem">
+              <article class="vv-ad-card vv-ad-card--ratio lulu-ad-card lulu-ad-card--square" data-aspect-ratio="1">
+                <a class="vv-ad-card__action lulu-ad-card__action" href="{{.Href}}"{{if .External}} target="_blank" rel="noopener noreferrer sponsored" data-external-browser-link{{end}} aria-label="{{.Label}}">
+                  <span class="vv-ad-card__media lulu-ad-card__media" style="aspect-ratio:1/1">
+                    <span class="vv-image vv-image--loaded vv-ad-card__image" data-state="loaded">
+                      <img class="vv-image__element lulu-ad-card__img" src="{{.Image}}" alt="{{.Label}}" width="200" height="200" loading="eager" decoding="async">
+                    </span>
+                    <span class="vv-ad-card__badge lulu-ad-card__badge">广告</span>
+                  </span>
+                  <strong class="vv-ad-card__title lulu-ad-card__title">{{.Label}}</strong>
+                </a>
+              </article>
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </section>
+      {{end}}
+
+      <section class="lulu-play__related vv-section-layout" aria-labelledby="lulu-play-related-title"
+               data-lulu-play-related
+               data-type-id="{{.Vod.TypeID}}"
+               data-exclude="{{.Vod.ID}}"
+               data-type-name="{{.TypeName}}"
+               data-ph="{{.PlaceholderPoster 0}}"
+               data-endpoint="/api/vods"
+               {{if not .Related}}hidden{{end}}>
+        <header class="lulu-play__related-head vv-section-layout__header">
+          <div class="vv-section-layout__heading">
+            <div class="lulu-play__related-eyebrow vv-section-layout__eyebrow">CONTINUE WATCHING</div>
+            <h2 class="lulu-play__related-title vv-section-layout__title" id="lulu-play-related-title">接着看</h2>
+          </div>
+        </header>
+        <div class="lulu-play__related-body vv-section-layout__content">
+          <div class="lulu-play__grid" role="list" aria-label="视频网格列表" data-lulu-play-grid>
+
+            {{range $i, $r := .Related}}
+            <div class="lulu-play__grid-item" role="listitem" data-layout-index="{{$i}}">
+              <a class="lulu-vcard" href="{{$r.Link}}" title="{{$r.Name}}">
+                <span class="lulu-vcard__cover">
+                  <img class="lulu-vcard__img" src="{{or $r.Poster ($page.PlaceholderPoster $i)}}" alt="{{$r.Name}}" loading="lazy" decoding="async">
+                  {{if $page.Category $r}}<span class="lulu-vcard__cat">{{$page.Category $r}}</span>{{end}}
+                </span>
+                <span class="lulu-vcard__body">
+                  <span class="lulu-vcard__title">{{$r.Name}}</span>
+                  <span class="lulu-vcard__meta">
+                    <span class="lulu-vcard__tags">
+                      {{if $page.Category $r}}<span class="lulu-vcard__tag">{{$page.Category $r}}</span>{{end}}
+                    </span>
+                  </span>
+                </span>
+              </a>
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+</div>
+{{end}}
+</body>
+</html>

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{if .HasSocialMeta}}
+<meta property="og:type" content="video.other">
+<meta property="og:title" content="{{.Vod.Name}}">
+<meta property="og:description" content="{{or .Description .Vod.Name}}">
+{{if .Canonical}}<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .Vod.Pic}}<meta property="og:image" content="{{.Vod.Pic}}">{{end}}
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{.Vod.Name}}">
+<meta name="twitter:description" content="{{or .Description .Vod.Name}}">
+{{if .Vod.Pic}}<meta name="twitter:image" content="{{.Vod.Pic}}">{{end}}
+{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" data-k-safe-back aria-label="{{.BackLabelOr}}">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover">
+      <img src="{{.PosterPlaceholder}}" alt="{{.BarTitle}}" loading="lazy" decoding="async">
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.BarTitle}}</h1>
+    </div>
+  </div>
+</div>
+</body>
+</html>
