@@ -44,11 +44,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/art"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/i18n"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/relations"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
 	"github.com/gin-gonic/gin"
@@ -943,6 +945,12 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 	}
 	out := make(map[string]*art.I18nInput, len(obj))
 	for lang, raw := range obj {
+		// v11 ContentI18nRepository::normalize: the language key must be a
+		// supported, non-default language (the default language lives on the
+		// main table and is never an *_i18n key).
+		if !i18n.IsSupported(lang) || lang == i18n.LangDefault {
+			return nil, false
+		}
 		if raw == nil {
 			out[lang] = nil
 			continue
@@ -954,7 +962,9 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 		in := &art.I18nInput{}
 		for k := range entry {
 			switch k {
-			case "name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note", "pages":
+			// v11 I18N_FIELDS: flat title/note are NOT writable — they only
+			// arrive via the per-page `pages` path.
+			case "name", "sub", "blurb", "remarks", "content", "tag", "class", "pages":
 			default:
 				return nil, false
 			}
@@ -1000,8 +1010,9 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 						return nil, false
 					}
 					// A per-page field must not itself contain the separator
-					// (v11 normalizeI18n rejects $$$ in single-page mode).
-					if strings.Contains(fv, "$$$") {
+					// (v11 normalizeI18n rejects $$$ in single-page mode) and
+					// must pass FormatCharGuard.
+					if strings.Contains(fv, "$$$") || hasDisallowedChar(fv) {
 						return nil, false
 					}
 					*f.dst = append(*f.dst, fv)
@@ -1011,15 +1022,19 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 			in.Note = strings.Join(notes, "$$$")
 			in.Content = strings.Join(contents, "$$$")
 		}
-		for _, k := range []string{"name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note"} {
+		for _, k := range []string{"name", "sub", "blurb", "remarks", "content", "tag", "class"} {
 			if v, present := entry[k]; present {
 				s, ok := v.(string)
 				if !ok {
 					return nil, false
 				}
 				// Single-page content must not contain the page separator (v11
-				// normalizeI18n: str_contains($content, '$$$') -> validation error).
+				// normalizeI18n: str_contains($content, '$$$') -> validation error);
+				// every field must pass FormatCharGuard.
 				if k == "content" && strings.Contains(s, "$$$") {
+					return nil, false
+				}
+				if hasDisallowedChar(s) {
 					return nil, false
 				}
 				switch k {
@@ -1037,10 +1052,6 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 					in.Tag = s
 				case "class":
 					in.Class = s
-				case "title":
-					in.Title = s
-				case "note":
-					in.Note = s
 				}
 			}
 		}
@@ -1331,6 +1342,29 @@ func floatField(v any) (float64, bool) {
 func stringField(v any) (string, bool) {
 	s, ok := v.(string)
 	return s, ok
+}
+
+// hasDisallowedChar is the single-line port of v11
+// FormatCharGuard::PATTERN: ASCII controls (\x00-\x1F) and DEL (\x7F),
+// Unicode line/paragraph separators U+2028/U+2029, and the Unicode Cf (Format)
+// category — except the three explicitly allowed code points U+200C (ZWNJ),
+// U+200D (ZWJ) and U+00AD (soft hyphen).
+func hasDisallowedChar(s string) bool {
+	for _, r := range s {
+		if r <= 0x1F || r == 0x7F {
+			return true
+		}
+		if r == 0x2028 || r == 0x2029 {
+			return true
+		}
+		if r == 0x200C || r == 0x200D || r == 0x00AD {
+			continue
+		}
+		if unicode.In(r, unicode.Cf) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseUint parses a query string as a strict unsigned integer within

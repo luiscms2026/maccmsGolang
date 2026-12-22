@@ -421,6 +421,11 @@ func TestParseI18nPagesContract(t *testing.T) {
 		map[string]any{"en": map[string]any{"content": "a$$$b"}},                                                                        // $$$ in single-page content
 		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t", "note": "n", "content": "c"}}, "title": "x"}},   // pages + flat title mixed
 		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t", "note": "n", "content": "c"}}, "content": "x"}}, // pages + content mixed
+		map[string]any{"xx": map[string]any{"name": "x"}},                                                                               // unknown language
+		map[string]any{"zh-Hans": map[string]any{"name": "x"}},                                                                          // default language is not an i18n key
+		map[string]any{"zh-Hans": nil},                                  // null deletion of default language
+		map[string]any{"en": map[string]any{"title": "x", "note": "n"}}, // flat title/note (not in I18N_FIELDS)
+		map[string]any{"en": map[string]any{"pages": []any{map[string]any{"title": "t\u0001", "note": "n", "content": "c"}}}}, // control char in page title
 	}
 	for i, v := range invalid {
 		if _, ok := parseI18n(v); ok {

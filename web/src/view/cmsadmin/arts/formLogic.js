@@ -11,6 +11,7 @@
 export const FIELD_LIMITS = Object.freeze({
   name: { kind: 'string', maxLen: 255, required: true },
   type_id: { kind: 'uint', min: 1, required: true },
+  group_id: { kind: 'uint', min: 0 },
   sub: { kind: 'string', maxLen: 255 },
   en: { kind: 'string', maxLen: 255 },
   letter: { kind: 'string', maxLen: 1 },
@@ -39,6 +40,7 @@ const PAGE_NOTE_MAX = 1000
 export function emptyForm() {
   return {
     type_id: '',
+    group_id: '',
     name: '',
     sub: '',
     en: '',
@@ -60,6 +62,7 @@ export function emptyForm() {
     status: 0,
     pwd: '',
     pwd_url: '',
+    pic_screenshot: '',
     tags: [],
     classes: [],
     i18n: {},
@@ -81,7 +84,9 @@ export function fromDetail(detail) {
       f[key] = v && typeof v === 'object' && !Array.isArray(v) ? v : {}
     } else if (key === 'pages') {
       f[key] = Array.isArray(v) && v.length ? v.map((p) => ({ title: p.title || '', note: p.note || '', content: p.content || '' })) : [{ title: '', note: '', content: '' }]
-    } else if (['level', 'is_locked', 'points', 'points_detail', 'status', 'type_id'].includes(key)) {
+    } else if (key === 'pic_screenshot') {
+      f[key] = Array.isArray(v) ? JSON.stringify(v) : ''
+    } else if (['level', 'is_locked', 'points', 'points_detail', 'status', 'type_id', 'group_id'].includes(key)) {
       f[key] = v === null || v === undefined ? '' : Number(v)
     } else {
       f[key] = v === null || v === undefined ? '' : String(v)
@@ -159,6 +164,17 @@ export function buildPayload(form) {
   }
   if (form.type_id !== '' && form.type_id !== null && form.type_id !== undefined) {
     payload.type_id = Number(form.type_id)
+  }
+  if (form.group_id !== '' && form.group_id !== null && form.group_id !== undefined) {
+    payload.group_id = Number(form.group_id)
+  }
+  if (typeof form.pic_screenshot === 'string' && form.pic_screenshot.trim() !== '') {
+    try {
+      const arr = JSON.parse(form.pic_screenshot)
+      if (Array.isArray(arr)) payload.pic_screenshot = arr
+    } catch {
+      // leave unset on malformed JSON; server rejects missing/invalid
+    }
   }
   payload.tags = Array.isArray(form.tags) ? form.tags.map((t) => String(t).trim()).filter(Boolean) : []
   payload.classes = Array.isArray(form.classes) ? form.classes.map((c) => String(c).trim()).filter(Boolean) : []

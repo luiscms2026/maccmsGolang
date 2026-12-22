@@ -101,6 +101,8 @@ func RenderRead(w io.Writer, m page.Model) error {
 			Content:    a.ReadPage.Content,
 			Note:       a.ReadPage.Note,
 			Restricted: a.ReadPage.Restricted,
+			Prev:       a.ReadPage.Prev,
+			Next:       a.ReadPage.Next,
 		}
 	}
 	return artread.RenderRead(w, artread.ReadPage{

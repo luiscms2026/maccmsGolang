@@ -138,6 +138,11 @@
             </el-form-item>
           </el-col>
           <el-col :span="12">
+            <el-form-item label="分组 ID">
+              <el-input v-model="form.group_id" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
             <el-form-item label="标题" prop="name">
               <el-input v-model="form.name" placeholder="必填" clearable />
             </el-form-item>
@@ -238,6 +243,11 @@
           <el-col :span="24">
             <el-form-item label="备注">
               <el-input v-model="form.remarks" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="截图集 (JSON)">
+              <el-input v-model="form.pic_screenshot" type="textarea" :rows="2" placeholder='["/upload/x.jpg", "/upload/y.jpg"]' clearable />
             </el-form-item>
           </el-col>
           <el-col :span="24">

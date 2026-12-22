@@ -278,7 +278,7 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 	}
 	db := global.GVA_DB
 
-	const expectedMigrations = 40 // F00 verifies all versions and names on both startup paths.
+	const expectedMigrations = 41 // F00 verifies all versions and names on both startup paths.
 	t.Run("first_admin_and_migrations", func(t *testing.T) {
 		// 受控首管：启用超管（authority 888, enable 1）+ 一行系统审计。
 		if _, username := superAdminRow(t, db); username == "" {
