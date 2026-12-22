@@ -63,7 +63,11 @@
 //   - the app_top_chrome runtime entry (PB07, app_top_chrome.go): the
 //     page-tree -> typed-props -> HTML bridge for the np2 site_header block
 //     (AppTopChromeProps / ResolveAppTopChrome / RenderAppTopChrome), reusing
-//     the apptopchrome component.
+//     the apptopchrome component;
+//   - the theme_ads runtime entry (PB08, theme_ads.go): the page-tree ->
+//     typed-props -> HTML bridge for the multi-region theme_ads slot
+//     dispatcher block (ThemeAdsProps / ResolveThemeAds / RenderThemeAds /
+//     FindThemeAdsBlock), reusing the themeads component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
