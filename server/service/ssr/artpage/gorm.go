@@ -3,6 +3,7 @@ package artpage
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
@@ -36,9 +37,13 @@ var orderColumns = map[string]string{
 // queryList runs the filtered article list: visibility + whitelisted filters +
 // order + pagination.
 func (s *Service) queryList(ctx context.Context, lq listQuery, hiddenTypeIDs []int32) ([]artRow, int64, error) {
+	disabled, err := s.disabledTypeIDs(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
 	q := s.db.WithContext(ctx).Table("art").
 		Where("status = ? AND recycled_at IS NULL", 1)
-	q = applyArtFilters(q, lq, hiddenTypeIDs)
+	q = applyArtFilters(q, lq, mergeTypeIDs(hiddenTypeIDs, disabled))
 
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
@@ -48,7 +53,7 @@ func (s *Service) queryList(ctx context.Context, lq listQuery, hiddenTypeIDs []i
 	q = applyArtOrder(q, lq, s.db)
 
 	var rows []artRow
-	err := q.Select(artListColumns).
+	err = q.Select(artListColumns).
 		Offset((lq.Page - 1) * lq.PerPage).
 		Limit(lq.PerPage).
 		Find(&rows).Error
@@ -70,7 +75,7 @@ func applyArtFilters(q *gorm.DB, lq listQuery, hiddenTypeIDs []int32) *gorm.DB {
 	}
 	if lq.WD != nil {
 		pattern := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\')", pattern, pattern, pattern)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!' OR sub LIKE ? ESCAPE '!')", pattern, pattern, pattern)
 	}
 	if lq.Class != nil {
 		q = q.Where(
@@ -122,21 +127,33 @@ func applyArtOrder(q *gorm.DB, lq listQuery, db *gorm.DB) *gorm.DB {
 }
 
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
-	return s
+	var b strings.Builder
+	b.Grow(len(s) + 4)
+	for _, r := range s {
+		if r == '%' || r == '_' || r == '!' {
+			b.WriteByte('!')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // findVisibleArt returns the visible art row (status=1, not recycled) by id,
 // or nil when absent/invisible.
 func (s *Service) findVisibleArt(ctx context.Context, id uint32) (*artRow, error) {
-	var row artRow
-	err := s.db.WithContext(ctx).
+	disabled, err := s.disabledTypeIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := s.db.WithContext(ctx).
 		Table("art").
 		Select(artDetailColumns).
-		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).
-		First(&row).Error
+		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1)
+	if len(disabled) > 0 {
+		q = q.Where("type_id NOT IN ?", disabled)
+	}
+	var row artRow
+	err = q.First(&row).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
 	}
@@ -314,6 +331,60 @@ func (s *Service) channelTypes(ctx context.Context) ([]typeRow, error) {
 	return rows, nil
 }
 
+// disabledTypeIDs returns the ascending taxonomy type ids whose content must
+// not appear on the front end (v11 TypeVisibilityService::disabledTypeIds,
+// issue #1700): every type with status != 1 plus every type whose immediate
+// parent has status != 1 (single-level propagation).
+func (s *Service) disabledTypeIDs(ctx context.Context) ([]int32, error) {
+	var rows []struct {
+		ID     int32 `gorm:"column:id"`
+		Parent int32 `gorm:"column:pid"`
+		Status int8  `gorm:"column:status"`
+	}
+	if err := s.db.WithContext(ctx).Table("type").Select("id", "pid", "status").Find(&rows).Error; err != nil {
+		return nil, fmt.Errorf("artpage: disabled type ids: %w", err)
+	}
+	directly := map[int32]bool{}
+	for _, r := range rows {
+		if r.Status != 1 {
+			directly[r.ID] = true
+		}
+	}
+	seen := map[int32]bool{}
+	for id := range directly {
+		seen[id] = true
+	}
+	for _, r := range rows {
+		if directly[r.Parent] {
+			seen[r.ID] = true
+		}
+	}
+	out := make([]int32, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out, nil
+}
+
+// mergeTypeIDs returns the deduped union of two type-id exclusion sets (v11
+// merges the popedom hidden types with the type-visibility disabled set).
+func mergeTypeIDs(a, b []int32) []int32 {
+	seen := map[int32]bool{}
+	for _, id := range a {
+		seen[id] = true
+	}
+	for _, id := range b {
+		seen[id] = true
+	}
+	out := make([]int32, 0, len(seen))
+	for id := range seen {
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
+
 // buildArtPath renders the url_rule art detail path (v11 UrlRuleService::build
 // for kind=art). The path is unprefixed.
 func (s *Service) buildArtPath(ctx context.Context, id uint32, rawEn string) (string, error) {
@@ -322,4 +393,12 @@ func (s *Service) buildArtPath(ctx context.Context, id uint32, rawEn string) (st
 		return "", err
 	}
 	return s.urls.Build(ctx, urlrule.KindArt, urlrule.Params{"id": int64(id), "en": alias})
+}
+
+// buildTypePath renders the url_rule type detail path (v11 url_type({en})).
+func (s *Service) buildTypePath(ctx context.Context, en string) (string, error) {
+	if s.urls == nil || en == "" {
+		return "", nil
+	}
+	return s.urls.Build(ctx, urlrule.KindType, urlrule.Params{"en": en})
 }

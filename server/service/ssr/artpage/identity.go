@@ -4,11 +4,13 @@ import "context"
 
 // Identity is the trusted request identity the article read path needs. It is
 // resolved by the internal-page listener (W07 wiring) from the request's user
-// context — never fabricated here. A zero UserID means a guest.
+// context — never fabricated here. A zero UserID means a guest; ClientIP is the
+// forwarded remote address used to key guest password/purchase unlock evidence.
 type Identity struct {
 	UserID        int64
 	GroupIDs      []int32
 	Authenticated bool
+	ClientIP      string
 }
 
 // Guest is the anonymous identity used when a request carries no member token.

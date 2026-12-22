@@ -112,6 +112,7 @@ type TypeItem struct {
 	ID    int64     `json:"id"`
 	En    string    `json:"en,omitempty"`
 	Name  string    `json:"name"`
+	URL   string    `json:"url,omitempty"`
 	Items []ArtCard `json:"items,omitempty"`
 }
 

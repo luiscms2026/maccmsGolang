@@ -43,6 +43,18 @@ func verifyCookieValue(r *http.Request) string {
 	return ""
 }
 
+// clientIP returns the client remote address (X-Forwarded-For first value, else
+// RemoteAddr), forwarded to the internal page API for guest identity keying.
+func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		if i := strings.IndexByte(xff, ','); i >= 0 {
+			return strings.TrimSpace(xff[:i])
+		}
+		return strings.TrimSpace(xff)
+	}
+	return r.RemoteAddr
+}
+
 // Handler renders pages through the frontend internal page API.
 type Handler struct {
 	api        *pageapi.Client
@@ -78,6 +90,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		MemberToken:  memberBearerToken(r),
 		VerifyToken:  r.Header.Get("X-Verify-Token"),
 		VerifyCookie: verifyCookieValue(r),
+		ClientIP:     clientIP(r),
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.apiTimeout)

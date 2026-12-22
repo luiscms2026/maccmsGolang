@@ -52,6 +52,12 @@ import (
 // configured (matches pagination.PerPageDefault).
 const DefaultPageSize = 20
 
+// memberTokenPrefix is the Valkey key prefix the member token store uses. It
+// must match the public login/sign routes (initialize/sign_router.go,
+// initialize/art_public_router.go) so a token issued by the public API is
+// readable by the internal page listener.
+const memberTokenPrefix = "cmsai:"
+
 // contentVersionKey is the Valkey key holding the monotonic page-content tag
 // version. It is bumped (SETNX 1 + INCR) on content invalidation; resolve
 // stamps it into a licence and the StateChecker re-reads it at write time so a
@@ -148,6 +154,8 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 			AllowedKeys: []string{
 				"page", "per_page", "type_id", "letter", "class", "tag", "level", "order",
 				"wd", "sex", "sort", "ids", "area", "blood", "starsign",
+				// ART01 channel filter keys (v11 Art::index tid/sub/by).
+				"tid", "sub", "by",
 			},
 			HTMLDir:       snapshot.TemplateHTMLDir,
 			AdsVariant:    "",
@@ -503,7 +511,7 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 	if valkey != nil {
 		authSvc := auth.New(
 			auth.NewGormStore(db),
-			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)),
+			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, memberTokenPrefix)),
 			nil,
 			auth.Deps{},
 		)
@@ -582,7 +590,7 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 	if valkey != nil {
 		authSvc := auth.New(
 			auth.NewGormStore(db),
-			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)),
+			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, memberTokenPrefix)),
 			nil,
 			auth.Deps{},
 		)
@@ -590,10 +598,17 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 	}
 
 	urls := urlrule.New(loadURLRuleConfig(context.Background(), db), newGormAliasStore(db))
+	// v11 Art.php:78-79 — lulu renders 12 hot / 24 latest; default 10 / 20.
+	hotLimit, latestLimit := 10, 20
+	if snapshot.TemplateActive == "lulu" {
+		hotLimit, latestLimit = 12, 24
+	}
 	svc := artpage.New(db, urls, artpage.Config{
 		SiteName:     snapshot.SiteName,
 		DefaultLang:  cfg.DefaultLang,
 		EnabledLangs: snapshot.Langs,
+		HotLimit:     hotLimit,
+		LatestLimit:  latestLimit,
 	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix))
 
 	return artwire.New(svc, identity, memberTokenSource, artwire.Meta{

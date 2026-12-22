@@ -86,6 +86,9 @@ type ResolveRequest struct {
 	VerifyToken string `json:"verify_token,omitempty"`
 	// VerifyCookie is the content-list verification cookie (mac_verify_<type>).
 	VerifyCookie string `json:"verify_cookie,omitempty"`
+	// ClientIP is the client remote address (forwarded by the SSR so guest
+	// password/purchase unlock evidence can be keyed by IP).
+	ClientIP string `json:"client_ip,omitempty"`
 }
 
 // ResolveResponse is the result of the internal page resolve endpoint.

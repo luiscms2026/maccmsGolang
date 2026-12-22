@@ -146,7 +146,7 @@ func typeLink(t *page.ArtTypeRef) *artindex.TypeLink {
 func typeLinks(ts []page.ArtTypeItem) []artindex.TypeLink {
 	out := make([]artindex.TypeLink, 0, len(ts))
 	for _, t := range ts {
-		out = append(out, artindex.TypeLink{ID: t.ID, En: t.En, Name: t.Name})
+		out = append(out, artindex.TypeLink{ID: t.ID, En: t.En, Name: t.Name, URL: t.URL})
 	}
 	return out
 }

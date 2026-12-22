@@ -18,7 +18,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
-	artwire "github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire/art"
 )
 
 // unlockTTL mirrors v11 PasswordUnlockService::UNLOCK_TTL.
@@ -79,15 +78,11 @@ func (h *handler) verifyPassword(c *gin.Context) {
 		return
 	}
 
-	// v11 ClientIdentity::resolve: member -> u:{id}, guest -> ip:{ip}.
+	// v11 ClientIdentity::resolve: member -> u:{id}, guest -> ip:{ip}. The key
+	// matches pagewire/art.UnlockKey so the internal listener re-checks the
+	// same evidence.
 	identity := h.identity(c)
-
-	key := h.prefix + artwire.UnlockKey(int32(id), h.userID(c))
-	if identity != "" && !strings.HasPrefix(identity, "u:") {
-		// Guest: IP-keyed evidence (the SSR cannot re-check this, but the
-		// browser still gets a correct unlock for the member-free case).
-		key = h.prefix + "pwdok:art:view:" + strconv.FormatInt(id, 10) + ":" + identity
-	}
+	key := h.prefix + "pwdok:art:view:" + strconv.FormatInt(id, 10) + ":" + identity
 	if err := h.valkey.Set(c.Request.Context(), key, "1", unlockTTL).Err(); err != nil {
 		h.fail(c, http.StatusServiceUnavailable, "password_service_unavailable", "服务暂不可用")
 		return

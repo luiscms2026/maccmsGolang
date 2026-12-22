@@ -31,7 +31,7 @@ func NewPasswordUnlock(client redis.UniversalClient, prefix string) artpage.Pass
 
 // IsUnlocked implements artpage.PasswordUnlock.
 func (p *passwordUnlock) IsUnlocked(ctx context.Context, artID int32, identity artpage.Identity) (bool, error) {
-	key := p.prefix + UnlockKey(artID, identity.UserID)
+	key := p.prefix + UnlockKey(artID, identity)
 	n, err := p.client.Exists(ctx, key).Result()
 	if err != nil {
 		// v11 isUnlocked fails closed on a Valkey outage.
@@ -41,10 +41,15 @@ func (p *passwordUnlock) IsUnlocked(ctx context.Context, artID int32, identity a
 }
 
 // UnlockKey is the Valkey unlock-evidence key for the art password (v11
-// PasswordUnlockService::unlockKey with mid=art, type=view and the member
-// identity u:{user_id}).
-func UnlockKey(artID int32, userID int64) string {
-	return fmt.Sprintf("pwdok:art:view:%d:u:%d", artID, userID)
+// PasswordUnlockService::unlockKey with mid=art, type=view). A member is keyed
+// u:{user_id}; a guest is keyed ip:{client_ip} (v11 ClientIdentity::resolve),
+// so the public verify endpoint and the internal listener must agree on the
+// same identity string.
+func UnlockKey(artID int32, identity artpage.Identity) string {
+	if identity.UserID > 0 {
+		return fmt.Sprintf("pwdok:art:view:%d:u:%d", artID, identity.UserID)
+	}
+	return fmt.Sprintf("pwdok:art:view:%d:ip:%s", artID, identity.ClientIP)
 }
 
 // unlockTTL is v11 PasswordUnlockService::UNLOCK_TTL (2h).

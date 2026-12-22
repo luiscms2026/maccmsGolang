@@ -220,7 +220,10 @@ func (s *Service) Channel(ctx context.Context, lang string, filter NovelFilter, 
 		return ArtData{}, err
 	}
 
-	root, items := s.channelTypeProjection(ctx, types, identity)
+	root, items, err := s.channelTypeProjection(ctx, types, identity)
+	if err != nil {
+		return ArtData{}, err
+	}
 
 	return ArtData{
 		SiteName:    s.cfg.SiteName,
@@ -504,9 +507,9 @@ func (s *Service) hiddenTypeIDs(ctx context.Context, identity Identity) ([]int32
 
 // channelTypeProjection builds the first root category and the category chips
 // from the enabled art types, applying the list permission when wired.
-func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, identity Identity) (*TypeRef, []TypeItem) {
+func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, identity Identity) (*TypeRef, []TypeItem, error) {
 	if len(types) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	// First top-level type is the root.
@@ -547,13 +550,22 @@ func (s *Service) channelTypeProjection(ctx context.Context, types []typeRow, id
 			if !s.listAllowed(ctx, identity, int32(c.ID)) {
 				continue
 			}
-			items = append(items, TypeItem{ID: int64(c.ID), En: c.En, Name: c.Name})
+			item := TypeItem{ID: int64(c.ID), En: c.En, Name: c.Name}
+			item.URL, _ = s.buildTypePath(ctx, c.En)
+			// Per-category latest rail (v11 type_items[].items, lulu renders it).
+			rail, err := s.List(ctx, s.cfg.defaultLang(), map[string][]string{
+				"per_page": {strconv.Itoa(s.cfg.latestLimit())}, "type_id": {strconv.Itoa(int(c.ID))},
+			}, identity)
+			if err == nil {
+				item.Items = rail.Items
+			}
+			items = append(items, item)
 			if len(items) >= 16 {
-				return root, items
+				return root, items, nil
 			}
 		}
 	}
-	return root, items
+	return root, items, nil
 }
 
 func (s *Service) listAllowed(ctx context.Context, identity Identity, typeID int32) bool {

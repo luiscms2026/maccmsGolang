@@ -144,7 +144,7 @@ func cards(in []page.ArtCard) []artindex.Card {
 func typeSections(in []page.ArtTypeItem) []artindex.TypeSection {
 	out := make([]artindex.TypeSection, 0, len(in))
 	for _, t := range in {
-		out = append(out, artindex.TypeSection{ID: t.ID, En: t.En, Name: t.Name, Items: cards(t.Items)})
+		out = append(out, artindex.TypeSection{ID: t.ID, En: t.En, Name: t.Name, MoreHref: t.URL, Items: cards(t.Items)})
 	}
 	return out
 }

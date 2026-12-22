@@ -70,6 +70,9 @@ type Request struct {
 	// VerifyCookie is the content-list verification cookie (v11
 	// mac_verify_<type>), forwarded by the SSR.
 	VerifyCookie string `json:"verify_cookie,omitempty"`
+	// ClientIP is the client remote address (v11 ClientIp::resolve), forwarded
+	// by the SSR so guest password/purchase unlock evidence can be keyed by IP.
+	ClientIP string `json:"client_ip,omitempty"`
 }
 
 // Response mirrors ssr/internal/pageapi.ResolveResponse.

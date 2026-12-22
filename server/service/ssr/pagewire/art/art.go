@@ -47,6 +47,8 @@ import (
 	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/artpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 )
 
@@ -74,10 +76,12 @@ func New(art *artpage.Service, identity IdentityResolver, token TokenSource, met
 }
 
 // fullResult is the adapter's full projection: the shared resolve.Page SEO
-// envelope plus the Art data model (page.data.arts).
+// envelope plus the Art data model (page.data.arts) and the cache disposition.
 type fullResult struct {
-	page *resolve.Page
-	art  *artpage.ArtData
+	page     *resolve.Page
+	art      *artpage.ArtData
+	pageType cachepolicy.PageType
+	tags     []string
 }
 
 // Resolve implements resolve.ContentResolver for the art routes.
@@ -92,11 +96,15 @@ func (r *Resolver) Resolve(ctx context.Context, site *resolve.Site, route resolv
 	// Glue the Art data into the shared page envelope (page.data.arts).
 	fr.page.Data.Arts = fr.art
 	// v11 Art.php::show renders detail_pwd as no-store: a password-pending
-	// detail must never be licensed for caching.
+	// detail must never be licensed for caching. Both the Result-level signal
+	// (skips the licence) and the Page-level signal (SSR no-store header) are
+	// set.
+	res := resolve.Result{Kind: resolve.KindMiss, Page: fr.page, PageType: fr.pageType, Tags: fr.tags}
 	if fr.art != nil && fr.art.Password != nil && fr.art.Password.Pending {
+		res.NoStore = true
 		fr.page.NoStore = true
 	}
-	return resolve.Result{Kind: resolve.KindMiss, Page: fr.page}, nil
+	return res, nil
 }
 
 // ResolveFull returns the full projection (page + art data) for tests and for
@@ -167,7 +175,9 @@ func (r *Resolver) channel(ctx context.Context, site *resolve.Site, lang string,
 			Canonical: r.langPrefix(lang) + "/art",
 			Data:      resolve.PageData{},
 		},
-		art: &data,
+		art:      &data,
+		pageType: cachepolicy.PageCategory,
+		tags:     []string{cachegate.HomeTag},
 	}, nil
 }
 
@@ -192,6 +202,20 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 	if title != "" && r.meta.SiteName != "" {
 		title = title + " - " + r.meta.SiteName
 	}
+	var typeID int64
+	var artID int64
+	if data.Art != nil {
+		typeID = data.Art.TypeID
+		artID = data.Art.ID
+	}
+	tags := []string{cachegate.HomeTag}
+	if artID > 0 {
+		tags = []string{
+			cachegate.ContentTag("art", int(artID)),
+			cachegate.CategoryTag("art", int(typeID)),
+			cachegate.HomeTag,
+		}
+	}
 	return fullResult{
 		page: &resolve.Page{
 			Template:    r.theme(site) + "/art_detail",
@@ -200,7 +224,9 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 			Canonical:   canonical,
 			Data:        resolve.PageData{},
 		},
-		art: &data,
+		art:      &data,
+		pageType: cachepolicy.PageDetail,
+		tags:     tags,
 	}, nil
 }
 
@@ -224,6 +250,14 @@ func (r *Resolver) read(ctx context.Context, site *resolve.Site, lang, id string
 	if title != "" && r.meta.SiteName != "" {
 		title = title + " - " + r.meta.SiteName
 	}
+	var artID int64
+	if data.Art != nil {
+		artID = data.Art.ID
+	}
+	tags := []string{cachegate.HomeTag}
+	if artID > 0 {
+		tags = []string{cachegate.ContentTag("art", int(artID)), cachegate.HomeTag}
+	}
 	return fullResult{
 		page: &resolve.Page{
 			Template:  r.theme(site) + "/art_read",
@@ -231,7 +265,9 @@ func (r *Resolver) read(ctx context.Context, site *resolve.Site, lang, id string
 			Canonical: r.langPrefix(lang) + "/art/" + id + "/" + strconv.Itoa(page),
 			Data:      resolve.PageData{},
 		},
-		art: &data,
+		art:      &data,
+		pageType: cachepolicy.PageDetail,
+		tags:     tags,
 	}, nil
 }
 
@@ -243,13 +279,22 @@ func (r *Resolver) identityOf(ctx context.Context, req resolve.Request) (artpage
 	if r.token != nil {
 		token = r.token(req)
 	}
+	var id artpage.Identity
 	if r.identity == nil {
 		if token == "" {
-			return artpage.Guest, nil
+			id = artpage.Guest
+		} else {
+			return artpage.Identity{}, errors.New("pagewire/art: no identity resolver wired")
 		}
-		return artpage.Identity{}, errors.New("pagewire/art: no identity resolver wired")
+	} else {
+		resolved, err := r.identity(ctx, token)
+		if err != nil {
+			return artpage.Identity{}, err
+		}
+		id = resolved
 	}
-	return r.identity(ctx, token)
+	id.ClientIP = req.ClientIP
+	return id, nil
 }
 
 func (r *Resolver) effectiveLang(lang string) string {
