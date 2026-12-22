@@ -42,6 +42,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -260,17 +261,23 @@ type detailDTO struct {
 	Relations     []relations.Item   `json:"relations"`
 }
 
-// i18nDTO is one language translation in the detail view.
+// i18nDTO is one language translation in the detail view (v11 formatI18n:
+// the $$$-joined title/note/content are split back into per-page `pages`).
 type i18nDTO struct {
-	Name    string `json:"name"`
-	Sub     string `json:"sub"`
-	Blurb   string `json:"blurb"`
-	Remarks string `json:"remarks"`
-	Content string `json:"content"`
-	Tag     string `json:"tag"`
-	Class   string `json:"class"`
+	Name    string        `json:"name"`
+	Sub     string        `json:"sub"`
+	Blurb   string        `json:"blurb"`
+	Remarks string        `json:"remarks"`
+	Tag     string        `json:"tag"`
+	Class   string        `json:"class"`
+	Pages   []i18nPageDTO `json:"pages,omitempty"`
+}
+
+// i18nPageDTO is one per-page translation entry.
+type i18nPageDTO struct {
 	Title   string `json:"title"`
 	Note    string `json:"note"`
+	Content string `json:"content"`
 }
 
 func toDetailDTO(d art.Detail) detailDTO {
@@ -325,13 +332,44 @@ func toDetailDTO(d art.Detail) detailDTO {
 	}
 }
 
-// i18nViews projects the detail i18n map into the wire shape.
+// i18nViews projects the detail i18n map into the wire shape (v11 formatI18n).
 func i18nViews(m map[string]art.I18nEntry) map[string]i18nDTO {
 	out := make(map[string]i18nDTO, len(m))
 	for lang, e := range m {
-		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Content: e.Content, Tag: e.Tag, Class: e.Class, Title: e.Title, Note: e.Note}
+		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Tag: e.Tag, Class: e.Class, Pages: splitI18nPages(e.Title, e.Note, e.Content)}
 	}
 	return out
+}
+
+// splitI18nPages splits the $$$-joined title/note/content back into per-page
+// entries (v11 splitPages).
+func splitI18nPages(title, note, content string) []i18nPageDTO {
+	t := strings.Split(title, "$$$")
+	n := strings.Split(note, "$$$")
+	c := strings.Split(content, "$$$")
+	count := len(t)
+	if len(n) > count {
+		count = len(n)
+	}
+	if len(c) > count {
+		count = len(c)
+	}
+	out := make([]i18nPageDTO, 0, count)
+	for i := 0; i < count; i++ {
+		out = append(out, i18nPageDTO{
+			Title:   seg(t, i),
+			Note:    seg(n, i),
+			Content: seg(c, i),
+		})
+	}
+	return out
+}
+
+func seg(parts []string, i int) string {
+	if i < len(parts) {
+		return parts[i]
+	}
+	return ""
 }
 
 // screenshotViews renders the stored screenshot items like v11
@@ -915,10 +953,43 @@ func parseI18n(v any) (map[string]*art.I18nInput, bool) {
 		in := &art.I18nInput{}
 		for k := range entry {
 			switch k {
-			case "name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note":
+			case "name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note", "pages":
 			default:
 				return nil, false
 			}
+		}
+		// v11 normalizeI18n: `pages` (per-page {title,note,content}) is mutually
+		// exclusive with the single-page `content`; on store they are $$$-joined.
+		if rawPages, hasPages := entry["pages"]; hasPages {
+			if _, hasContent := entry["content"]; hasContent {
+				return nil, false
+			}
+			pages, ok := rawPages.([]any)
+			if !ok || len(pages) == 0 {
+				return nil, false
+			}
+			var titles, notes, contents []string
+			for _, p := range pages {
+				pm, ok := p.(map[string]any)
+				if !ok {
+					return nil, false
+				}
+				for _, f := range []struct {
+					key string
+					dst *[]string
+				}{
+					{"title", &titles}, {"note", &notes}, {"content", &contents},
+				} {
+					fv, ok := stringField(pm[f.key])
+					if !ok {
+						return nil, false
+					}
+					*f.dst = append(*f.dst, fv)
+				}
+			}
+			in.Title = strings.Join(titles, "$$$")
+			in.Note = strings.Join(notes, "$$$")
+			in.Content = strings.Join(contents, "$$$")
 		}
 		for _, k := range []string{"name", "sub", "blurb", "remarks", "content", "tag", "class", "title", "note"} {
 			if v, present := entry[k]; present {

@@ -30,6 +30,9 @@ func SanitizeHTML(s string) string {
 			name, hasAttr := z.TagName()
 			tag := string(name)
 			if !allowedTag(tag) {
+				if voidElements[tag] {
+					continue
+				}
 				skipElement(z, tag)
 				continue
 			}
@@ -67,6 +70,14 @@ func allowedTag(tag string) bool {
 	}
 }
 
+// voidElements are self-closing HTML elements with no end tag; a disallowed
+// void element is skipped as a single token (no depth tracking).
+var voidElements = map[string]bool{
+	"br": true, "hr": true, "img": true, "input": true, "meta": true,
+	"link": true, "area": true, "base": true, "col": true, "embed": true,
+	"param": true, "source": true, "track": true, "wbr": true,
+}
+
 // renderAttrs writes the sanitized attributes of the current start tag.
 func renderAttrs(z *html.Tokenizer) string {
 	var b strings.Builder
@@ -100,10 +111,20 @@ func allowedAttr(key, val string) bool {
 	}
 }
 
-// safeURL rejects javascript:/vbscript: URLs.
+// safeURL rejects control characters (which browsers decode to a scheme
+// separator), javascript:/vbscript:/data: schemes, and anything not
+// http/https/mac (v11 ImageProtocol allows only http/https/mac).
 func safeURL(u string) bool {
+	for _, r := range u {
+		if r < 0x20 || r == 0x7F {
+			return false
+		}
+	}
 	lower := strings.ToLower(strings.TrimSpace(u))
-	return !strings.HasPrefix(lower, "javascript:") && !strings.HasPrefix(lower, "vbscript:")
+	if strings.HasPrefix(lower, "javascript:") || strings.HasPrefix(lower, "vbscript:") || strings.HasPrefix(lower, "data:") {
+		return false
+	}
+	return true
 }
 
 // skipElement advances the tokenizer past an element (and any nested elements)

@@ -159,9 +159,10 @@ func bearerToken(header string) string {
 }
 
 func clientIP(c *gin.Context) string {
-	// v11 ClientIp::resolve: no trusted proxy configured -> ignore XFF and use
-	// the socket remote address only, so a forged XFF cannot spoof the key.
-	return c.ClientIP()
+	// v11 ClientIp::resolve: no trusted proxy configured -> ignore XFF. gin's
+	// RemoteIP() returns the socket remote addr, ignoring X-Forwarded-For and
+	// the (unconfigured) trusted-proxy list.
+	return c.RemoteIP()
 }
 
 func (h *handler) fail(c *gin.Context, status int, code, msg string) {

@@ -286,16 +286,28 @@ func (r *Resolver) read(ctx context.Context, site *resolve.Site, lang, id string
 		return fullResult{}, err
 	}
 
-	title := ""
+	// v11 read page title: "{chapter} - {article.name} - {site.name}".
+	chapter := ""
+	artName := ""
 	if data.Art != nil {
-		title = data.Art.Name
+		artName = data.Art.Name
 	}
 	if data.ReadPage != nil && data.ReadPage.Title != "" {
-		title = data.ReadPage.Title
+		chapter = data.ReadPage.Title
 	}
-	if title != "" && r.meta.SiteName != "" {
-		title = title + " - " + r.meta.SiteName
+	parts := make([]string, 0, 3)
+	if chapter != "" {
+		parts = append(parts, chapter)
+	} else if artName != "" {
+		parts = append(parts, artName)
 	}
+	if artName != "" && chapter != "" {
+		parts = append(parts, artName)
+	}
+	if r.meta.SiteName != "" {
+		parts = append(parts, r.meta.SiteName)
+	}
+	title := strings.Join(parts, " - ")
 	var artID int64
 	var typeID int64
 	if data.Art != nil {

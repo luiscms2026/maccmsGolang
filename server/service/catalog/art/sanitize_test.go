@@ -14,3 +14,18 @@ func TestSanitizeHTMLStripsScriptPreservesRichText(t *testing.T) {
 		t.Fatalf("sanitizer lost rich text: %q", got)
 	}
 }
+
+func TestSanitizeHTMLRejectsControlCharSchemeAndVoidDataLoss(t *testing.T) {
+	got := SanitizeHTML(`<a href="java&#x09;script:alert(1)">x</a>`)
+	if strings.Contains(got, "javascript") {
+		t.Fatalf("sanitizer leaked control-char scheme: %q", got)
+	}
+	got = SanitizeHTML(`<img src="data:text/html,<script>x</script>">`)
+	if strings.Contains(got, "data:") {
+		t.Fatalf("sanitizer leaked data: URL: %q", got)
+	}
+	got = SanitizeHTML(`<p>before</p><input type="text"><p>after</p>`)
+	if !strings.Contains(got, "<p>before</p>") || !strings.Contains(got, "<p>after</p>") {
+		t.Fatalf("sanitizer swallowed content after void element: %q", got)
+	}
+}
