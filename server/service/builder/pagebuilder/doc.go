@@ -82,7 +82,11 @@
 //     the friendlinks component;
 //   - the grid runtime entry (PB12, grid.go): the page-tree -> typed-props ->
 //     HTML bridge for the layout grid block (GridProps / GridChildren /
-//     RenderGrid / RenderGridPage), reusing the grid component.
+//     RenderGrid / RenderGridPage), reusing the grid component;
+//   - the section runtime entry (PB13, section.go): the page-tree ->
+//     typed-props -> HTML bridge for the layout section block (SectionProps /
+//     SectionBody / RenderSection / RenderSectionPage), reusing the section
+//     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
