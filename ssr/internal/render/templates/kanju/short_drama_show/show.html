@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">
+{{end}}
+<link rel="stylesheet" href="{{.ShortCSS}}">
+<link rel="stylesheet" href="{{.PlayerCSS}}">
+</head>
+<body>
+{{if not .Items}}
+<div class="k-sd"><p class="k-rail-empty">暂无内容</p><a class="k-sd__back" href="{{.BackHref}}">返回</a></div>
+{{else}}
+<div class="k-sd" data-k-sd data-k-short data-short-id="{{.ShortIDOr}}" data-index="{{.ShortIndex}}"
+     data-k-asset-base="{{.AssetBase}}">
+    <a class="k-sd__back" href="{{.BackHref}}" aria-label="返回短剧">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+
+    <div class="k-short__pager k-sd__pager" data-k-short-pager>
+        {{range $i, $it := .Items}}
+        <section class="k-short__slide k-sd__slide{{if eq $i $.ShortIndex}} is-active{{end}}"
+                 data-k-short-slide
+                 data-vod-id="{{$it.ID}}"
+                 data-index="{{$i}}"
+                 data-title="{{$it.Title}}"
+                 data-ep="{{$it.Ep}}"
+                 data-heat="{{$it.Heat}}"
+                 data-comment-count="{{$it.CommentCount}}">
+            <div class="k-sd__bg" style="background-image:url('{{$it.Poster}}')" aria-hidden="true"></div>
+            <div class="k-sd__inner">
+                <div class="k-sd__frame k-short__stage">
+                    <img class="k-sd__media k-short__media" src="{{$it.Poster}}" alt="{{$it.Title}}" decoding="async" draggable="false">
+                    <video class="k-sd__video k-short__video short-drama-video"
+                           playsinline webkit-playsinline
+                           preload="metadata"
+                           poster="{{$it.Poster}}"
+                           aria-label="短剧视频"></video>
+                    <button type="button" class="k-sd__play k-short__play" data-k-short-play aria-label="播放">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.4v15.2L19 12z" fill="currentColor" stroke="none"/></svg>
+                    </button>
+                    <button type="button" class="k-sd__fullscreen" data-k-short-fullscreen>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-6-6m6 6v-4.8m0 4.8h-4.8"/><path d="M3 16.2V21m0 0h4.8M3 21l6-6"/><path d="M21 7.8V3m0 0h-4.8M21 3l-6 6"/><path d="M3 7.8V3m0 0h4.8M3 3l6 6"/></svg> 全屏
+                    </button>
+                </div>
+                <div class="k-sd__meta">
+                    <h1 class="k-sd__title">{{$it.Title}}</h1>
+                    <p class="k-sd__ep">{{$it.Ep}}</p>
+                    <span class="k-sd__heat">热度 <span>{{$it.Heat}}</span></span>
+                </div>
+                <div class="k-sd__progress" role="progressbar" aria-label="播放进度" aria-valuenow="0">
+                    <span class="k-sd__progress-fill"></span>
+                </div>
+            </div>
+        </section>
+        {{end}}
+    </div>
+
+    <div class="k-sd__switch k-short__switch" aria-label="上下切换">
+        <button type="button" data-k-short-prev aria-label="上一条"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
+        <span class="k-sd__count" data-k-short-count>{{.CountCurrent}} / {{.ItemCount}}</span>
+        <button type="button" data-k-short-next aria-label="下一条"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    </div>
+
+    <aside class="k-sd__next" data-k-sd-next aria-label="接下来"{{if not .HasNext}} hidden{{end}}>
+        <h2 class="k-sd__next-h">接下来</h2>
+        <div class="k-sd__next-list" data-k-sd-next-list>
+            {{range $j, $n := .Next}}
+            <button type="button" class="k-sd__next-item" data-k-short-goto="{{add $.ShortIndex (inc $j)}}" title="{{$n.Title}}" aria-label="{{$n.Title}}">
+                <img src="{{$n.Poster}}" alt="" loading="lazy" decoding="async" draggable="false">
+                <span>{{$n.Title}}</span>
+            </button>
+            {{end}}
+        </div>
+    </aside>
+
+    <aside class="k-sd__tools" aria-label="播放工具">
+        <button type="button" class="k-sd__tool" data-k-toggle="playlist" data-k-open="playlist-picker" data-k-vod-id="{{.ActiveItem.ID}}" data-k-vod-title="{{.ActiveItem.Title}}" aria-pressed="false" aria-label="片单">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg><span>片单</span>
+        </button>
+        <button type="button" class="k-sd__tool" data-k-open="comment"
+                aria-label="评论 · {{.ActiveCommentCount}} 条" title="评论 · {{.ActiveCommentCount}} 条"
+                data-k-sd-comment-count="{{.ActiveCommentCount}}">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+            <span class="k-sd__badge" data-k-sd-badge aria-hidden="true"{{if not .HasComments}} hidden{{end}}>{{.ActiveCommentCount}}</span>
+            <span>评论</span>
+        </button>
+        <button type="button" class="k-sd__tool" data-k-open="episodes" aria-label="选集" aria-expanded="false">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 5H3"/><path d="M16 12H3"/><path d="M11 19H3"/><path d="M18 9v6"/><path d="M21 12h-6"/></svg>
+            <span>选集</span>
+        </button>
+        <button type="button" class="k-sd__tool" data-k-open="source" aria-label="换源">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg><span>换源</span>
+        </button>
+        <button type="button" class="k-sd__tool" data-k-sd-rate aria-label="倍数">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg><span data-k-sd-rate-label>1.0X</span>
+        </button>
+    </aside>
+</div>
+{{end}}
+</body>
+</html>
