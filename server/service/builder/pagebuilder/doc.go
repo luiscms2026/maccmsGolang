@@ -230,7 +230,11 @@
 //   - the manga_genre_nav runtime entry (PB50, manga_genre_nav.go): the
 //     page-tree -> typed-props -> HTML bridge for the manga genre capsule strip
 //     (MangaGenreNavProps / RenderMangaGenreNav / RenderMangaGenreNavPage),
-//     reusing the mangagenrenav component (new template package).
+//     reusing the mangagenrenav component (new template package);
+//   - the manga_home_row runtime entry (PB51, manga_home_row.go): the
+//     page-tree -> typed-props -> HTML bridge for the horizontal manga content
+//     row (MangaHomeRowProps / RenderMangaHomeRow / RenderMangaHomeRowPage),
+//     reusing the mangahomerow component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
