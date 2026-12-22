@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.DocTitle}}</title>
+<link rel="stylesheet" href="{{.MineCSS}}">
+<link rel="stylesheet" href="{{.OrdersCSS}}">
+</head>
+<body>
+<header class="mine-shell-header" data-mine-compact-bar>
+  <div class="mine-shell-header__inner">
+    <div class="site-header__compact-bar">
+      <a class="site-header__compact-button is-back is-previous" href="/user/orders" aria-label="返回上一层" title="返回上一层">
+        {{svgIcon "chevronL" 20}}
+      </a>
+      <strong class="site-header__compact-title">订单详情</strong>
+      <div class="site-header__compact-actions">
+        <button class="site-header__compact-button" type="button" data-k-theme-toggle aria-label="切换主题" title="切换主题">
+          {{svgIcon "moon" 20}}
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="vv-page-layout orders-page" data-size="content" data-user-order-info>
+  <header class="orders-page__header">
+    <div>
+      <h1>订单详情</h1>
+      <p>查看这一笔充值订单</p>
+    </div>
+    <a href="/user/orders" class="orders-page__wallet-link">
+      充值记录
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
+    </a>
+  </header>
+
+  <section class="orders-page__card" aria-label="订单详情">
+    <dl class="orders-page__deflist">
+      <div>
+        <dt>订单编号</dt>
+        <dd>{{.Order.CodeOr}}</dd>
+      </div>
+      <div>
+        <dt>订单金额</dt>
+        <dd>¥{{.Order.Price}}</dd>
+      </div>
+      <div>
+        <dt>金币</dt>
+        <dd>{{.Order.Points}}</dd>
+      </div>
+      <div>
+        <dt>状态</dt>
+        <dd>{{.Order.StatusLabel}}</dd>
+      </div>
+      <div>
+        <dt>支付方式</dt>
+        <dd>{{.Order.PayTypeOr}}</dd>
+      </div>
+      <div>
+        <dt>支付时间</dt>
+        <dd>{{.Order.PaidAtOr}}</dd>
+      </div>
+    </dl>
+    {{if .Order.HasContinuePay}}
+    <div class="orders-page__detail-actions">
+      <a class="orders-page__primary" href="{{.Order.PayURL}}">继续支付</a>
+    </div>
+    {{end}}
+  </section>
+</div>
+
+<section class="vv-ad-slot" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="弹窗广告"></section>
+</body>
+</html>
