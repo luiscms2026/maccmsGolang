@@ -1,0 +1,36 @@
+{{- if .Rows}}<div class="filters{{if .WrapperClass}} {{.WrapperClass}}{{end}}"{{if .DataFilterPanel}} data-filter-panel{{end}}>
+{{- range .Rows}}
+  <nav class="bili-filter{{if .Class}} {{.Class}}{{end}}" data-filter-collapse aria-label="{{.Label}}">
+    <span class="bili-filter__label"{{if .LabelLang}} data-lang="{{.LabelLang}}"{{end}}>{{.Label}}</span>
+    <div class="bili-filter__chips">{{- range .Chips}}<a class="bili-filter__chip{{if .Soft}} bili-filter__chip--soft{{end}}{{if .Active}} on{{end}}" href="{{.Href}}"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>{{- end}}</div>
+    <button type="button" class="bili-filter__more" data-filter-more hidden aria-expanded="false">
+      <span data-more data-lang="string_filter_expand">展开</span><span data-less hidden data-lang="string_filter_collapse">收起</span>
+      <svg class="bili-filter__more-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+    </button>
+  </nav>
+{{- end}}
+{{- if .AdvancedToggle}}
+  <button type="button" class="bili-filter-panel__toggle" data-filter-advanced-toggle aria-expanded="false" aria-controls="filter-advanced-panel">
+    <span data-lang="filter_more">更多筛选</span>
+    {{- if .AdvancedBadge}}<span class="bili-filter-panel__badge">{{.AdvancedBadge}}</span>{{- end}}
+    <svg class="bili-filter-panel__toggle-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+  </button>
+  <div class="bili-filter-panel__advanced" id="filter-advanced-panel" data-filter-advanced{{if .AdvancedBadge}} data-open="1"{{end}}>
+{{- range .AdvancedRows}}
+    <nav class="bili-filter{{if .Class}} {{.Class}}{{end}}" data-filter-collapse aria-label="{{.Label}}">
+      <span class="bili-filter__label"{{if .LabelLang}} data-lang="{{.LabelLang}}"{{end}}>{{.Label}}</span>
+      <div class="bili-filter__chips">{{- range .Chips}}<a class="bili-filter__chip{{if .Soft}} bili-filter__chip--soft{{end}}{{if .Active}} on{{end}}" href="{{.Href}}"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>{{- end}}</div>
+      <button type="button" class="bili-filter__more" data-filter-more hidden aria-expanded="false">
+        <span data-more data-lang="string_filter_expand">展开</span><span data-less hidden data-lang="string_filter_collapse">收起</span>
+        <svg class="bili-filter__more-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+    </nav>
+{{- end}}
+  </div>
+{{- end}}
+{{- if .HasReset}}
+  <div class="bili-filter-panel__actions">
+    <a class="bili-filter-panel__reset" href="{{.ResetURL}}" data-lang="filter_reset">清除筛选</a>
+  </div>
+{{- end}}
+</div>{{- end}}

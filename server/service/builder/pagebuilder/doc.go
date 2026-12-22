@@ -210,7 +210,11 @@
 //   - the filter_chips runtime entry (PB45, filter_chips.go): the page-tree ->
 //     typed-props -> HTML bridge for the sub-category chips strip
 //     (FilterChipsProps / RenderFilterChips / RenderFilterChipsPage), reusing
-//     the filterchips component (new template package).
+//     the filterchips component (new template package);
+//   - the filter_panel runtime entry (PB46, filter_panel.go): the page-tree ->
+//     typed-props -> HTML bridge for the unified list/detail filter
+//     (FilterPanelProps / RenderFilterPanel / RenderFilterPanelPage), reusing
+//     the filterpanel component (new template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
