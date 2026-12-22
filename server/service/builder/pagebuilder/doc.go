@@ -122,7 +122,10 @@
 //   - the sec_heading runtime entry (PB22, sec_heading.go): the page-tree ->
 //     typed-props -> HTML bridge for the section heading block (SecHeadingProps
 //     / RenderSecHeading / RenderSecHeadingPage), reusing the secheading
-//     component.
+//     component;
+//   - the spacer runtime entry (PB23, spacer.go): the page-tree -> typed-props
+//     -> HTML bridge for the spacer block (SpacerProps / RenderSpacer /
+//     RenderSpacerPage), reusing the spacer component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
