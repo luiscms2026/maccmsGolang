@@ -102,7 +102,12 @@
 //   - the novel_home_banner runtime entry (PB17, novel_home_banner.go): the
 //     page-tree -> typed-props -> HTML bridge for the compiler-injected
 //     novel banner block (NovelHomeBannerProps / RenderNovelHomeBanner /
-//     RenderNovelHomeBannerPage), reusing the novelhomebanner component.
+//     RenderNovelHomeBannerPage), reusing the novelhomebanner component;
+//   - the manga_home_spotlight runtime entry (PB18, manga_home_spotlight.go):
+//     the page-tree -> typed-props -> HTML bridge for the scaffold-placed
+//     manga spotlight block (MangaHomeSpotlightProps / RenderMangaHomeSpotlight
+//     / RenderMangaHomeSpotlightPage), reusing the mangahomespotlight
+//     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
