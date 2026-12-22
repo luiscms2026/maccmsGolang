@@ -97,10 +97,10 @@ const (
 // defining the interface here keeps the adapter decoupled from the service's
 // full surface and lets tests inject a spy for the error path.
 type MangaService interface {
-	List(ctx context.Context, f mangasvc.ListFilter, page, perPage int) ([]mangasvc.Manga, int64, error)
-	Detail(ctx context.Context, id int32) (*mangasvc.Manga, error)
-	Create(ctx context.Context, in mangasvc.MangaInput) (*mangasvc.Manga, error)
-	Update(ctx context.Context, id int32, in mangasvc.MangaInput) (*mangasvc.Manga, error)
+	List(ctx context.Context, f mangasvc.ListFilter, page, perPage int) ([]mangasvc.ListItem, int64, error)
+	Detail(ctx context.Context, id int32) (*mangasvc.Detail, error)
+	Create(ctx context.Context, in mangasvc.MangaInput) (*mangasvc.Detail, error)
+	Update(ctx context.Context, id int32, in mangasvc.MangaInput) (*mangasvc.Detail, error)
 }
 
 // RecycleService is the minimal slice of content.Service this adapter needs
@@ -147,42 +147,152 @@ func InitMangasRouter(group *gin.RouterGroup, api *MangasApi) {
 	group.POST("mangas/restore", api.Restore)
 }
 
-// mangaView is the wire shape of a manga row carrying only the fields the
-// service slice persists (id/type_id/type_id_1/name/status/level/is_locked and
-// the recycle marker + timestamps). It is deliberately smaller than v11's
-// formatDetail: returning zero-filled placeholders for the unpersisted columns
-// would imply they were written. recycled_at is null for a visible row.
+// mangaView is the full wire shape of a manga detail (v11 formatDetail).
 type mangaView struct {
-	ID         int32   `json:"id"`
-	TypeID     int32   `json:"type_id"`
-	TypeID1    int32   `json:"type_id_1"`
-	Name       string  `json:"name"`
-	Status     int8    `json:"status"`
-	Level      int8    `json:"level"`
-	IsLocked   int8    `json:"is_locked"`
-	RecycledAt *string `json:"recycled_at"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
+	ID             int32                    `json:"id"`
+	TypeID         int32                    `json:"type_id"`
+	TypeID1        int32                    `json:"type_id_1"`
+	GroupID        int32                    `json:"group_id"`
+	Name           string                   `json:"name"`
+	Sub            string                   `json:"sub"`
+	En             string                   `json:"en"`
+	Status         int8                     `json:"status"`
+	Letter         string                   `json:"letter"`
+	Color          string                   `json:"color"`
+	SourceName     string                   `json:"source_name"`
+	Author         string                   `json:"author"`
+	Pic            string                   `json:"pic"`
+	PicThumb       string                   `json:"pic_thumb"`
+	PicSlide       string                   `json:"pic_slide"`
+	PicScreenshot  []any                    `json:"pic_screenshot"`
+	Blurb          string                   `json:"blurb"`
+	Remarks        string                   `json:"remarks"`
+	JumpURL        string                   `json:"jump_url"`
+	Tpl            string                   `json:"tpl"`
+	Level          int8                     `json:"level"`
+	IsLocked       int8                     `json:"is_locked"`
+	Points         int32                    `json:"points"`
+	PointsDetail   int32                    `json:"points_detail"`
+	Pwd            string                   `json:"pwd"`
+	PwdURL         string                   `json:"pwd_url"`
+	Content        string                   `json:"content"`
+	Serial         string                   `json:"serial"`
+	Total          int32                    `json:"total"`
+	ChapterFrom    string                   `json:"chapter_from"`
+	AgeRating      int8                     `json:"age_rating"`
+	Orientation    int8                     `json:"orientation"`
+	IsVip          int8                     `json:"is_vip"`
+	CopyrightInfo  string                   `json:"copyright_info"`
+	Hits           int32                    `json:"hits"`
+	HitsDay        int32                    `json:"hits_day"`
+	HitsWeek       int32                    `json:"hits_week"`
+	HitsMonth      int32                    `json:"hits_month"`
+	Up             int32                    `json:"up"`
+	Down           int32                    `json:"down"`
+	Score          float64                  `json:"score"`
+	ScoreAll       int32                    `json:"score_all"`
+	ScoreNum       int32                    `json:"score_num"`
+	LastChapterAt  *string                  `json:"last_chapter_at"`
+	MadeAt         *string                  `json:"made_at"`
+	CreatedAt      string                   `json:"created_at"`
+	UpdatedAt      string                   `json:"updated_at"`
+	RecycledAt     *string                  `json:"recycled_at"`
+	ChapterSources []chapterView            `json:"chapter_sources"`
+	Tags           []string                 `json:"tags"`
+	Classes        []string                 `json:"classes"`
+	I18n           map[string]mangaI18nView `json:"i18n"`
+	Relations      []mangasvc.RelationRef   `json:"relations"`
 }
 
-// toView projects a service Manga into the wire view.
-func toView(m mangasvc.Manga) mangaView {
+type mangaI18nView struct {
+	Name    string `json:"name"`
+	Sub     string `json:"sub"`
+	Blurb   string `json:"blurb"`
+	Remarks string `json:"remarks"`
+	Content string `json:"content"`
+}
+
+type chapterView struct {
+	SID   int      `json:"sid"`
+	NID   int      `json:"nid"`
+	Name  string   `json:"name"`
+	URL   string   `json:"url"`
+	Pages []string `json:"pages"`
+}
+
+// toView projects a service Detail into the full wire view.
+func toView(d mangasvc.Detail) mangaView {
+	m := d.Manga
 	v := mangaView{
-		ID:        m.ID,
-		TypeID:    m.TypeID,
-		TypeID1:   m.TypeID1,
-		Name:      m.Name,
-		Status:    m.Status,
-		Level:     m.Level,
-		IsLocked:  m.IsLocked,
-		CreatedAt: m.CreatedAt.Format(time.RFC3339),
-		UpdatedAt: m.UpdatedAt.Format(time.RFC3339),
+		ID: m.ID, TypeID: m.TypeID, TypeID1: m.TypeID1, GroupID: m.GroupID,
+		Name: m.Name, Sub: m.Sub, En: m.En, Status: m.Status, Letter: m.Letter,
+		Color: m.Color, SourceName: m.SourceName, Author: m.Author,
+		Pic: m.Pic, PicThumb: m.PicThumb, PicSlide: m.PicSlide, PicScreenshot: screenshotViews(m.PicScreenshot),
+		Blurb: m.Blurb, Remarks: m.Remarks, JumpURL: m.JumpURL, Tpl: m.Tpl,
+		Level: m.Level, IsLocked: m.IsLocked, Points: m.Points, PointsDetail: m.PointsDetail,
+		Pwd: m.Pwd, PwdURL: m.PwdURL, Content: m.Content, Serial: m.Serial, Total: m.Total,
+		ChapterFrom: m.ChapterFrom, AgeRating: m.AgeRating, Orientation: m.Orientation, IsVip: m.IsVip,
+		CopyrightInfo: m.CopyrightInfo, Hits: m.Hits, HitsDay: m.HitsDay, HitsWeek: m.HitsWeek, HitsMonth: m.HitsMonth,
+		Up: m.Up, Down: m.Down, Score: m.Score, ScoreAll: m.ScoreAll, ScoreNum: m.ScoreNum,
+		LastChapterAt: timePtr(m.LastChapterAt), MadeAt: timePtr(m.MadeAt),
+		CreatedAt: m.CreatedAt.Format(time.RFC3339), UpdatedAt: m.UpdatedAt.Format(time.RFC3339),
+		RecycledAt: timePtr(m.RecycledAt),
+		Tags:       tagsView(d.Tags), Classes: classesView(d.Classes), I18n: i18nViews(d.I18n), Relations: relationsView(d.Relations),
 	}
-	if m.RecycledAt != nil {
-		s := m.RecycledAt.Format(time.RFC3339)
-		v.RecycledAt = &s
+	v.ChapterSources = make([]chapterView, 0, len(d.Chapters))
+	for _, c := range d.Chapters {
+		v.ChapterSources = append(v.ChapterSources, chapterView{SID: c.SID, NID: c.NID, Name: c.Name, URL: c.URL, Pages: c.Pages})
 	}
 	return v
+}
+
+func screenshotViews(shots []mangasvc.Screenshot) []any {
+	out := make([]any, 0, len(shots))
+	for _, s := range shots {
+		if s.Name == "" {
+			out = append(out, s.URL)
+		} else {
+			out = append(out, gin.H{"name": s.Name, "url": s.URL})
+		}
+	}
+	return out
+}
+
+func tagsView(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+	return tags
+}
+
+func classesView(classes []string) []string {
+	if classes == nil {
+		return []string{}
+	}
+	return classes
+}
+
+func i18nViews(m map[string]mangasvc.I18nEntry) map[string]mangaI18nView {
+	out := make(map[string]mangaI18nView, len(m))
+	for lang, e := range m {
+		out[lang] = mangaI18nView{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Content: e.Content}
+	}
+	return out
+}
+
+func relationsView(rels []mangasvc.RelationRef) []mangasvc.RelationRef {
+	if rels == nil {
+		return []mangasvc.RelationRef{}
+	}
+	return rels
+}
+
+func timePtr(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.Format(time.RFC3339)
+	return &s
 }
 
 // ——— handlers ———
@@ -209,7 +319,7 @@ func (a *MangasApi) List(c *gin.Context) {
 
 	views := make([]mangaView, 0, len(items))
 	for _, it := range items {
-		views = append(views, toView(it))
+		views = append(views, toView(mangasvc.Detail{Manga: it.Manga}))
 	}
 	totalPages := int64(0)
 	if perPage > 0 {
@@ -495,10 +605,9 @@ func (a *MangasApi) listQuery(c *gin.Context) (f mangasvc.ListFilter, page, perP
 	return f, page, perPage, true
 }
 
-// parseMangaInput parses and validates the POST/PUT body against the manga
-// service slice's persisted field set: type_id, name, status, level, is_locked
-// and chapter_sources. Unknown keys (including v11 fields the slice does not
-// persist) are rejected with 422, never silently dropped.
+// parseMangaInput parses and validates the POST/PUT body into a mangasvc.
+// MangaInput. All v11 write fields are accepted; unknown keys are 422. The
+// service owns the per-field length / URL-scheme / sanitization guards.
 func (a *MangasApi) parseMangaInput(c *gin.Context) (*mangasvc.MangaInput, bool) {
 	body, ok := decodeObject(c)
 	if !ok {
@@ -507,7 +616,14 @@ func (a *MangasApi) parseMangaInput(c *gin.Context) (*mangasvc.MangaInput, bool)
 	}
 	for k := range body {
 		switch k {
-		case "type_id", "name", "status", "level", "is_locked", "chapter_sources":
+		case "type_id", "group_id", "name", "sub", "en", "letter", "color",
+			"source_name", "author", "pic", "pic_thumb", "pic_slide", "pic_screenshot",
+			"blurb", "remarks", "jump_url", "tpl", "level", "is_locked",
+			"points", "points_detail", "status", "pwd", "pwd_url", "content",
+			"serial", "total", "age_rating", "orientation", "is_vip", "copyright_info",
+			"hits", "hits_day", "hits_week", "hits_month", "up", "down",
+			"score", "score_all", "score_num", "made_at", "chapter_sources",
+			"uptime", "tags", "classes", "i18n", "relations":
 		default:
 			a.invalid(c)
 			return nil, false
@@ -515,53 +631,114 @@ func (a *MangasApi) parseMangaInput(c *gin.Context) (*mangasvc.MangaInput, bool)
 	}
 
 	in := &mangasvc.MangaInput{}
+	var valid bool
 
-	if raw, present := body["type_id"]; present {
-		n, ok := strictInt(raw)
-		if !ok || n < 1 || n > maxTypeID {
-			a.invalid(c)
-			return nil, false
-		}
-		v := int32(n)
-		in.TypeID = &v
+	if in.TypeID, valid = parseInt32Opt(body, "type_id", 1, maxTypeID); !valid {
+		a.invalid(c)
+		return nil, false
 	}
-	if raw, present := body["name"]; present {
-		s, ok := raw.(string)
+	if in.GroupID, valid = parseInt32Opt(body, "group_id", 0, 65535); !valid {
+		a.invalid(c)
+		return nil, false
+	}
+	for _, key := range []string{"name", "sub", "en", "letter", "color", "source_name", "author", "pic", "pic_thumb", "pic_slide", "blurb", "remarks", "jump_url", "tpl", "pwd", "pwd_url", "content", "serial", "copyright_info"} {
+		if v, present := body[key]; present {
+			s, ok := v.(string)
+			if !ok {
+				a.invalid(c)
+				return nil, false
+			}
+			setStr(in, key, s)
+		}
+	}
+	for _, key := range []string{"level", "is_locked", "status", "age_rating", "orientation", "is_vip"} {
+		if v, present := body[key]; present {
+			n, ok := strictInt(v)
+			if !ok || n < 0 || n > 9 {
+				a.invalid(c)
+				return nil, false
+			}
+			i8 := int8(n)
+			setI8(in, key, i8)
+		}
+	}
+	for _, key := range []string{"points", "points_detail", "total", "hits", "hits_day", "hits_week", "hits_month", "up", "down", "score_all", "score_num"} {
+		if v, present := body[key]; present {
+			n, ok := strictInt(v)
+			if !ok || n < 0 || n > math.MaxInt32 {
+				a.invalid(c)
+				return nil, false
+			}
+			i32 := int32(n)
+			setI32(in, key, i32)
+		}
+	}
+	if v, present := body["score"]; present {
+		f, ok := floatField(v)
 		if !ok {
 			a.invalid(c)
 			return nil, false
 		}
-		in.Name = &s
+		in.Score = &f
 	}
-	if raw, present := body["status"]; present {
-		n, ok := strictInt(raw)
-		if !ok || n < 0 || n > 1 {
+	if v, present := body["made_at"]; present {
+		t, ok := parseMadeAt(v)
+		if !ok {
 			a.invalid(c)
 			return nil, false
 		}
-		v := int8(n)
-		in.Status = &v
+		in.MadeAt = t
 	}
-	if raw, present := body["level"]; present {
-		n, ok := strictInt(raw)
-		if !ok || n < 0 || n > 9 {
+	if v, present := body["pic_screenshot"]; present {
+		shots, ok := parseScreenshots(v)
+		if !ok {
 			a.invalid(c)
 			return nil, false
 		}
-		v := int8(n)
-		in.Level = &v
+		in.PicScreenshot = &shots
 	}
-	if raw, present := body["is_locked"]; present {
-		n, ok := strictInt(raw)
-		if !ok || n < 0 || n > 1 {
+	if v, present := body["uptime"]; present {
+		b, ok := parseUptime(v)
+		if !ok {
 			a.invalid(c)
 			return nil, false
 		}
-		v := int8(n)
-		in.IsLocked = &v
+		in.Uptime = &b
 	}
-	if raw, present := body["chapter_sources"]; present {
-		srcs, ok := parseChapterSources(raw)
+	if v, present := body["tags"]; present {
+		names, ok := parseStringList(v, 50)
+		if !ok {
+			a.invalid(c)
+			return nil, false
+		}
+		in.Tags = names
+	}
+	if v, present := body["classes"]; present {
+		names, ok := parseStringList(v, 20)
+		if !ok {
+			a.invalid(c)
+			return nil, false
+		}
+		in.Classes = names
+	}
+	if v, present := body["i18n"]; present {
+		m, ok := parseI18n(v)
+		if !ok {
+			a.invalid(c)
+			return nil, false
+		}
+		in.I18n = m
+	}
+	if v, present := body["relations"]; present {
+		rels, ok := parseRelations(v)
+		if !ok {
+			a.invalid(c)
+			return nil, false
+		}
+		in.Relations = rels
+	}
+	if v, present := body["chapter_sources"]; present {
+		srcs, ok := parseChapterSources(v)
 		if !ok {
 			a.invalid(c)
 			return nil, false
@@ -569,6 +746,262 @@ func (a *MangasApi) parseMangaInput(c *gin.Context) (*mangasvc.MangaInput, bool)
 		in.Chapters = srcs
 	}
 	return in, true
+}
+
+func parseInt32Opt(body map[string]any, key string, min, max int64) (*int32, bool) {
+	v, present := body[key]
+	if !present {
+		return nil, true
+	}
+	n, ok := strictInt(v)
+	if !ok || n < min || n > max {
+		return nil, false
+	}
+	i := int32(n)
+	return &i, true
+}
+
+func setStr(in *mangasvc.MangaInput, key, s string) {
+	switch key {
+	case "name":
+		in.Name = &s
+	case "sub":
+		in.Sub = &s
+	case "en":
+		in.En = &s
+	case "letter":
+		in.Letter = &s
+	case "color":
+		in.Color = &s
+	case "source_name":
+		in.SourceName = &s
+	case "author":
+		in.Author = &s
+	case "pic":
+		in.Pic = &s
+	case "pic_thumb":
+		in.PicThumb = &s
+	case "pic_slide":
+		in.PicSlide = &s
+	case "blurb":
+		in.Blurb = &s
+	case "remarks":
+		in.Remarks = &s
+	case "jump_url":
+		in.JumpURL = &s
+	case "tpl":
+		in.Tpl = &s
+	case "pwd":
+		in.Pwd = &s
+	case "pwd_url":
+		in.PwdURL = &s
+	case "content":
+		in.Content = &s
+	case "serial":
+		in.Serial = &s
+	case "copyright_info":
+		in.CopyrightInfo = &s
+	}
+}
+
+func setI8(in *mangasvc.MangaInput, key string, v int8) {
+	switch key {
+	case "level":
+		in.Level = &v
+	case "is_locked":
+		in.IsLocked = &v
+	case "status":
+		in.Status = &v
+	case "age_rating":
+		in.AgeRating = &v
+	case "orientation":
+		in.Orientation = &v
+	case "is_vip":
+		in.IsVip = &v
+	}
+}
+
+func setI32(in *mangasvc.MangaInput, key string, v int32) {
+	switch key {
+	case "points":
+		in.Points = &v
+	case "points_detail":
+		in.PointsDetail = &v
+	case "total":
+		in.Total = &v
+	case "hits":
+		in.Hits = &v
+	case "hits_day":
+		in.HitsDay = &v
+	case "hits_week":
+		in.HitsWeek = &v
+	case "hits_month":
+		in.HitsMonth = &v
+	case "up":
+		in.Up = &v
+	case "down":
+		in.Down = &v
+	case "score_all":
+		in.ScoreAll = &v
+	case "score_num":
+		in.ScoreNum = &v
+	}
+}
+
+func floatField(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	if err != nil {
+		return 0, false
+	}
+	return f, true
+}
+
+func parseMadeAt(v any) (*time.Time, bool) {
+	if v == nil {
+		return nil, true
+	}
+	s, ok := v.(string)
+	if !ok || s == "" {
+		return nil, false
+	}
+	t, err := time.Parse("2006-01-02 15:04:05", s)
+	if err != nil {
+		return nil, false
+	}
+	return &t, true
+}
+
+func parseUptime(v any) (bool, bool) {
+	if b, ok := v.(bool); ok {
+		return b, true
+	}
+	n, ok := strictInt(v)
+	if !ok || (n != 0 && n != 1) {
+		return false, false
+	}
+	return n == 1, true
+}
+
+func parseStringList(v any, max int) ([]string, bool) {
+	arr, ok := v.([]any)
+	if !ok || len(arr) > max {
+		return nil, false
+	}
+	out := make([]string, 0, len(arr))
+	for _, e := range arr {
+		s, ok := e.(string)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, true
+}
+
+func parseI18n(v any) (map[string]*mangasvc.I18nInput, bool) {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	out := make(map[string]*mangasvc.I18nInput, len(obj))
+	for lang, raw := range obj {
+		if raw == nil {
+			out[lang] = nil
+			continue
+		}
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		in := &mangasvc.I18nInput{}
+		for k := range entry {
+			switch k {
+			case "name", "sub", "blurb", "remarks", "content":
+			default:
+				return nil, false
+			}
+		}
+		for _, k := range []string{"name", "sub", "blurb", "remarks", "content"} {
+			if v, present := entry[k]; present {
+				s, ok := v.(string)
+				if !ok {
+					return nil, false
+				}
+				switch k {
+				case "name":
+					in.Name = s
+				case "sub":
+					in.Sub = s
+				case "blurb":
+					in.Blurb = s
+				case "remarks":
+					in.Remarks = s
+				case "content":
+					in.Content = s
+				}
+			}
+		}
+		out[lang] = in
+	}
+	return out, true
+}
+
+func parseRelations(v any) ([]mangasvc.RelationRef, bool) {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]mangasvc.RelationRef, 0, len(arr))
+	for _, e := range arr {
+		obj, ok := e.(map[string]any)
+		if !ok || len(obj) != 2 {
+			return nil, false
+		}
+		midv, ok1 := obj["dst_mid"]
+		idv, ok2 := obj["dst_id"]
+		if !ok1 || !ok2 {
+			return nil, false
+		}
+		mid, ok := strictInt(midv)
+		if !ok || (mid != 1 && mid != 2) {
+			return nil, false
+		}
+		id, ok := strictInt(idv)
+		if !ok || id < 1 {
+			return nil, false
+		}
+		out = append(out, mangasvc.RelationRef{DstMid: int8(mid), DstID: int32(id)})
+	}
+	return out, true
+}
+
+func parseScreenshots(v any) ([]mangasvc.Screenshot, bool) {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]mangasvc.Screenshot, 0, len(arr))
+	for _, e := range arr {
+		if s, isStr := e.(string); isStr {
+			out = append(out, mangasvc.Screenshot{URL: s})
+			continue
+		}
+		obj, isObj := e.(map[string]any)
+		if !isObj || len(obj) != 2 {
+			return nil, false
+		}
+		name, hasName := obj["name"].(string)
+		url, hasURL := obj["url"].(string)
+		if !hasName || !hasURL {
+			return nil, false
+		}
+		out = append(out, mangasvc.Screenshot{Name: name, URL: url})
+	}
+	return out, true
 }
 
 // parseChapterSources parses the chapter_sources array into the service's

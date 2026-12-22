@@ -33,16 +33,16 @@ func (f fakeActor) Resolve(*gin.Context) (uint, *permissions.Set, error) {
 // store-level sentinel (e.g. ErrDuplicateChapter) for the 422 mapping test.
 type failingMangaService struct{ err error }
 
-func (f failingMangaService) List(context.Context, mangasvc.ListFilter, int, int) ([]mangasvc.Manga, int64, error) {
+func (f failingMangaService) List(context.Context, mangasvc.ListFilter, int, int) ([]mangasvc.ListItem, int64, error) {
 	return nil, 0, f.err
 }
-func (f failingMangaService) Detail(context.Context, int32) (*mangasvc.Manga, error) {
+func (f failingMangaService) Detail(context.Context, int32) (*mangasvc.Detail, error) {
 	return nil, f.err
 }
-func (f failingMangaService) Create(context.Context, mangasvc.MangaInput) (*mangasvc.Manga, error) {
+func (f failingMangaService) Create(context.Context, mangasvc.MangaInput) (*mangasvc.Detail, error) {
 	return nil, f.err
 }
-func (f failingMangaService) Update(context.Context, int32, mangasvc.MangaInput) (*mangasvc.Manga, error) {
+func (f failingMangaService) Update(context.Context, int32, mangasvc.MangaInput) (*mangasvc.Detail, error) {
 	return nil, f.err
 }
 
@@ -334,9 +334,8 @@ func TestCreateEmptyName(t *testing.T) {
 
 func TestCreateRejectsUnknownField(t *testing.T) {
 	h := newHarness(nil, nil)
-	// `sub` is a valid v11 field the manga service slice does not persist; it
-	// must be rejected rather than silently dropped.
-	w, env := do(t, h.router, http.MethodPost, "/admin/mangas", `{"type_id":1,"name":"x","sub":"no"}`)
+	// `type_id_1` is a server-derived field; it must be rejected as unknown.
+	w, env := do(t, h.router, http.MethodPost, "/admin/mangas", `{"type_id":1,"name":"x","type_id_1":5}`)
 	if w.Code != http.StatusUnprocessableEntity || errData(env) != "validation_failed" {
 		t.Fatalf("got %d/%q, want 422/validation_failed", w.Code, errData(env))
 	}
