@@ -50,7 +50,12 @@
 //   - the bottom_nav runtime entry (PB04, bottom_nav.go): the page-tree ->
 //     typed-props -> HTML bridge for the footer region block
 //     (RenderBottomNav / RenderBottomNavPage / BottomNavProps), reusing the
-//     bottomnav component package.
+//     bottomnav component package;
+//   - the site_nav runtime entry (PB05, site_nav.go): the page-tree ->
+//     typed-props -> Resolved bridge for the site_header region block
+//     (SiteNavProps / ResolveSiteNav / RenderSiteNav), reusing the sitenav
+//     resolver; the actual header markup is delegated to the site_header_bar
+//     fragment seam (not owned here).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
