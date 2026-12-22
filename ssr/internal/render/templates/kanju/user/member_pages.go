@@ -56,6 +56,7 @@ const (
 	titleCash     = "提现"
 	titlePortrait = "头像"
 	titleReward   = "奖励"
+	titleUnbind   = "解除绑定"
 	titleReg      = "注册"
 	titleNotify   = "站内通知"
 )
@@ -151,6 +152,9 @@ func RenderPortrait(w io.Writer, p MemberPage) error { return renderMember(w, p,
 
 // RenderReward renders the "下线奖励" shell (v11 pt_reward "奖励").
 func RenderReward(w io.Writer, p MemberPage) error { return renderMember(w, p, titleReward) }
+
+// RenderUnbind renders the "解除绑定" shell (v11 pt_unbind).
+func RenderUnbind(w io.Writer, p MemberPage) error { return renderMember(w, p, titleUnbind) }
 
 // RegisterPage is the typed model for the register first screen.
 type RegisterPage struct {
