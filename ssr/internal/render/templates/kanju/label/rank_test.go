@@ -86,6 +86,7 @@ func TestRenderRankMetadata(t *testing.T) {
 		Title:       "大家都在看",
 		Description: "合成描述 & 更多",
 		Keywords:    "排行榜,热播",
+		Robots:      "index,follow",
 		Canonical:   "https://example.test/label/rank",
 		Alternates: []Alternate{
 			{Lang: "zh-Hans", Href: "/label/rank"},
@@ -98,6 +99,15 @@ func TestRenderRankMetadata(t *testing.T) {
 	}
 	if !strings.Contains(got, `<meta name="keywords" content="排行榜,热播">`) {
 		t.Errorf("keywords meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
+		t.Errorf("robots meta missing:\n%s", got)
 	}
 	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="/label/rank">`) {
 		t.Errorf("zh-Hans alternate missing:\n%s", got)
