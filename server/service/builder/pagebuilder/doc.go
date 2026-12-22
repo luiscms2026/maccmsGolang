@@ -98,7 +98,11 @@
 //   - the vod_carousel runtime entry (PB16, vod_carousel.go): the page-tree ->
 //     typed-props -> HTML bridge for the palette carousel block
 //     (VodCarouselProps / RenderVodCarousel / RenderVodCarouselPage), reusing
-//     the vodcarousel component.
+//     the vodcarousel component;
+//   - the novel_home_banner runtime entry (PB17, novel_home_banner.go): the
+//     page-tree -> typed-props -> HTML bridge for the compiler-injected
+//     novel banner block (NovelHomeBannerProps / RenderNovelHomeBanner /
+//     RenderNovelHomeBannerPage), reusing the novelhomebanner component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
