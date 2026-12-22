@@ -12,7 +12,7 @@ from modules import environment, git, run, turn, SCOPES
 START = '0635508b9b55b3bcd8e9b2761e59955f9950b321'
 GUARD = '17eddb88204d15afd126770464c743c5ce74a3cc'
 STATE = Path.home()/'.local/state/maccmsgo'
-MODULES = ['PB01', 'MOD01', 'ART01', 'ROLE01', 'PB02', 'TOPIC01', 'WEBSITE01', 'LIVE01', 'PB03', 'PB04']
+MODULES = ['PB01', 'MOD01', 'ART01', 'ROLE01', 'PB02', 'TOPIC01', 'WEBSITE01', 'LIVE01', 'PB03', 'PB04', 'MANGA01', 'PLOT01', 'PB05', 'PB06']
 GROUPS = {
     'PB01': ['pagebuilder'],
     'MOD01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
@@ -23,7 +23,11 @@ GROUPS = {
     'LIVE01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
     'PB02': ['pagebuilder'],
     'PB03': ['pagebuilder'],
+    'MANGA01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
+    'PLOT01': ['frontend-default', 'frontend-kanju', 'frontend-lulu', 'admin', 'backend'],
     'PB04': ['pagebuilder'],
+    'PB05': ['pagebuilder'],
+    'PB06': ['pagebuilder'],
 }
 GOALS = {
     'PB01': '频道导航组件族：真实预设/页面树经运行注册、属性校验、默认值、图标和安全链接到最终 HTML，编辑与发布路径不能丢配置；包含实际 SSR 首屏消费和图标静态资源。仅处理该组件及必要接线。',
@@ -36,6 +40,10 @@ GOALS = {
     'LIVE01': '直播频道三主题与管理：/live、/:lang/live 列表，/live/:id、/:lang/live/:id 详情；三主题首屏与 SEO/语言/URL/权限/缓存；后台直播与直播分类管理完整 CRUD/回收恢复/关联写入与写后失效。未接好生产链路绝不标完成。',
     'PB03': 'site_footer 站点页脚组件族：v11 定义、fixture、模板、属性/默认值、运行注册/渲染、发布与 SSR 首屏消费。仅处理该组件及必要接线。',
     'PB04': 'bottom_nav 底部导航组件族：v11 定义、fixture、模板、属性/默认值、运行注册/渲染、发布与 SSR 首屏消费。仅处理该组件及必要接线。',
+    'MANGA01': '漫画频道三主题与管理：/manga、/:lang/manga 列表，/manga/:id、/:lang/manga/:id 详情和 /manga/:id/:sid/:nid 章节阅读；三主题首屏与 SEO/语言/URL/权限/缓存；后台漫画/章节管理完整 CRUD/回收恢复/写后失效。未接好生产链路绝不标完成。',
+    'PLOT01': '剧情频道三主题与管理：/plot、/:lang/plot 列表与 /plot/:id、/:lang/plot/:id 详情等 v11 路由；三主题首屏与 SEO/语言/URL/权限/缓存；后台剧情管理完整 CRUD/回收恢复/写后失效。未接好生产链路绝不标完成。',
+    'PB05': 'site_nav 站点导航组件族：v11 定义、fixture、模板、属性/默认值、运行注册/渲染、发布与 SSR 首屏消费。仅处理该组件及必要接线。',
+    'PB06': 'header_decor 头部装饰组件族：v11 定义、fixture、模板、属性/默认值、运行注册/渲染、发布与 SSR 首屏消费。仅处理该组件及必要接线。',
 }
 
 
