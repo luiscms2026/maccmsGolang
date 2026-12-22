@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocumentTitle}}</title>
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body>
+<div class="k-page k-plpage k-plpage--explore" data-k-pl-explore data-k-pl-sort-init="{{.SortOr}}">
+  <div class="k-pltoolbar">
+    <div class="k-pltoolbar__row">
+      <div class="k-tabs__group" role="tablist" aria-label="片单排序">
+        <button type="button" role="tab" class="{{if .IsSortHot}}is-active{{end}}" data-k-pl-sort="hot" aria-selected="{{if .IsSortHot}}true{{else}}false{{end}}">热门</button>
+        <button type="button" role="tab" class="{{if .IsSortNew}}is-active{{end}}" data-k-pl-sort="new" aria-selected="{{if .IsSortNew}}true{{else}}false{{end}}">最新</button>
+      </div>
+      <button type="button" class="k-pltoolbar__code" data-k-open="share-code">输入分享码</button>
+    </div>
+
+    <form class="k-plsearch" action="/search" method="get" role="search">
+      <span class="k-plsearch__icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg></span>
+      <input class="k-plsearch__input" type="search" name="wd" placeholder="搜索片单标题或简介" aria-label="搜索片单标题或简介">
+      <button type="submit" class="k-plsearch__submit">搜索</button>
+    </form>
+  </div>
+
+  <div id="k-pl-sort-hot" class="k-plsort-panel" data-k-pl-sort-panel="hot" role="tabpanel" aria-label="热门片单"{{if .IsSortNew}} hidden{{end}}>
+    {{if .HasHotItems}}
+    <div class="k-plgrid">
+      {{range .ItemsHot}}
+      <a class="k-plcard" href="{{.CardHref}}">
+          <span class="k-plcard__cover">
+              {{if .Pic}}<img src="{{.Pic}}" alt="{{.Title}}" loading="lazy" decoding="async">{{else}}<img src="/theme/kanju/asset/images/placeholder/poster-1.svg" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+              <span class="k-plcard__shade" aria-hidden="true"></span>
+              {{if .HasBadge}}<span class="k-plcard__badge">{{.BadgeText}}</span>{{end}}
+          </span>
+          <span class="k-plcard__body">
+              <span class="k-plcard__title">{{.Title}}</span>
+              <span class="k-plcard__meta">{{.Meta $.SubHotOr}}</span>
+          </span>
+      </a>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="k-rail-empty">暂无热门片单，请先采集影片并建好分类。</div>
+    {{end}}
+  </div>
+
+  <div id="k-pl-sort-new" class="k-plsort-panel" data-k-pl-sort-panel="new" role="tabpanel" aria-label="最新片单"{{if .IsSortHot}} hidden{{end}}>
+    {{if .HasNewItems}}
+    <div class="k-plgrid">
+      {{range .ItemsNew}}
+      <a class="k-plcard" href="{{.CardHref}}">
+          <span class="k-plcard__cover">
+              {{if .Pic}}<img src="{{.Pic}}" alt="{{.Title}}" loading="lazy" decoding="async">{{else}}<img src="/theme/kanju/asset/images/placeholder/poster-1.svg" alt="{{.Title}}" loading="lazy" decoding="async">{{end}}
+              <span class="k-plcard__shade" aria-hidden="true"></span>
+              {{if .HasBadge}}<span class="k-plcard__badge">{{.BadgeText}}</span>{{end}}
+          </span>
+          <span class="k-plcard__body">
+              <span class="k-plcard__title">{{.Title}}</span>
+              <span class="k-plcard__meta">{{.Meta $.SubNewOr}}</span>
+          </span>
+      </a>
+      {{end}}
+    </div>
+    {{else}}
+    <div class="k-rail-empty">暂无最新片单。</div>
+    {{end}}
+  </div>
+</div>
+</body>
+</html>
