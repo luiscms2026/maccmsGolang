@@ -330,7 +330,12 @@
 //   - the member_shell runtime entry (PB75, member_shell.go): the page-tree ->
 //     typed-props -> HTML bridge for the member-center shell (MemberShellProps /
 //     RenderMemberShell / RenderMemberShellPage), reusing the membershell
-//     component (existing template package).
+//     component (existing template package);
+//   - the member_shell_sheet runtime entry (PB76, member_shell_sheet.go): the
+//     page-tree -> typed-props -> HTML bridge for the sheet-style member-center
+//     shell (MemberShellSheetProps / RenderMemberShellSheet /
+//     RenderMemberShellSheetPage), reusing the membershellsheet component
+//     (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
