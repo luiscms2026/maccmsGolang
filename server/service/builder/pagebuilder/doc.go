@@ -46,7 +46,11 @@
 //   - the site_footer runtime entry (PB03, site_footer.go): the page-tree ->
 //     typed-props -> HTML bridge for the footer region block
 //     (RenderSiteFooter / RenderSiteFooterPage / SiteFooterProps), reusing the
-//     sitefooter component package.
+//     sitefooter component package;
+//   - the bottom_nav runtime entry (PB04, bottom_nav.go): the page-tree ->
+//     typed-props -> HTML bridge for the footer region block
+//     (RenderBottomNav / RenderBottomNavPage / BottomNavProps), reusing the
+//     bottomnav component package.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
