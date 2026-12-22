@@ -86,6 +86,25 @@ func TestRenderMetadata(t *testing.T) {
 	}
 }
 
+// TestRenderHeadMetas asserts the referrer/theme-color/robots head metas (part
+// of the kanju base layout head) are emitted when set.
+func TestRenderHeadMetas(t *testing.T) {
+	got := render(t, Page{
+		SiteName: "看剧站",
+		Robots:   "index,follow",
+	})
+
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
+		t.Errorf("robots meta missing:\n%s", got)
+	}
+}
+
 // TestRenderDefaults asserts the page-level defaults (title, lang, live base)
 // are applied when fields are empty, matching the v11 pt_live/zh-Hans factory
 // configuration.
@@ -348,6 +367,7 @@ func TestPageJSONRoundTrip(t *testing.T) {
 		Title:       "直播",
 		Description: "综合频道直播",
 		Keywords:    "直播,央视",
+		Robots:      "index,follow",
 		Lang:        "zh-Hans",
 		Canonical:   "/live",
 		Alternates: []Alternate{
@@ -373,7 +393,7 @@ func TestPageJSONRoundTrip(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	for _, key := range []string{
-		`"site_name"`, `"description"`, `"keywords"`, `"live_base"`,
+		`"site_name"`, `"description"`, `"keywords"`, `"robots"`, `"live_base"`,
 		`"alternates"`, `"live_categories"`, `"cate_id"`, `"cate_id":1`,
 		`"hits_day"`, `"hits_week"`, `"hits_month"`, `"updated_at"`,
 		`"total_pages"`, `"empty_text"`, `"href"`,

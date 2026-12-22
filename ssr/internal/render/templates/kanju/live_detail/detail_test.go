@@ -155,6 +155,31 @@ func TestLiveDetailMetadata(t *testing.T) {
 	}
 }
 
+// TestLiveDetailHeadMetas asserts the referrer/theme-color/keywords head metas
+// (part of the kanju base layout head) are emitted when set.
+func TestLiveDetailHeadMetas(t *testing.T) {
+	got := render(t, DetailPage{
+		Keywords: "直播,央视,频道",
+		Live:     LiveDetail{ID: 1, Name: "央视一套"},
+	})
+
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="直播,央视,频道">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
+
+	// Empty keywords must not render a keywords meta.
+	empty := render(t, DetailPage{Live: LiveDetail{ID: 1, Name: "央视一套"}})
+	if strings.Contains(empty, `<meta name="keywords"`) {
+		t.Errorf("empty keywords must not render a keywords meta:\n%s", empty)
+	}
+}
+
 // TestLiveDetailAlternatesSingleLanguage asserts alternates render exactly the
 // entries the model carries and, per v11, live is single-language so the list
 // holds only the default language.
@@ -382,6 +407,7 @@ func TestDetailPageJSONContract(t *testing.T) {
 	p := DetailPage{
 		SiteName:  "看剧站",
 		Title:     "央视一套 - 看剧站",
+		Keywords:  "直播,央视",
 		Canonical: "https://example.test/live/1.html",
 		Lang:      "zh-Hans",
 		Alternates: []Alternate{
@@ -407,7 +433,7 @@ func TestDetailPageJSONContract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := `{"site_name":"看剧站","title":"央视一套 - 看剧站","canonical":"https://example.test/live/1.html","lang":"zh-Hans","alternates":[{"lang":"zh-Hans","href":"/live/1.html"}],"live":{"id":1,"cate_id":2,"name":"央视一套","sub":"CCTV-1 综合","en":"cctv1","pic":"https://example.test/upload/cctv1.jpg","blurb":"简介","urls":[{"sort":1,"quality":"高清","protocol":"hls","site_path":"/api/lives/1/play/1"}]},"live_categories":[{"id":2,"name":"卫视","en":"satellite","pic":""}],"channels":[{"id":1,"name":"央视一套","url":"/live/1.html"}]}`
+	want := `{"site_name":"看剧站","title":"央视一套 - 看剧站","keywords":"直播,央视","canonical":"https://example.test/live/1.html","lang":"zh-Hans","alternates":[{"lang":"zh-Hans","href":"/live/1.html"}],"live":{"id":1,"cate_id":2,"name":"央视一套","sub":"CCTV-1 综合","en":"cctv1","pic":"https://example.test/upload/cctv1.jpg","blurb":"简介","urls":[{"sort":1,"quality":"高清","protocol":"hls","site_path":"/api/lives/1/play/1"}]},"live_categories":[{"id":2,"name":"卫视","en":"satellite","pic":""}],"channels":[{"id":1,"name":"央视一套","url":"/live/1.html"}]}`
 	if string(b) != want {
 		t.Errorf("marshal contract mismatch:\n got: %s\nwant: %s", b, want)
 	}

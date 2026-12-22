@@ -68,6 +68,9 @@ type DetailPage struct {
 	// Description is an optional pre-resolved SEO description; when empty the
 	// template derives it from Live.Blurb (v11 `live.blurb|striptags|slice(0,150)`).
 	Description string `json:"description,omitempty"`
+	// Keywords is an optional pre-resolved SEO keywords meta (v11 seo_meta
+	// `_sm_key`, resolved from live tags/seo_key and the site fallback).
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL (built via url_rule.live by D05).
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
