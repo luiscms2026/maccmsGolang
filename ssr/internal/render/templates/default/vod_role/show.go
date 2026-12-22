@@ -80,6 +80,8 @@ type ShowPage struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Vod is the parent vod whose role list is shown (v11 `vod` from
 	// VodPublicService::webVodPage).
@@ -89,6 +91,12 @@ type ShowPage struct {
 	// Roles is the role list (v11 `roles`), ordered `sort DESC, id DESC`, up to
 	// 999 entries.
 	Roles []Role `json:"roles,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // Vod is the parent vod referenced by the role page. Only the fields the v11

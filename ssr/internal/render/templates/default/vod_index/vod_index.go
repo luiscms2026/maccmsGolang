@@ -63,6 +63,8 @@ type IndexPage struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Page is the current 1-based page number (v11 pagination.page).
 	Page int `json:"page,omitempty"`
@@ -75,6 +77,12 @@ type IndexPage struct {
 
 	// Items is the server-rendered video grid (v11 `items` + widget/vod_box).
 	Items []page.Item `json:"items,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // CurrentPage returns the 1-based current page, defaulting to 1.

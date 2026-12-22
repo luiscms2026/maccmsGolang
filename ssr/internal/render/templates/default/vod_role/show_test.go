@@ -275,3 +275,18 @@ func TestShowPageJSONContract(t *testing.T) {
 		t.Errorf("round-trip mismatch:\n got: %+v\nwant: %+v", back, p)
 	}
 }
+
+// TestRenderRoleAlternates locks the hreflang alternates on the role page.
+func TestRenderRoleAlternates(t *testing.T) {
+	got := render(t, ShowPage{
+		SiteName:   "默认站",
+		Vod:        Vod{ID: 1, Name: "影片"},
+		Alternates: []Alternate{{Lang: "zh-Hans", Href: "https://example.test/vod/role/1.html"}, {Lang: "en", Href: "https://example.test/en/vod/role/1.html"}},
+	})
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/vod/role/1.html">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/vod/role/1.html">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+}

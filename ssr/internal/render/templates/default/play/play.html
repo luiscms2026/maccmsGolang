@@ -8,6 +8,7 @@
 {{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 <meta property="og:type" content="video.other">
 {{if .SocialTitleOr}}<meta property="og:title" content="{{.SocialTitleOr}}">{{end}}
 {{if .Description}}<meta property="og:description" content="{{.Description}}">{{end}}

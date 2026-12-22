@@ -325,3 +325,21 @@ func TestPagerURLDefaults(t *testing.T) {
 		t.Errorf("zero-value page must clamp to single-page no-pager state")
 	}
 }
+
+// TestRenderIndexAlternates locks the hreflang alternates on the index page.
+func TestRenderIndexAlternates(t *testing.T) {
+	got := render(t, IndexPage{
+		SiteName:   "默认站",
+		Alternates: []Alternate{{Lang: "zh-Hans", Href: "https://example.test/vod"}, {Lang: "en", Href: "https://example.test/en/vod"}},
+	})
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/vod">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/vod">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+	bare := render(t, IndexPage{SiteName: "默认站"})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternates must be absent when none are supplied:\n%s", bare)
+	}
+}

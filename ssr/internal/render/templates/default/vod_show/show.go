@@ -70,6 +70,10 @@ type ShowPage struct {
 	// state instead of the item grid or the empty placeholder; the message is
 	// escaped contextually by html/template.
 	Error string `json:"error,omitempty"`
+	// Lang is the html lang attribute; empty defaults to "zh-Hans".
+	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// TypeName is the SEO name of the 影片 (movie) virtual channel
 	// (v11 maccms.seo.vod.name), rendered as the visible page heading.
@@ -86,6 +90,12 @@ type ShowPage struct {
 	// Items carries the server-rendered movie grid (Title -> link), and
 	// Prev/Next carry the no-JS pager hrefs.
 	Data page.Data `json:"data"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // CurrentPage returns the resolved 1-based page number, treating any value
