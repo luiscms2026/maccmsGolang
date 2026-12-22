@@ -335,6 +335,10 @@
 //     page-tree -> typed-props -> HTML bridge for the sheet-style member-center
 //     shell (MemberShellSheetProps / RenderMemberShellSheet /
 //     RenderMemberShellSheetPage), reusing the membershellsheet component
+//     (existing template package);
+//   - the order_list runtime entry (PB77, order_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the member recharge-order list
+//     (RenderOrderList / RenderOrderListPage), reusing the orderlist component
 //     (existing template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
