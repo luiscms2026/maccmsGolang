@@ -173,6 +173,10 @@
 //   - the role_detail runtime entry (PB35, role_detail.go): the page-tree ->
 //     typed-props -> HTML bridge for the role detail block (RoleDetailProps /
 //     RenderRoleDetail / RenderRoleDetailPage), reusing the roledetail
+//     component;
+//   - the topic_detail runtime entry (PB36, topic_detail.go): the page-tree ->
+//     typed-props -> HTML bridge for the topic detail block (TopicDetailProps
+//     / RenderTopicDetail / RenderTopicDetailPage), reusing the topicdetail
 //     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
