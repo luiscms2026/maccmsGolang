@@ -57,12 +57,17 @@ type TypeIndexPage struct {
 	Title string `json:"title,omitempty"`
 	// Description is the SEO meta description.
 	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta, resolved from the type
+	// seo_key and the site fallback).
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL.
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates are the hreflang alternates for every enabled language.
+	Alternates []Alternate `json:"alternates,omitempty"`
 	// Mid is the content module id of the type. Mid == 1 (movie) enables the
 	// year filter chips and the infinite-scroll mode.
 	Mid int `json:"mid,omitempty"`
@@ -91,6 +96,12 @@ type TypeIndexPage struct {
 }
 
 // Category is one child category chip (v11 `_kids` entries).
+// Alternate is one hreflang alternate link (v11 page.alternates entry).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
+}
+
 type Category struct {
 	// Name is the child category display name (v11 `c.name`).
 	Name string `json:"name"`
