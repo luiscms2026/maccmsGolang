@@ -1,0 +1,44 @@
+<div class="pb-gbook-compose" data-component="gbook_form">
+  <div class="pb-gbook-panel pb-gbook-panel--compose">
+    <div class="pb-gbook-compose__inner">
+      <div class="pb-gbook-compose__face" aria-hidden="true">
+{{- if .Avatar.PortraitSrc}}
+        <img class="pb-gbook-compose__avatar" src="{{.Avatar.PortraitSrc}}" alt="" width="48" height="48" decoding="async">
+{{- else if .Avatar.Letter}}
+        <span class="pb-gbook-compose__avatar pb-gbook-compose__avatar--letter">{{.Avatar.Letter}}</span>
+{{- else}}
+        <span class="pb-gbook-compose__avatar pb-gbook-compose__avatar--guest" aria-hidden="true"></span>
+{{- end}}
+      </div>
+      <div class="pb-gbook-compose__main">
+        <h2 class="pb-gbook-compose__title" id="pb-gbook-compose-label" data-lang="string_gbook_wyly">我要留言</h2>
+{{- if .ShowHint}}
+        <p class="pb-gbook-compose__hint" data-lang="gbook_welcome_msg">欢迎反馈建议与问题，我们会尽快回复</p>
+{{- end}}
+        <form data-mac-gbook-form class="pb-gbook-form" method="post" action="{{.ActionURL}}" aria-labelledby="pb-gbook-compose-label"{{if .LoginRequired}} data-gbook-login="1"{{end}}>
+          <input type="hidden" name="__token__" value="{{.CSRF}}">
+          <div class="pb-gbook-form__field">
+            <label class="pb-gbook-form__label" for="pb-gbook-content-{{.UID}}" data-lang="gbook_content_label">留言内容</label>
+            <textarea id="pb-gbook-content-{{.UID}}" name="gbook_content" class="pb-gbook-form__input pb-gbook-form__textarea" rows="4" required placeholder="写下你的留言…" data-lang-placeholder="gbook_content_placeholder"></textarea>
+          </div>
+          <div class="pb-gbook-form__actions">
+{{- if .VerifyOn}}
+            <label class="pb-gbook-form__label" for="pb-gbook-verify-{{.UID}}" data-lang="string_yzm">验证码</label>
+{{- end}}
+            <div class="pb-gbook-form__captcha-row">
+{{- if .VerifyOn}}
+              <input id="pb-gbook-verify-{{.UID}}" type="text" name="captcha_code" class="pb-gbook-form__input pb-gbook-form__captcha-input" autocomplete="off" aria-describedby="pb-gbook-verify-hint-{{.UID}}">
+              <input type="hidden" name="captcha_id" value="">
+              <img class="pb-gbook-form__captcha-img" alt="验证码" data-alt="string_yzm" title="看不清楚? 换一张！" data-lang-title="string_pinglun_kan" data-mac-captcha-img width="120" height="44" decoding="async">
+{{- end}}
+              <button type="submit" class="pb-gbook-form__btn" data-lang="string_tj">提交</button>
+{{- if .VerifyOn}}
+              <small class="pb-gbook-form__captcha-hint" id="pb-gbook-verify-hint-{{.UID}}" data-lang="string_pinglun_kan">看不清楚? 换一张！</small>
+{{- end}}
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
