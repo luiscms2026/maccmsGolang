@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{or .Title "我的评论"}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <span class="k-page__bar-title">{{or .Title "我的评论"}}</span>
+  </header>
+
+  <div class="k-rail-empty">{{.EmptyTextOr}}</div>
+</div>
+</body>
+</html>
