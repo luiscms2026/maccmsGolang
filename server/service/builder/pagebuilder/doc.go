@@ -137,7 +137,11 @@
 //   - the manga_mosaic_hero runtime entry (PB26, manga_mosaic_hero.go): the
 //     page-tree -> typed-props -> HTML bridge for the scaffold-placed mosaic
 //     hero block (MangaMosaicHeroProps / RenderMangaMosaicHero /
-//     RenderMangaMosaicHeroPage), reusing the mangamosaichero component.
+//     RenderMangaMosaicHeroPage), reusing the mangamosaichero component;
+//   - the actor_detail runtime entry (PB27, actor_detail.go): the page-tree ->
+//     typed-props -> HTML bridge for the actor detail block (ActorDetailProps
+//     / RenderActorDetail / RenderActorDetailPage), reusing the actordetail
+//     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
