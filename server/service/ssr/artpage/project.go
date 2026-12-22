@@ -96,7 +96,7 @@ func splitColumn(s string) []string {
 
 // cardFromArtRow projects an art row + translation into an ArtCard. detail
 // fills the detail-only fields; list cards keep remarks/area in the main form.
-func cardFromArtRow(row artRow, tr artI18nRow, url string, detail bool, classes, tags []string) ArtCard {
+func (s *Service) cardFromArtRow(row artRow, tr artI18nRow, url string, detail bool, classes, tags []string) ArtCard {
 	card := ArtCard{
 		ID:             int64(row.ID),
 		TypeID:         int64(row.TypeID),
@@ -120,10 +120,7 @@ func cardFromArtRow(row artRow, tr artI18nRow, url string, detail bool, classes,
 		LatestChapter:  article.LatestChapter(row.Title),
 		Classes:        classes,
 		URL:            url,
-		PurchasePoints: int64(row.Points),
-	}
-	if card.PurchasePoints == 0 {
-		card.PurchasePoints = int64(row.PointsDetail)
+		PurchasePoints: int64(s.effectivePoints(row)),
 	}
 	if detail {
 		card.PicSlide = row.PicSlide

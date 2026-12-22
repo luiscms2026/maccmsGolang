@@ -8,7 +8,6 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/art"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/social/gbook"
 )
 
 // writeInvalidator is the structural join of art.WriteInvalidator and
@@ -51,7 +50,6 @@ func NewProductionArtsApi(db *gorm.DB, resolver ActorResolver, invalidator write
 		art.WithTagNames(art.NewTagNames(db)),
 		art.WithClassNames(art.NewClassNames(db)),
 		art.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, taxonomy.PinyinTable(), maxLen) }),
-		art.WithPurify(gbook.FilterXss),
 		art.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))

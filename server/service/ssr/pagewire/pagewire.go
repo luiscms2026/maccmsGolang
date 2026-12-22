@@ -22,6 +22,7 @@ package pagewire
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -549,7 +550,18 @@ func actorCustomRoute(urls *urlrule.Service) func(ctx context.Context, path stri
 	}
 	return func(ctx context.Context, path string) (resolve.Route, bool, error) {
 		res, err := urls.Parse(ctx, path)
-		if err != nil || res.Kind != urlrule.KindActor {
+		if err != nil {
+			return resolve.Route{}, false, nil
+		}
+		// Only actor and art detail kinds are reverse-resolved here (the two
+		// modules with a wired content resolver).
+		kind := ""
+		switch res.Kind {
+		case urlrule.KindActor:
+			kind = "actor"
+		case urlrule.KindArt:
+			kind = "art"
+		default:
 			return resolve.Route{}, false, nil
 		}
 		raw, ok := res.Params["id"]
@@ -568,7 +580,7 @@ func actorCustomRoute(urls *urlrule.Service) func(ctx context.Context, path stri
 		if idStr == "" {
 			return resolve.Route{}, false, nil
 		}
-		return resolve.Route{Kind: "actor", ID: idStr}, true, nil
+		return resolve.Route{Kind: kind, ID: idStr}, true, nil
 	}
 }
 
@@ -603,12 +615,14 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 	if snapshot.TemplateActive == "lulu" {
 		hotLimit, latestLimit = 12, 24
 	}
+	artPointsType := loadArtPointsType(context.Background(), db)
 	svc := artpage.New(db, urls, artpage.Config{
-		SiteName:     snapshot.SiteName,
-		DefaultLang:  cfg.DefaultLang,
-		EnabledLangs: snapshot.Langs,
-		HotLimit:     hotLimit,
-		LatestLimit:  latestLimit,
+		SiteName:      snapshot.SiteName,
+		DefaultLang:   cfg.DefaultLang,
+		EnabledLangs:  snapshot.Langs,
+		HotLimit:      hotLimit,
+		LatestLimit:   latestLimit,
+		ArtPointsType: artPointsType,
 	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix)).WithPurchaseCheck(artwire.NewPurchaseCheck(db))
 
 	artName, artKey, artDes := loadArtSeo(context.Background(), db)
@@ -646,6 +660,29 @@ func loadArtSeo(ctx context.Context, db *gorm.DB) (name, key, des string) {
 		}
 	}
 	return name, key, des
+}
+
+// loadArtPointsType reads the v11 `user` scope's art_points_type flag,
+// defaulting to true (whole-content pricing) when missing.
+func loadArtPointsType(ctx context.Context, db *gorm.DB) bool {
+	if db == nil {
+		return true
+	}
+	var rows []urlRuleConfigRow
+	if err := db.WithContext(ctx).Table("config").
+		Select("name", "value").
+		Where("scope = ? AND name = ?", "user", "art_points_type").
+		Find(&rows).Error; err != nil {
+		return true
+	}
+	if len(rows) == 0 {
+		return true
+	}
+	var b bool
+	if err := json.Unmarshal([]byte(rows[0].Value), &b); err != nil {
+		return true
+	}
+	return b
 }
 
 // loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the

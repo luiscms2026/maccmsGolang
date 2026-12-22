@@ -73,6 +73,11 @@ func (p *accessPolicy) AllowRead(ctx context.Context, identity artpage.Identity,
 }
 
 func (p *accessPolicy) IsPointsExempt(ctx context.Context, identity artpage.Identity) (bool, error) {
+	// v11 UserAccessService::isPointsExempt returns true when the member system
+	// is disabled (priced content is then open).
+	if !p.memberSystemEnabled {
+		return true, nil
+	}
 	if p.pointsExempt == nil || p.groups == nil {
 		return false, nil
 	}

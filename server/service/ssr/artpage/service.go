@@ -68,6 +68,10 @@ type Config struct {
 	// 12/24); 0 falls back to the default-theme 10/20.
 	HotLimit    int
 	LatestLimit int
+	// ArtPointsType mirrors user.art_points_type (v11 default true = whole-
+	// content pricing via `points`; false = per-page via `points_detail`). The
+	// constructor caller sets it explicitly (defaults to true).
+	ArtPointsType bool
 }
 
 func (c Config) defaultLang() string {
@@ -185,7 +189,7 @@ func (s *Service) List(ctx context.Context, lang string, query map[string][]stri
 		if err != nil {
 			return ListResult{}, err
 		}
-		items = append(items, cardFromArtRow(r, i18n[r.ID], url, false, nil, nil))
+		items = append(items, s.cardFromArtRow(r, i18n[r.ID], url, false, nil, nil))
 	}
 
 	return ListResult{Items: items, Total: total, Page: lq.Page, PerPage: lq.PerPage}, nil
@@ -288,7 +292,7 @@ func (s *Service) Detail(ctx context.Context, lang, idRaw string, identity Ident
 	useTranslated := !useDefault && tr.Content != ""
 	pages, _ := splitArt(*row, tr, overlay(tr.Name, row.Name), !useDefault && tr.Name == "", useDefault, useTranslated)
 
-	card := cardFromArtRow(*row, tr, url, true, overlayNames(tr.Class, classes), overlayNames(tr.Tag, tags))
+	card := s.cardFromArtRow(*row, tr, url, true, overlayNames(tr.Class, classes), overlayNames(tr.Tag, tags))
 	card.Pages = pages
 	card.PageCount = len(pages)
 	password := s.detailPassword(ctx, *row, identity)
@@ -389,7 +393,7 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 		return ArtData{}, err
 	}
 
-	card := cardFromArtRow(*row, tr, url, true, overlayNames(tr.Class, classes), overlayNames(tr.Tag, tags))
+	card := s.cardFromArtRow(*row, tr, url, true, overlayNames(tr.Class, classes), overlayNames(tr.Tag, tags))
 	card.PageCount = len(pages)
 	card.Pages = pages
 
@@ -426,10 +430,10 @@ func (s *Service) isBlocked(ctx context.Context, row artRow, identity Identity, 
 	if s.policy == nil {
 		return true, ErrDependencyUnavailable
 	}
-	// A chargeable article is locked when either the whole-content price or the
-	// per-page price is set (v11 resolvePrice: whole `points` vs per-page
-	// `points_detail`, both block until exempt/purchased).
-	pointsLocked := int(row.Points) > 0 || int(row.PointsDetail) > 0
+	// A chargeable article is locked when its effective price is set (v11
+	// resolvePrice: whole `points` under art_points_type=true, else per-page
+	// `points_detail` falling back to `points`).
+	pointsLocked := int(s.effectivePoints(row)) > 0
 
 	allowed, err := s.policy.AllowRead(ctx, identity, int32(row.TypeID))
 	if err != nil {
@@ -622,6 +626,19 @@ func validateNovelFilter(f NovelFilter) (NovelFilter, error) {
 }
 
 // requireLang fails closed when the language is not enabled (v11 resolveLang).
+// effectivePoints returns the article's effective price following v11
+// resolvePrice: whole-content mode (art_points_type=true) uses `points` only;
+// per-page mode uses `points_detail` when non-zero, else `points`.
+func (s *Service) effectivePoints(row artRow) uint16 {
+	if s.cfg.ArtPointsType {
+		return row.Points
+	}
+	if row.PointsDetail > 0 {
+		return row.PointsDetail
+	}
+	return row.Points
+}
+
 // channelAlternates builds the channel/list hreflang alternates: one per
 // enabled language (the default language first).
 func (s *Service) channelAlternates() []ArtAlternate {

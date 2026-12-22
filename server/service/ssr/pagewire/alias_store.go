@@ -26,6 +26,8 @@ func (s *gormAliasStore) table(kind urlrule.Kind) (string, bool) {
 		return "vod", true
 	case urlrule.KindRole:
 		return "role", true
+	case urlrule.KindArt:
+		return "art", true
 	default:
 		return "", false
 	}
