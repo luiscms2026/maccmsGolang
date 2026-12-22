@@ -280,3 +280,21 @@ func TestRenderHubTemplateName(t *testing.T) {
 		t.Errorf("template base name = %q, want %q", hubTmpl.Name(), "search_hub.html")
 	}
 }
+
+// TestRenderSearchHubAlternates locks the hreflang alternates on the search hub.
+func TestRenderSearchHubAlternates(t *testing.T) {
+	got := render(t, SearchHubPage{
+		SiteName:   "默认站",
+		Alternates: []Alternate{{Lang: "zh-Hans", Href: "https://example.test/search/hub"}, {Lang: "en", Href: "https://example.test/en/search/hub"}},
+	})
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/search/hub">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/search/hub">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+	bare := render(t, SearchHubPage{SiteName: "默认站"})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternates must be absent when none are supplied:\n%s", bare)
+	}
+}
