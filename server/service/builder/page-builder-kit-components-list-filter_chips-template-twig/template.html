@@ -1,0 +1,12 @@
+<nav class="bili-filter" data-filter-collapse aria-label="分类">
+  <span class="bili-filter__label"{{if .LabelLang}} data-lang="{{.LabelLang}}"{{end}}>{{.Label}}</span>
+  <div class="bili-filter__chips">
+{{- range .Chips}}
+    <a class="bili-filter__chip{{if .Soft}} bili-filter__chip--soft{{end}}{{if .Active}} on{{end}}" href="{{.Href}}"{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>
+{{- end}}
+  </div>
+  <button type="button" class="bili-filter__more" data-filter-more hidden aria-expanded="false">
+    <span data-more data-lang="string_filter_expand">展开</span><span data-less hidden data-lang="string_filter_collapse">收起</span>
+    <svg class="bili-filter__more-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+  </button>
+</nav>
