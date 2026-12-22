@@ -177,7 +177,10 @@
 //   - the topic_detail runtime entry (PB36, topic_detail.go): the page-tree ->
 //     typed-props -> HTML bridge for the topic detail block (TopicDetailProps
 //     / RenderTopicDetail / RenderTopicDetailPage), reusing the topicdetail
-//     component.
+//     component;
+//   - the vod_detail runtime entry (PB37, vod_detail.go): the page-tree ->
+//     typed-props -> HTML bridge for the vod detail block (VodDetailProps /
+//     RenderVodDetail / RenderVodDetailPage), reusing the voddetail component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
