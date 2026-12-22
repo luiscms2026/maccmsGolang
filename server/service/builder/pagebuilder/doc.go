@@ -107,6 +107,10 @@
 //     the page-tree -> typed-props -> HTML bridge for the scaffold-placed
 //     manga spotlight block (MangaHomeSpotlightProps / RenderMangaHomeSpotlight
 //     / RenderMangaHomeSpotlightPage), reusing the mangahomespotlight
+//     component;
+//   - the columns runtime entry (PB19, columns.go): the page-tree ->
+//     typed-props -> HTML bridge for the layout columns block (ColumnsProps /
+//     ColumnsSlots / RenderColumns / RenderColumnsPage), reusing the columns
 //     component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
