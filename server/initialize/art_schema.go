@@ -4,6 +4,7 @@ import (
 	artschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/art"
 	arti18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/art_i18n"
 	contentrelation "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_relation"
+	contentunlock "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_unlock"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 )
 
@@ -20,5 +21,7 @@ func artSchemaMigrations() []versionledger.Migration {
 	i18n.Version = 20261222000005
 	rel := contentrelation.Migrations()[0]
 	rel.Version = 20261222000006
-	return []versionledger.Migration{art, i18n, rel}
+	unlock := contentunlock.Migrations()[0]
+	unlock.Version = 20261222000007
+	return []versionledger.Migration{art, i18n, rel, unlock}
 }

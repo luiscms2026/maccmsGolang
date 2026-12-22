@@ -145,7 +145,7 @@ var businessMigrationTables = []string{
 	"alert_rule", "ai_thread", "ai_response_feedback",
 	"vod", "vod_i18n", "role", "role_i18n", "vod_person",
 	"user_group", "user", "user_group_map", "image_sync_failure",
-	"art", "art_i18n", "content_relation",
+	"art", "art_i18n", "content_relation", "content_unlock",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -198,6 +198,7 @@ func expectedLedger() []ledgerRow {
 		{Version: 20261222000004, Name: "create_art_tables"},
 		{Version: 20261222000005, Name: "create_art_i18n_table"},
 		{Version: 20261222000006, Name: "create_content_relation_table"},
+		{Version: 20261222000007, Name: "create_content_unlock_table"},
 	}
 }
 

@@ -609,7 +609,7 @@ func newArtResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, sn
 		EnabledLangs: snapshot.Langs,
 		HotLimit:     hotLimit,
 		LatestLimit:  latestLimit,
-	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix))
+	}).WithAccessPolicy(policy).WithPasswordUnlock(artwire.NewPasswordUnlock(valkey, prefix)).WithPurchaseCheck(artwire.NewPurchaseCheck(db))
 
 	artName, artKey, artDes := loadArtSeo(context.Background(), db)
 	return artwire.New(svc, identity, memberTokenSource, artwire.Meta{
