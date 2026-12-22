@@ -75,7 +75,11 @@
 //   - the ads_grid runtime entry (PB10, ads_grid.go): the page-tree ->
 //     typed-props -> HTML bridge for the content-region ads_grid block
 //     (AdsGridProps / RenderAdsGrid / RenderAdsGridPage), reusing the adsgrid
-//     component.
+//     component;
+//   - the friend_links runtime entry (PB11, friend_links.go): the page-tree ->
+//     typed-props -> HTML bridge for the palette friend_links block
+//     (FriendLinksProps / RenderFriendLinks / RenderFriendLinksPage), reusing
+//     the friendlinks component.
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
