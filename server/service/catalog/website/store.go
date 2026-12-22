@@ -16,6 +16,9 @@ type MemRepo struct {
 	mu       sync.RWMutex
 	websites map[int32]*Website
 	types    map[int32]*TypeRef
+	tags     map[int32][]int32
+	classes  map[int32][]int32
+	i18n     map[int32]map[string]I18nRow
 	next     int32
 }
 
@@ -25,6 +28,9 @@ func NewMemRepo(seed ...Website) *MemRepo {
 	m := &MemRepo{
 		websites: make(map[int32]*Website, len(seed)),
 		types:    make(map[int32]*TypeRef),
+		tags:     make(map[int32][]int32),
+		classes:  make(map[int32][]int32),
+		i18n:     make(map[int32]map[string]I18nRow),
 		next:     1,
 	}
 	for _, w := range seed {
@@ -228,4 +234,82 @@ func (m *MemRepo) Update(_ context.Context, w *Website) (*Website, error) {
 	m.websites[cp.ID] = &cp
 	ret := cloneWebsite(cp)
 	return &ret, nil
+}
+
+// I18n implements ContentStore.
+func (m *MemRepo) I18n(_ context.Context, id int32) (map[string]I18nRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	src := m.i18n[id]
+	out := make(map[string]I18nRow, len(src))
+	for lang, r := range src {
+		out[lang] = r
+	}
+	return out, nil
+}
+
+// CreateWithContent implements ContentStore: inserts the main row plus its
+// content_tag / content_class / website_i18n rows atomically (one locked
+// section).
+func (m *MemRepo) CreateWithContent(_ context.Context, w *Website, tagIDs, classIDs []int32, i18n map[string]*I18nRow) (*Website, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := cloneWebsite(*w)
+	cp.ID = m.next
+	m.next++
+	m.websites[cp.ID] = &cp
+	m.putContent(cp.ID, tagIDs, classIDs, i18n)
+	ret := cloneWebsite(cp)
+	return &ret, nil
+}
+
+// UpdateWithContent implements ContentStore: rewrites the main row and
+// replaces its content_tag / content_class / website_i18n rows atomically.
+func (m *MemRepo) UpdateWithContent(_ context.Context, w *Website, tagIDs, classIDs []int32, i18n map[string]*I18nRow) (*Website, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.websites[w.ID]; !ok {
+		return nil, nil
+	}
+	cp := cloneWebsite(*w)
+	m.websites[cp.ID] = &cp
+	m.putContent(cp.ID, tagIDs, classIDs, i18n)
+	ret := cloneWebsite(cp)
+	return &ret, nil
+}
+
+func (m *MemRepo) putContent(id int32, tagIDs, classIDs []int32, i18n map[string]*I18nRow) {
+	if tagIDs != nil {
+		m.tags[id] = append([]int32(nil), tagIDs...)
+	}
+	if classIDs != nil {
+		m.classes[id] = append([]int32(nil), classIDs...)
+	}
+	if i18n != nil {
+		cur := m.i18n[id]
+		if cur == nil {
+			cur = map[string]I18nRow{}
+			m.i18n[id] = cur
+		}
+		for lang, r := range i18n {
+			if r == nil {
+				delete(cur, lang)
+			} else {
+				cur[lang] = *r
+			}
+		}
+	}
+}
+
+// TagIDs / ClassIDs are test/dev helpers returning the stored ids.
+func (m *MemRepo) TagIDs(id int32) []int32 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]int32(nil), m.tags[id]...)
+}
+
+func (m *MemRepo) ClassIDs(id int32) []int32 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]int32(nil), m.classes[id]...)
 }

@@ -124,9 +124,9 @@ var errRepeatListUnsupported = errors.New("websites: repeat list projection not 
 // (List/Detail/Create/Update). A concrete *website.Manager satisfies it.
 type WebsiteCRUD interface {
 	List(ctx context.Context, f website.Filter, page, perPage int, order string) (*website.ListResult, error)
-	Detail(ctx context.Context, id int32) (*website.Website, error)
-	Create(ctx context.Context, in website.Input) (*website.Website, error)
-	Update(ctx context.Context, id int32, in website.Input) (*website.Website, error)
+	Detail(ctx context.Context, id int32) (*website.Detail, error)
+	Create(ctx context.Context, in website.Input) (*website.Detail, error)
+	Update(ctx context.Context, id int32, in website.Input) (*website.Detail, error)
 }
 
 // WebsiteRecycle is the minimal slice of the shared content.RecycleBinService
@@ -196,46 +196,60 @@ func InitWebsitesRouter(group *gin.RouterGroup, api *WebsitesApi) {
 // and i18n as {} (never null), matching detail's empty-object/empty-array
 // normalization.
 type websiteView struct {
-	ID            int32          `json:"id"`
-	TypeID        int32          `json:"type_id"`
-	TypeID1       int32          `json:"type_id_1"`
-	Name          string         `json:"name"`
-	Sub           string         `json:"sub"`
-	En            string         `json:"en"`
-	Status        int8           `json:"status"`
-	Letter        string         `json:"letter"`
-	Color         string         `json:"color"`
-	IsLocked      int8           `json:"is_locked"`
-	Sort          int32          `json:"sort"`
-	JumpURL       string         `json:"jump_url"`
-	Pic           string         `json:"pic"`
-	PicScreenshot []string       `json:"pic_screenshot"`
-	Logo          string         `json:"logo"`
-	Area          string         `json:"area"`
-	Lang          string         `json:"lang"`
-	Level         int8           `json:"level"`
-	Hits          int64          `json:"hits"`
-	HitsDay       int64          `json:"hits_day"`
-	HitsWeek      int64          `json:"hits_week"`
-	HitsMonth     int64          `json:"hits_month"`
-	Remarks       string         `json:"remarks"`
-	Tpl           string         `json:"tpl"`
-	Blurb         string         `json:"blurb"`
-	Content       string         `json:"content"`
-	MadeAt        *string        `json:"made_at"`
-	CreatedAt     string         `json:"created_at"`
-	UpdatedAt     string         `json:"updated_at"`
-	RecycledAt    *string        `json:"recycled_at"`
-	Tags          []string       `json:"tags"`
-	Classes       []string       `json:"classes"`
-	I18n          map[string]any `json:"i18n"`
+	ID            int32                      `json:"id"`
+	TypeID        int32                      `json:"type_id"`
+	TypeID1       int32                      `json:"type_id_1"`
+	Name          string                     `json:"name"`
+	Sub           string                     `json:"sub"`
+	En            string                     `json:"en"`
+	Status        int8                       `json:"status"`
+	Letter        string                     `json:"letter"`
+	Color         string                     `json:"color"`
+	IsLocked      int8                       `json:"is_locked"`
+	Sort          int32                      `json:"sort"`
+	JumpURL       string                     `json:"jump_url"`
+	Pic           string                     `json:"pic"`
+	PicScreenshot []string                   `json:"pic_screenshot"`
+	Logo          string                     `json:"logo"`
+	Area          string                     `json:"area"`
+	Lang          string                     `json:"lang"`
+	Level         int8                       `json:"level"`
+	Hits          int64                      `json:"hits"`
+	HitsDay       int64                      `json:"hits_day"`
+	HitsWeek      int64                      `json:"hits_week"`
+	HitsMonth     int64                      `json:"hits_month"`
+	Remarks       string                     `json:"remarks"`
+	Tpl           string                     `json:"tpl"`
+	Blurb         string                     `json:"blurb"`
+	Content       string                     `json:"content"`
+	MadeAt        *string                    `json:"made_at"`
+	CreatedAt     string                     `json:"created_at"`
+	UpdatedAt     string                     `json:"updated_at"`
+	RecycledAt    *string                    `json:"recycled_at"`
+	Tags          []string                   `json:"tags"`
+	Classes       []string                   `json:"classes"`
+	I18n          map[string]websiteI18nView `json:"i18n"`
 }
 
-// toWebsiteView projects a service Website into the wire view.
-func toWebsiteView(w *website.Website) websiteView {
-	if w == nil {
+// websiteI18nView is one language translation in the website detail view.
+type websiteI18nView struct {
+	Name     string `json:"name"`
+	Sub      string `json:"sub"`
+	Blurb    string `json:"blurb"`
+	Content  string `json:"content"`
+	Area     string `json:"area"`
+	Language string `json:"language"`
+	Tag      string `json:"tag"`
+	Class    string `json:"class"`
+	Remarks  string `json:"remarks"`
+}
+
+// toWebsiteView projects a service Detail into the wire view.
+func toWebsiteView(d *website.Detail) websiteView {
+	if d == nil {
 		return websiteView{}
 	}
+	w := &d.Website
 	shots := w.PicScreenshot
 	if shots == nil {
 		shots = []string{}
@@ -271,10 +285,32 @@ func toWebsiteView(w *website.Website) websiteView {
 		CreatedAt:     w.CreatedAt.Format(timeLayout),
 		UpdatedAt:     w.UpdatedAt.Format(timeLayout),
 		RecycledAt:    timePtr(w.RecycledAt),
-		Tags:          []string{},
-		Classes:       []string{},
-		I18n:          map[string]any{},
+		Tags:          tagsView(d.Tags),
+		Classes:       classesView(d.Classes),
+		I18n:          i18nViews(d.I18n),
 	}
+}
+
+func tagsView(tags []string) []string {
+	if tags == nil {
+		return []string{}
+	}
+	return tags
+}
+
+func classesView(classes []string) []string {
+	if classes == nil {
+		return []string{}
+	}
+	return classes
+}
+
+func i18nViews(m map[string]website.I18nEntry) map[string]websiteI18nView {
+	out := make(map[string]websiteI18nView, len(m))
+	for lang, e := range m {
+		out[lang] = websiteI18nView{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Content: e.Content, Area: e.Area, Language: e.Language, Tag: e.Tag, Class: e.Class, Remarks: e.Remarks}
+	}
+	return out
 }
 
 // timePtr formats a nullable timestamp as a string, or nil for an absent

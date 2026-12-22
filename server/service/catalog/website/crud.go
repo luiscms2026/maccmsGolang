@@ -277,8 +277,15 @@ type Repository interface {
 
 // Manager implements the D03 website management CRUD slice.
 type Manager struct {
-	store Repository
-	now   func() time.Time
+	store         Repository
+	now           func() time.Time
+	purify        PurifyFunc
+	pinyin        PinyinFunc
+	tagResolver   TagResolver
+	classResolver ClassResolver
+	tagNames      TagNames
+	classNames    ClassNames
+	invalidator   WriteInvalidator
 }
 
 // NewManager returns a Manager backed by the given store. A nil now defaults
@@ -314,11 +321,9 @@ func (m *Manager) List(ctx context.Context, f Filter, page, perPage int, order s
 	return &ListResult{Items: items, Total: total}, nil
 }
 
-// Detail returns the website with the given id, or ErrNotFound when it does
-// not exist. It reads the row regardless of recycle state (matching v11
-// WebsiteService::detail). Tags, classes and i18n are deferred (see the
-// package doc).
-func (m *Manager) Detail(ctx context.Context, id int32) (*Website, error) {
+// Detail returns the website with the given id (or ErrNotFound when absent)
+// plus its tags/classes/i18n. It reads the row regardless of recycle state.
+func (m *Manager) Detail(ctx context.Context, id int32) (*Detail, error) {
 	w, err := m.store.Find(ctx, id)
 	if err != nil {
 		return nil, err
@@ -326,28 +331,50 @@ func (m *Manager) Detail(ctx context.Context, id int32) (*Website, error) {
 	if w == nil {
 		return nil, ErrNotFound
 	}
-	return w, nil
+	d := &Detail{Website: *w, I18n: map[string]I18nEntry{}}
+	if m.tagNames != nil {
+		if tags, err := m.tagNames(ctx, MID, id); err != nil {
+			return nil, err
+		} else {
+			d.Tags = tags
+		}
+	}
+	if m.classNames != nil {
+		if classes, err := m.classNames(ctx, MID, id); err != nil {
+			return nil, err
+		} else {
+			d.Classes = classes
+		}
+	}
+	if cs, ok := m.store.(ContentStore); ok {
+		rows, err := cs.I18n(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for lang, r := range rows {
+			d.I18n[lang] = toI18nEntry(r)
+		}
+	}
+	return d, nil
 }
 
-// Create validates the input and inserts a new website. name and type_id must
-// be present; a type_id that does not hit a `type` row with mid=11 fails with
-// website_type_invalid; an unknown key (hits/referer/score/...) or any invalid
-// field/URL fails with validation_failed. It returns the persisted row.
-func (m *Manager) Create(ctx context.Context, in Input) (*Website, error) {
+// Create validates the input and inserts a new website plus its tags/classes/
+// i18n atomically. name and type_id must be present; a type_id that does not
+// hit a `type` row with mid=11 fails with website_type_invalid. It returns the
+// persisted detail.
+func (m *Manager) Create(ctx context.Context, in Input) (*Detail, error) {
 	return m.save(ctx, 0, in)
 }
 
 // Update applies a change to the website identified by id. A missing or
-// recycled row returns ErrNotFound; an unknown key or invalid field fails with
-// validation_failed; a type_id that does not hit a `type` row with mid=11
-// fails with website_type_invalid. It returns the persisted row. An absent key
-// keeps the current value, so re-applying the same payload is idempotent.
-func (m *Manager) Update(ctx context.Context, id int32, in Input) (*Website, error) {
+// recycled row returns ErrNotFound; an invalid field/URL fails with
+// validation_failed. It returns the persisted detail.
+func (m *Manager) Update(ctx context.Context, id int32, in Input) (*Detail, error) {
 	return m.save(ctx, id, in)
 }
 
 // save is the single write entry, mirroring v11 WebsiteService::save/persist.
-func (m *Manager) save(ctx context.Context, id int32, in Input) (*Website, error) {
+func (m *Manager) save(ctx context.Context, id int32, in Input) (*Detail, error) {
 	if err := assertNoUnknownKeys(in); err != nil {
 		return nil, err
 	}
@@ -367,13 +394,24 @@ func (m *Manager) save(ctx context.Context, id int32, in Input) (*Website, error
 		existing = cur
 	}
 
+	tagIDs, classIDs, i18n, err := m.resolveContent(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+
 	w, err := m.resolve(ctx, in, existing, isNew, now)
 	if err != nil {
 		return nil, err
 	}
 
 	var persisted *Website
-	if isNew {
+	if cs, ok := m.store.(ContentStore); ok {
+		if isNew {
+			persisted, err = cs.CreateWithContent(ctx, w, tagIDs, classIDs, i18n)
+		} else {
+			persisted, err = cs.UpdateWithContent(ctx, w, tagIDs, classIDs, i18n)
+		}
+	} else if isNew {
 		persisted, err = m.store.Create(ctx, w)
 	} else {
 		persisted, err = m.store.Update(ctx, w)
@@ -384,7 +422,119 @@ func (m *Manager) save(ctx context.Context, id int32, in Input) (*Website, error
 	if persisted == nil {
 		return nil, ErrNotFound
 	}
-	return persisted, nil
+
+	m.afterWrite(ctx, persisted.ID, persisted.TypeID)
+	return m.Detail(ctx, persisted.ID)
+}
+
+// resolveContent resolves the submitted tags/classes/i18n into the atomic write
+// payload (tags/classes full-replace → absent cleared; i18n present-replace /
+// absent-keep).
+func (m *Manager) resolveContent(ctx context.Context, in Input) (tagIDs, classIDs []int32, i18n map[string]*I18nRow, err error) {
+	if m.tagResolver != nil {
+		names := []string{}
+		if raw, ok := in["tags"]; ok {
+			var list []string
+			if err := json.Unmarshal(raw, &list); err != nil {
+				return nil, nil, nil, ErrValidationFailed
+			}
+			if len(list) > maxTags {
+				return nil, nil, nil, ErrValidationFailed
+			}
+			names = list
+		}
+		tagIDs, err = m.tagResolver(ctx, names)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if m.classResolver != nil {
+		names := []string{}
+		if raw, ok := in["classes"]; ok {
+			var list []string
+			if err := json.Unmarshal(raw, &list); err != nil {
+				return nil, nil, nil, ErrValidationFailed
+			}
+			if len(list) > maxClasses {
+				return nil, nil, nil, ErrValidationFailed
+			}
+			names = list
+		}
+		classIDs, err = m.classResolver(ctx, MID, names)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	if raw, ok := in["i18n"]; ok {
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &obj); err != nil {
+			return nil, nil, nil, ErrValidationFailed
+		}
+		out := make(map[string]*I18nInput, len(obj))
+		for lang, v := range obj {
+			if isNull(v) {
+				out[lang] = nil
+				continue
+			}
+			entry := &I18nInput{}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(v, &fields); err != nil {
+				return nil, nil, nil, ErrValidationFailed
+			}
+			for k := range fields {
+				switch k {
+				case "name", "sub", "blurb", "content", "area", "language", "tag", "class", "remarks":
+				default:
+					return nil, nil, nil, ErrValidationFailed
+				}
+			}
+			for _, k := range []string{"name", "sub", "blurb", "content", "area", "language", "tag", "class", "remarks"} {
+				if v, present := fields[k]; present {
+					s, err := stringVal(v)
+					if err != nil {
+						return nil, nil, nil, err
+					}
+					switch k {
+					case "name":
+						entry.Name = s
+					case "sub":
+						entry.Sub = s
+					case "blurb":
+						entry.Blurb = s
+					case "content":
+						entry.Content = s
+					case "area":
+						entry.Area = s
+					case "language":
+						entry.Language = s
+					case "tag":
+						entry.Tag = s
+					case "class":
+						entry.Class = s
+					case "remarks":
+						entry.Remarks = s
+					}
+				}
+			}
+			out[lang] = entry
+		}
+		i18n, err = m.normalizeI18n(out)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return tagIDs, classIDs, i18n, nil
+}
+
+// afterWrite fires the write-after invalidation (bumpDomain('website') +
+// invalidateContent('website', id, type_id) + mid=11 Meili sync).
+func (m *Manager) afterWrite(ctx context.Context, id, typeID int32) {
+	if m.invalidator == nil {
+		return
+	}
+	_ = m.invalidator.BumpDomain(ctx, CacheDomain)
+	_ = m.invalidator.InvalidateContent(ctx, CacheDomain, id, &typeID)
+	m.invalidator.SyncMeili(ctx, MID, []int32{id})
 }
 
 // resolve merges and validates the submitted fields against the existing row
@@ -479,10 +629,13 @@ func (m *Manager) resolve(ctx context.Context, in Input, existing *Website, isNe
 	}
 	w.Name = name
 
-	// en (≤255; the pinyin fallback is not modelled, see the package doc).
+	// en (≤255; falls back to pinyin(name) when empty and wired).
 	en, err := mergeStringField(in, existing, "en", enMaxLen)
 	if err != nil {
 		return nil, err
+	}
+	if en == "" && m.pinyin != nil {
+		en = m.pinyin(w.Name, enMaxLen)
 	}
 	w.En = en
 
@@ -496,10 +649,13 @@ func (m *Manager) resolve(ctx context.Context, in Input, existing *Website, isNe
 	}
 	w.Letter = letter
 
-	// content (string ≤ MEDIUMTEXT bytes; sanitize deferred).
+	// content (string ≤ MEDIUMTEXT bytes, passed through the injected sanitizer).
 	content, err := mergeContent(in, existing)
 	if err != nil {
 		return nil, err
+	}
+	if m.purify != nil {
+		content = m.purify(content)
 	}
 	w.Content = content
 

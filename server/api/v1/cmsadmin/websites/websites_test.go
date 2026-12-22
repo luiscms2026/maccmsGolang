@@ -38,13 +38,13 @@ type failingCRUD struct{ err error }
 func (f failingCRUD) List(context.Context, website.Filter, int, int, string) (*website.ListResult, error) {
 	return nil, f.err
 }
-func (f failingCRUD) Detail(context.Context, int32) (*website.Website, error) {
+func (f failingCRUD) Detail(context.Context, int32) (*website.Detail, error) {
 	return nil, f.err
 }
-func (f failingCRUD) Create(context.Context, website.Input) (*website.Website, error) {
+func (f failingCRUD) Create(context.Context, website.Input) (*website.Detail, error) {
 	return nil, f.err
 }
-func (f failingCRUD) Update(context.Context, int32, website.Input) (*website.Website, error) {
+func (f failingCRUD) Update(context.Context, int32, website.Input) (*website.Detail, error) {
 	return nil, f.err
 }
 
