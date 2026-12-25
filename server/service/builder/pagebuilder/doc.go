@@ -375,6 +375,11 @@
 //   - the rank_list runtime entry (PB106, rank_list.go): the page-tree ->
 //     typed-props -> HTML bridge for the ranked content list (RankListProps /
 //     RenderRankList / RenderRankListPage), reusing the ranklist component (new
+//     template package);
+//   - the rank_period_board runtime entry (PB107, rank_period_board.go): the
+//     page-tree -> typed-props -> HTML bridge for the day/week/month rank tab
+//     switcher (RankPeriodBoardProps / RenderRankPeriodBoard /
+//     RenderRankPeriodBoardPage), reusing the rankperiodboard component (new
 //     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
