@@ -371,7 +371,11 @@
 //   - the user_mall_panel runtime entry (PB85, user_mall_panel.go): the
 //     page-tree -> typed-props -> HTML bridge for the member coin-mall panel
 //     (RenderUserMallPanel / RenderUserMallPanelPage), reusing the usermallpanel
-//     component (existing template package).
+//     component (existing template package);
+//   - the rank_list runtime entry (PB106, rank_list.go): the page-tree ->
+//     typed-props -> HTML bridge for the ranked content list (RankListProps /
+//     RenderRankList / RenderRankListPage), reusing the ranklist component (new
+//     template package).
 //
 // Out of scope (integrator / later slices): the actual object-storage write
 // back-end behind PackageWriter (themedesign wires it to templatepkg/storage /
