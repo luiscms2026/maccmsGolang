@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="{{.RobotsValue}}">
+<title>{{.DocTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+<style>
+  body { margin: 0; padding: 40px 16px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #333; background: #f5f5f5; text-align: center; }
+  .pwd-box { max-width: 360px; margin: 0 auto; padding: 24px; background: #fff; border-radius: 6px; }
+  .pwd-box input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+  .pwd-box button { margin-top: 12px; padding: 8px 24px; border: 0; border-radius: 4px; background: #f60; color: #fff; cursor: pointer; }
+  .pwd-tip { margin-top: 12px; color: #999; }
+  .pwd-err { margin-top: 8px; color: #e33; min-height: 1.6em; }
+</style>
+</head>
+<body>
+<div class="pwd-box" id="vod-pwd-gate" data-action="{{.PasswordAction}}" data-dimension="{{.DimensionValue}}">
+<p>{{.Hint}}</p>
+<form id="vod-pwd-form" method="post" action="{{.PasswordAction}}">
+<input type="password" name="pwd" placeholder="请在此输入访问密码" autocomplete="off">
+<button type="submit">确认</button>
+<div class="pwd-err" id="vod-pwd-err"></div>
+</form>
+{{if or .Password.URL .Password.Text}}
+<div class="pwd-tip">
+{{if .Password.URL}}<a href="{{.Password.URL}}" target="_blank" rel="nofollow noopener">点击获取密码</a>{{end}}
+{{if .Password.Text}}<span><span>密码：</span>{{.Password.Text}}</span>{{end}}
+</div>
+{{end}}
+</div>
+</body>
+</html>
