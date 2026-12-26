@@ -44,8 +44,8 @@
         </span>
         <h3 class="title show-pc">{{.Actor.Name}}</h3>
         <ul>
-          {{if .Actor.MetaLine}}<li class="data">{{.Actor.MetaLine}}</li>{{end}}
-          <li class="desc hidden_xs">{{.Actor.ShortBio}}</li>
+          {{if .Actor.MetaLine}}<li class="data">{{.Actor.MetaIn $.Lang}}</li>{{end}}
+          <li class="desc hidden_xs">{{.Actor.BioIn $.Lang}}</li>
         </ul>
       </div>
     </div>
@@ -60,26 +60,26 @@
         <input type="radio" id="tab2" name="tab-control">
         <input type="radio" id="tab3" name="tab-control">
         <ul class="title_nav">
-          <li class="tab-det"><label for="tab1" role="button"><span>个人资料</span></label></li>
-          <li class="tab-det"><label for="tab2" role="button"><span>相关作品</span></label></li>
-          <li class="tab-det"><label for="tab3" role="button"><span>参演角色</span></label></li>
+          <li class="tab-det"><label for="tab1" role="button"><span>{{t "string_actor_grzl" $.Lang "个人资料"}}</span></label></li>
+          <li class="tab-det"><label for="tab2" role="button"><span>{{t "string_actor_xgzp" $.Lang "相关作品"}}</span></label></li>
+          <li class="tab-det"><label for="tab3" role="button"><span>{{t "string_actor_cyjs" $.Lang "参演角色"}}</span></label></li>
         </ul>
 
         <div class="content">
           <section>
-            <h2>个人介绍</h2>
+            <h2>{{t "string_actor_grjs" $.Lang "个人介绍"}}</h2>
             <div class="content_desc clearfix">
               <ul class="actor_text clearfix">
-                {{if .Actor.Sex}}<li><span>性别：</span>{{.Actor.Sex}}</li>{{end}}
-                {{if .Actor.Area}}<li><span>地区：</span>{{.Actor.Area}}</li>{{end}}
-                {{if .Actor.Birthday}}<li><span>生日：</span>{{.Actor.Birthday}}</li>{{end}}
-                {{if .Actor.BirthArea}}<li><span>出生地：</span>{{.Actor.BirthArea}}</li>{{end}}
-                {{if .Actor.Height}}<li><span>身高：</span>{{.Actor.Height}}</li>{{end}}
-                {{if .Actor.Weight}}<li><span>体重：</span>{{.Actor.Weight}}</li>{{end}}
-                {{if .Actor.Blood}}<li><span>血型：</span>{{.Actor.Blood}}</li>{{end}}
-                {{if .Actor.Starsign}}<li><span>星座：</span>{{.Actor.Starsign}}</li>{{end}}
-                {{if .Actor.School}}<li><span>毕业院校：</span>{{.Actor.School}}</li>{{end}}
-                {{if .Actor.Alias}}<li><span>别名：</span>{{.Actor.Alias}}</li>{{end}}
+                {{if .Actor.Sex}}<li><span>{{t "string_actor_xb" $.Lang "性别："}}</span>{{.Actor.Sex}}</li>{{end}}
+                {{if .Actor.Area}}<li><span>{{t "string_actor_dq" $.Lang "地区："}}</span>{{.Actor.Area}}</li>{{end}}
+                {{if .Actor.Birthday}}<li><span>{{t "string_actor_sr" $.Lang "生日："}}</span>{{.Actor.Birthday}}</li>{{end}}
+                {{if .Actor.BirthArea}}<li><span>{{t "string_actor_csd" $.Lang "出生地："}}</span>{{.Actor.BirthArea}}</li>{{end}}
+                {{if .Actor.Height}}<li><span>{{t "string_actor_sg" $.Lang "身高："}}</span>{{.Actor.Height}}</li>{{end}}
+                {{if .Actor.Weight}}<li><span>{{t "string_actor_tz" $.Lang "体重："}}</span>{{.Actor.Weight}}</li>{{end}}
+                {{if .Actor.Blood}}<li><span>{{t "string_actor_xx" $.Lang "血型："}}</span>{{.Actor.Blood}}</li>{{end}}
+                {{if .Actor.Starsign}}<li><span>{{t "string_actor_xz" $.Lang "星座："}}</span>{{.Actor.Starsign}}</li>{{end}}
+                {{if .Actor.School}}<li><span>{{t "string_actor_byyx" $.Lang "毕业院校："}}</span>{{.Actor.School}}</li>{{end}}
+                {{if .Actor.Alias}}<li><span>{{t "string_actor_biem" $.Lang "别名："}}</span>{{.Actor.Alias}}</li>{{end}}
               </ul>
               {{if .Actor.ContentText}}
               <div class="content_body">{{.Actor.ContentText}}</div>
@@ -88,11 +88,11 @@
           </section>
 
           <section>
-            <h2>相关作品</h2>
+            <h2>{{t "string_actor_xgzp" $.Lang "相关作品"}}</h2>
             <div class="content_desc clearfix">
               {{if .Actor.Works}}
               <div class="works_text">
-                <h3>代表作品</h3>
+                <h3>{{t "ui_b622388a6a" $.Lang "代表作品"}}</h3>
                 <p>{{.Actor.Works}}</p>
               </div>
               {{end}}
@@ -118,7 +118,7 @@
           </section>
 
           <section>
-            <h2>参演角色</h2>
+            <h2>{{t "string_actor_cyjs" $.Lang "参演角色"}}</h2>
             <div class="clearfix">
               <div class="vodlist_smt clearfix">
                 {{if .Roles}}
@@ -133,11 +133,11 @@
                       </div>
                       <div class="ranklist_txt">
                         <div class="pannel_head clearfix">
-                          <span class="vod_tname text_muted pull_right"><span>演员：</span> {{$.Actor.Name}}</span>
+                          <span class="vod_tname text_muted pull_right"><span>{{t "string_actor_yy" $.Lang "演员："}}</span> {{$.Actor.Name}}</span>
                           <h4 class="title">{{.Name}}</h4>
                         </div>
-                        <p class="vodlist_sub"><span>简介：</span> {{.Blurb}}</p>
-                        <p><span class="vodlist_sub"><span>片名：</span>《{{.VodNameOr}}》</span></p>
+                        <p class="vodlist_sub"><span>{{t "string_actor_jj" $.Lang "简介："}}</span> {{.BlurbIn $.Lang}}</p>
+                        <p><span class="vodlist_sub"><span>{{t "string_actor_pm" $.Lang "片名："}}</span>《{{or .VodName (t "unfilled" $.Lang "未填写")}}》</span></p>
                       </div>
                     </a>
                   </li>

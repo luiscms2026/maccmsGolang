@@ -88,12 +88,13 @@ type Response struct {
 
 // Page mirrors ssr/internal/page.Model.
 type Page struct {
-	Template    string `json:"template"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	Keywords    string `json:"keywords,omitempty"`
-	Canonical   string `json:"canonical,omitempty"`
-	Robots      string `json:"robots,omitempty"`
+	Language    *Language `json:"language,omitempty"`
+	Template    string    `json:"template"`
+	Title       string    `json:"title"`
+	Description string    `json:"description,omitempty"`
+	Keywords    string    `json:"keywords,omitempty"`
+	Canonical   string    `json:"canonical,omitempty"`
+	Robots      string    `json:"robots,omitempty"`
 	// NoStore marks a page that must be served with Cache-Control: no-store
 	// (v11 VerifyWall::page). It is separate from the licence skip on
 	// resolve.Result so the SSR can emit the HTTP header.
@@ -137,6 +138,7 @@ type PageItem struct {
 // the synthetic home instead of erroring, matching v11's rule that a domain
 // fallback is never a rejection.
 type Site struct {
+	DefaultLang string
 	// Domain is the normalized canonical domain ("" when site.url is unset).
 	Domain string
 	// Published is the site publish gate (v11 site-publish). false -> reject.
@@ -315,7 +317,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	// structural gates pass; it may still reject (permission), redirect, hit
 	// or miss.
 	if s.content == nil {
-		return s.missOrSynthetic(ctx, site, r, req, nil)
+		return s.missOrSynthetic(ctx, site, r, req, nil, lang)
 	}
 	res, err := s.content.Resolve(ctx, site, r, req)
 	if err != nil {
@@ -335,7 +337,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	case KindReject:
 		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil
 	case KindMiss:
-		resp, err := s.missOrSynthetic(ctx, site, r, req, res.Page)
+		resp, err := s.missOrSynthetic(ctx, site, r, req, res.Page, lang)
 		if err != nil {
 			return Response{}, err
 		}
@@ -343,7 +345,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 		// never for the synthetic home or a no-store page (the verification wall),
 		// and only when the issuer is configured.
 		if res.Page != nil && !res.NoStore && s.licenses != nil {
-			lic := s.licenses.Issue(ctx, site, lang, rest, req, res.PageType, res.Tags)
+			lic := s.licenses.Issue(ctx, site, resp.Page.Language.Lang, rest, req, res.PageType, res.Tags)
 			if lic != nil {
 				// Read path (v11 PageCacheGate::remember read half): a cache
 				// hit replays the stored bytes without reaching the SSR render.
@@ -372,7 +374,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 // route that has no data). When a channel-nav renderer is wired, the resolved
 // page gets its channel nav HTML attached; a renderer error is surfaced (never
 // silently dropped) so the caller maps it to a controlled 502.
-func (s *Service) missOrSynthetic(ctx context.Context, site *Site, r Route, req Request, p *Page) (Response, error) {
+func (s *Service) missOrSynthetic(ctx context.Context, site *Site, r Route, req Request, p *Page, lang string) (Response, error) {
 	var page *Page
 	if p != nil {
 		page = p
@@ -381,6 +383,7 @@ func (s *Service) missOrSynthetic(ctx context.Context, site *Site, r Route, req 
 	} else {
 		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}
+	page.Language = languageFor(site, lang)
 	if s.chrome != nil {
 		nav, err := s.chrome.RenderChannelNav(ctx, site, r)
 		if err != nil {

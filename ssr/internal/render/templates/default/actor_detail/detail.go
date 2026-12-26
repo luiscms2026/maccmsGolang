@@ -50,12 +50,14 @@ import (
 	"html/template"
 	"io"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed detail.html
 var detailFS embed.FS
 
-var detailTmpl = template.Must(template.ParseFS(detailFS, "detail.html"))
+var detailTmpl = template.Must(i18n.New("detail.html", "default").ParseFS(detailFS, "detail.html"))
 
 const (
 	// Factory-default url_rule templates (v11
@@ -138,7 +140,7 @@ func (p Page) DocumentTitle() string {
 		}
 		return p.Actor.Name
 	}
-	return "演员"
+	return i18n.T("default", "ui_696204cd45", p.Lang, "演员")
 }
 
 // MetaDescription resolves the SEO meta description: the pre-resolved
@@ -155,10 +157,10 @@ func (p Page) MetaDescription() string {
 func (p Page) HasError() bool { return p.Error != "" }
 
 // NoWorks returns the v11 empty related-work placeholder (暂无相关作品).
-func (Page) NoWorks() string { return noWorks }
+func (p Page) NoWorks() string { return i18n.T("default", noWorks, p.Lang) }
 
 // NoRoles returns the v11 empty role placeholder (暂无参演角色).
-func (Page) NoRoles() string { return noRoles }
+func (p Page) NoRoles() string { return i18n.T("default", noRoles, p.Lang) }
 
 // Actor is the actor entity rendered on the detail page. It re-declares the
 // display half of the shared page.ActorCard projection.
@@ -192,7 +194,8 @@ type Actor struct {
 
 // MetaLine builds the hero card meta line (v11 meta_parts): sex and area render
 // bare, the rest render with their label, joined by " / ".
-func (a Actor) MetaLine() string {
+func (a Actor) MetaLine() string { return a.MetaIn("") }
+func (a Actor) MetaIn(lang string) string {
 	var parts []string
 	if a.Sex != "" {
 		parts = append(parts, a.Sex)
@@ -200,17 +203,17 @@ func (a Actor) MetaLine() string {
 	if a.Area != "" {
 		parts = append(parts, a.Area)
 	}
-	for _, m := range [][2]string{
-		{"生日：", a.Birthday},
-		{"出生地：", a.BirthArea},
-		{"身高：", a.Height},
-		{"体重：", a.Weight},
-		{"血型：", a.Blood},
-		{"星座：", a.Starsign},
-		{"毕业院校：", a.School},
+	for _, m := range [][3]string{
+		{"生日：", a.Birthday, "sr"},
+		{"出生地：", a.BirthArea, "csd"},
+		{"身高：", a.Height, "sg"},
+		{"体重：", a.Weight, "tz"},
+		{"血型：", a.Blood, "xx"},
+		{"星座：", a.Starsign, "xz"},
+		{"毕业院校：", a.School, "byyx"},
 	} {
 		if m[1] != "" {
-			parts = append(parts, m[0]+m[1])
+			parts = append(parts, i18n.T("default", "string_actor_"+m[2], lang, m[0])+m[1])
 		}
 	}
 	return strings.Join(parts, " / ")
@@ -218,10 +221,11 @@ func (a Actor) MetaLine() string {
 
 // ShortBio returns the hero card short intro (v11
 // `actor.content|striptags|substring(100)`), falling back to 暂无简介.
-func (a Actor) ShortBio() string {
+func (a Actor) ShortBio() string { return a.BioIn("") }
+func (a Actor) BioIn(lang string) string {
 	s := truncateRunes(strings.TrimSpace(stripTags(a.Content)), 100)
 	if s == "" {
-		return noBio
+		return i18n.T("default", "no_string_vod_jj", lang, noBio)
 	}
 	return s
 }
@@ -306,13 +310,14 @@ func (r Role) VodNameOr() string {
 
 // Blurb returns the 简介 value (v11 `r.remarks ?: r.content|striptags|trim|
 // substring(220)`), falling back to 未填写 when both are empty.
-func (r Role) Blurb() string {
+func (r Role) Blurb() string { return r.BlurbIn("") }
+func (r Role) BlurbIn(lang string) string {
 	if strings.TrimSpace(r.Remarks) != "" {
 		return r.Remarks
 	}
 	s := truncateRunes(strings.TrimSpace(stripTags(r.Content)), 220)
 	if s == "" {
-		return unfilled
+		return i18n.T("default", "unfilled", lang, unfilled)
 	}
 	return s
 }

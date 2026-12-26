@@ -15,7 +15,7 @@
 <body>
 <div class="k-page">
   <header class="k-page__bar">
-    <a class="k-page__back" href="{{.HomeHref}}" aria-label="返回">
+    <a class="k-page__back" href="{{.HomeHref}}" aria-label="{{t "page_back" $.Lang "返回"}}">
       <svg xmlns="http://www.w3.org/2000/svg" class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
     </a>
     <span class="k-page__bar-title">{{.TitleOr}}</span>
@@ -28,10 +28,10 @@
     {{range .Items}}{{template "card" .}}{{end}}
   </div>
   {{if .Pagination.HasPages}}
-  <nav class="k-pager" aria-label="下一页">
-    {{if gt .Pagination.PageValue 1}}<a class="k-pager__btn" href="?page={{.Pagination.PrevPage}}" data-k-page="{{.Pagination.PrevPage}}">上一页</a>{{end}}
+  <nav class="k-pager" aria-label="{{t "pager_next" $.Lang "下一页"}}">
+    {{if gt .Pagination.PageValue 1}}<a class="k-pager__btn" href="?page={{.Pagination.PrevPage}}" data-k-page="{{.Pagination.PrevPage}}">{{t "pager_prev" $.Lang "上一页"}}</a>{{end}}
     <span class="k-pager__now">{{.Pagination.PageValue}} / {{.Pagination.TotalPages}}</span>
-    {{if lt .Pagination.PageValue .Pagination.TotalPages}}<a class="k-pager__btn" href="?page={{.Pagination.NextPage}}" data-k-page="{{.Pagination.NextPage}}">下一页</a>{{end}}
+    {{if lt .Pagination.PageValue .Pagination.TotalPages}}<a class="k-pager__btn" href="?page={{.Pagination.NextPage}}" data-k-page="{{.Pagination.NextPage}}">{{t "pager_next" $.Lang "下一页"}}</a>{{end}}
   </nav>
   {{end}}
   {{else}}

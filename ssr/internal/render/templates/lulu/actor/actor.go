@@ -59,9 +59,9 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		a = &page.ActorData{}
 	}
 	return actor_index.Render(w, actor_index.Page{
+		Routing:     m.Language,
 		SiteName:    a.SiteName,
 		Title:       m.Title,
-		PageTitle:   "演员",
 		Description: m.Description,
 		Keywords:    firstNonEmpty(m.Keywords, a.Keywords),
 		Canonical:   m.Canonical,
@@ -89,6 +89,7 @@ func RenderDetail(w io.Writer, m page.Model) error {
 		a = &page.ActorData{}
 	}
 	return actor_detail.Render(w, actor_detail.Page{
+		Routing:     m.Language,
 		SiteName:    a.SiteName,
 		Title:       m.Title,
 		Description: m.Description,

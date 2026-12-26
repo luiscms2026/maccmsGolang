@@ -44,6 +44,8 @@ import (
 	"embed"
 	"html/template"
 	"io"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed verify.html
@@ -52,7 +54,7 @@ var verifyFS embed.FS
 // verifyTmpl parses the embedded template; ParseFS names it by its base name
 // ("verify.html"), the value the internal page API must dispatch to once the
 // shared renderer learns to route per theme/page.
-var verifyTmpl = template.Must(template.ParseFS(verifyFS, "verify.html"))
+var verifyTmpl = template.Must(i18n.New("verify.html", "default").ParseFS(verifyFS, "verify.html"))
 
 const (
 	// defaultLang is the <html lang> attribute default (v11
@@ -138,7 +140,7 @@ func (p Page) TitlePrefixOr() string {
 	if p.Texts.TitlePrefix != "" {
 		return p.Texts.TitlePrefix
 	}
-	return defaultTitlePrefix
+	return i18n.T("default", "title_verify", p.Lang, defaultTitlePrefix)
 }
 
 // DocTitle returns the document <title> (v11
@@ -154,7 +156,7 @@ func (p Page) HeadingOr() string {
 	if p.Texts.Heading != "" {
 		return p.Texts.Heading
 	}
-	return defaultHeading
+	return i18n.T("default", "string_safe_verify", p.Lang, defaultHeading)
 }
 
 // SubtextOr returns the instruction line (v11 string_safe_verify_sub).
@@ -162,7 +164,7 @@ func (p Page) SubtextOr() string {
 	if p.Texts.Subtext != "" {
 		return p.Texts.Subtext
 	}
-	return defaultSubtext
+	return i18n.T("default", "string_safe_verify_sub", p.Lang, defaultSubtext)
 }
 
 // CaptchaAltOr returns the 验证码 <img> alt (v11 user_yanzhengma).
@@ -170,7 +172,7 @@ func (p Page) CaptchaAltOr() string {
 	if p.Texts.CaptchaAlt != "" {
 		return p.Texts.CaptchaAlt
 	}
-	return defaultCaptchaAlt
+	return i18n.T("default", "user_yanzhengma", p.Lang, defaultCaptchaAlt)
 }
 
 // CaptchaTitleOr returns the 验证码 <img> title (v11 string_pinglun_kan).
@@ -178,7 +180,7 @@ func (p Page) CaptchaTitleOr() string {
 	if p.Texts.CaptchaTitle != "" {
 		return p.Texts.CaptchaTitle
 	}
-	return defaultCaptchaTitle
+	return i18n.T("default", "string_pinglun_kan", p.Lang, defaultCaptchaTitle)
 }
 
 // PlaceholderOr returns the 验证码 <input> placeholder (v11 user_place_yanzm).
@@ -186,7 +188,7 @@ func (p Page) PlaceholderOr() string {
 	if p.Texts.Placeholder != "" {
 		return p.Texts.Placeholder
 	}
-	return defaultPlaceholder
+	return i18n.T("default", "user_place_yanzm", p.Lang, defaultPlaceholder)
 }
 
 // SubmitLabelOr returns the 提交 button text (v11 string_tj).
@@ -194,7 +196,7 @@ func (p Page) SubmitLabelOr() string {
 	if p.Texts.SubmitLabel != "" {
 		return p.Texts.SubmitLabel
 	}
-	return defaultSubmitLabel
+	return i18n.T("default", "string_tj", p.Lang, defaultSubmitLabel)
 }
 
 // CookieName returns the verify cookie name echoed into data-verify-cookie

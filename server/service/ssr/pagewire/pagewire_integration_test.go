@@ -278,6 +278,9 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 		t.Fatalf("create domain: %v", err)
 	}
 	insertConfigRow(t, db, "site", "url", "https://main.example")
+	insertConfigRow(t, db, "lang", "default", "fr")
+	insertConfigRow(t, db, "lang", "enabled", []string{"fr", "en"})
+	insertConfigRow(t, db, "template", "active", "kanju")
 	insertConfigRow(t, db, "page_cache", "enabled", true)
 	if err := db.Exec(`INSERT INTO vod (name, blurb, status) VALUES ('Film A', 'blurb', 1)`).Error; err != nil {
 		t.Fatalf("insert vod: %v", err)
@@ -348,5 +351,33 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 	}
 	if _, err := rdb.Get(ctx, "it:"+key).Result(); err != nil {
 		t.Fatalf("cache key %q not written over HTTP (err %v)", key, err)
+	}
+	if lic.Lang != "fr" {
+		t.Fatalf("unprefixed licence language %q", lic.Lang)
+	}
+	// A warm default-language cache must not bypass the language gate or
+	// deliver the default page for a different enabled language.
+	for _, lang := range []string{"en", "de"} {
+		r := httptest.NewRequest(http.MethodPost, resolve.InternalResolvePath, strings.NewReader(strings.Replace(payload, `"path":"/"`, `"path":"/`+lang+`"`, 1)))
+		r.Header.Set("Authorization", auth)
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, r)
+		var got resolve.Response
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if lang == "de" {
+			if got.Kind != resolve.KindReject || got.Status != 404 {
+				t.Fatalf("disabled locale: %+v", got)
+			}
+			continue
+		}
+		if got.Kind != resolve.KindMiss || got.Page == nil || got.Page.Language == nil || got.License == nil || got.License.Lang != lang {
+			t.Fatalf("language miss: %+v", got)
+		}
+		pol := got.Page.Language
+		if pol.Default != "fr" || pol.Lang != lang || !pol.Routed || pol.Theme != "kanju" || strings.Join(pol.Enabled, ",") != "fr,en" {
+			t.Fatalf("layout: %+v", pol)
+		}
 	}
 }

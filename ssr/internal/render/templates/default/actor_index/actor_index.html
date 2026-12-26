@@ -23,19 +23,19 @@
       <div class="row">
         <div class="pannel mac-catalog-show__panel clearfix">
           <div class="pannel_head clearfix">
-            <h1 class="title">演员</h1>
+            <h1 class="title">{{t "ui_696204cd45" $.Lang "演员"}}</h1>
           </div>
 
           <div class="vod_all mac-actor-filter">
             {{range .Filters}}
             {{$f := .}}
             <div class="mac-catalog-filter-h-scroll" data-filter="{{.Key}}">
-              <div class="mac-catalog-filter-h-scroll__label mac-filter-field-label"><span class="text_muted">{{.Label}}</span></div>
+              <div class="mac-catalog-filter-h-scroll__label mac-filter-field-label"><span class="text_muted">{{ui $.Lang .Label}}</span></div>
               <div class="wrapper_fl mac-catalog-filter-h-scroll__track">
                 <ul class="screen_list clearfix">
-                  <li{{if $.FilterAllActive $f}} class="hl"{{end}}><a href="{{$.FilterAllURL $f}}">全部</a></li>
+                  <li{{if $.FilterAllActive $f}} class="hl"{{end}}><a href="{{$.FilterAllURL $f}}">{{t "string_show_all" $.Lang "全部"}}</a></li>
                   {{range .Values}}
-                  <li{{if $.FilterActive $f .}} class="hl"{{end}}><a href="{{$.FilterValueURL $f .}}">{{.}}</a></li>
+                  <li{{if $.FilterActive $f .}} class="hl"{{end}}><a href="{{$.FilterValueURL $f .}}">{{ui $.Lang .}}</a></li>
                   {{end}}
                 </ul>
               </div>
@@ -59,18 +59,18 @@
             {{end}}
           </ul>
           {{else}}
-          <div class="mac-catalog-show__empty"><span>暂无内容</span></div>
+          <div class="mac-catalog-show__empty"><span>{{t "social_empty" $.Lang "暂无内容"}}</span></div>
           {{end}}
 
           {{if .Pager.HasPages}}
-          <div class="mac-paging" aria-label="分页">
+          <div class="mac-paging" aria-label="{{t "分页" $.Lang "分页"}}">
             <ul class="page text_center clearfix">
-              <li class="hidden_mb"><a href="{{$.PageURL 1}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>首页</a></li>
-              <li><a href="{{$.PageURL .Pager.PrevPage}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>上一页</a></li>
-              <li><a href="{{$.PageURL .Pager.NextPage}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>下一页</a></li>
-              <li class="hidden_mb"><a href="{{$.PageURL .Pager.TotalPages}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>尾页</a></li>
+              <li class="hidden_mb"><a href="{{$.PageURL 1}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>{{t "string_home" $.Lang "首页"}}</a></li>
+              <li><a href="{{$.PageURL .Pager.PrevPage}}"{{if .Pager.IsFirst}} class="btns_disad"{{end}}>{{t "string_prev" $.Lang "上一页"}}</a></li>
+              <li><a href="{{$.PageURL .Pager.NextPage}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>{{t "string_next" $.Lang "下一页"}}</a></li>
+              <li class="hidden_mb"><a href="{{$.PageURL .Pager.TotalPages}}"{{if .Pager.IsLast}} class="btns_disad"{{end}}>{{t "string_last_page" $.Lang "尾页"}}</a></li>
             </ul>
-            <div class="page_tips hidden_mb">第 {{.Pager.Page}} 页 / 共 {{.Pager.TotalPages}} 页</div>
+            <div class="page_tips hidden_mb">{{pageCount $.Lang .Pager.Page .Pager.TotalPages}}</div>
           </div>
           {{end}}
         </div>

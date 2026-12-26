@@ -206,10 +206,11 @@ func (s *siteResolver) Resolve(ctx context.Context, host string) (*resolve.Site,
 		return nil, err
 	}
 	site := &resolve.Site{
-		Domain:    dc.Domain,
-		Published: true,
-		Template:  s.snapshot.TemplateActive,
-		Langs:     s.snapshot.Langs,
+		Domain:      dc.Domain,
+		Published:   true,
+		Template:    s.snapshot.TemplateActive,
+		DefaultLang: s.snapshot.DefaultLang,
+		Langs:       s.snapshot.Langs,
 	}
 	if dc.SiteID != nil {
 		row, err := s.sites.FindSite(ctx, *dc.SiteID)

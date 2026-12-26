@@ -22,9 +22,9 @@
           <div class="content-detail-hero">
             <a class="content-detail-hero-link js-manga-hero-link" href="{{.Manga.FirstHref}}" title="{{.Manga.Name}}">
               <img class="content-detail-hero-img lazyload js-manga-hero-img"{{if not .Manga.Pic}} style="display:none"{{end}} src="/theme/default/images/load.gif" data-original="{{.Manga.Pic}}" alt="{{.Manga.Name}}">
-              <div class="content-detail-hero-placeholder js-manga-hero-placeholder"{{if .Manga.Pic}} style="display:none"{{end}}>漫</div>
+              <div class="content-detail-hero-placeholder js-manga-hero-placeholder"{{if .Manga.Pic}} style="display:none"{{end}}>{{t "pt_manga" $.LangOr "漫"}}</div>
               <span class="mac_badge_top_right js-manga-hero-badge"></span>
-              <span class="cd-badge cd-badge-count js-manga-chapter-badge">{{if .Manga.HasChapters}}{{.Manga.EpTotal}}<span data-lang="ui_65abb08852">话</span>{{end}}</span>
+              <span class="cd-badge cd-badge-count js-manga-chapter-badge">{{if .Manga.HasChapters}}{{.Manga.EpTotal}}<span data-lang="ui_65abb08852">{{t "ui_65abb08852" $.LangOr "话"}}</span>{{end}}</span>
               <span class="mac_badge_bottom_right js-manga-serial-badge"></span>
             </a>
           </div>
@@ -38,14 +38,14 @@
             </div>
             <div id="js-manga-rating" class="manga-detail-rating-mount content-detail-rating-wrap"></div>
             <div class="content-detail-meta-grid">
-              <div class="cdm-cell"><span class="cdm-label" data-lang="string_show_leixing">类型</span><span class="cdm-val js-manga-type-name">{{.Manga.TypeName}}</span></div>
-              <div class="cdm-cell"><span class="cdm-label" data-lang="string_art_author">作者</span><span class="cdm-val js-manga-author">{{.Manga.AuthorOr}}</span></div>
-              <div class="cdm-cell"><span class="cdm-label" data-lang="read">阅读</span><span class="cdm-val js-manga-hits" data-mac-hits="hits">{{.Manga.Hits}}</span></div>
-              <div class="cdm-cell"><span class="cdm-label" data-lang="content_detail_meta_time">时间</span><span class="cdm-val js-manga-date">{{.Manga.Mtime}}</span></div>
+              <div class="cdm-cell"><span class="cdm-label" data-lang="string_show_leixing">{{t "string_show_leixing" $.LangOr "类型"}}</span><span class="cdm-val js-manga-type-name">{{.Manga.TypeName}}</span></div>
+              <div class="cdm-cell"><span class="cdm-label" data-lang="string_art_author">{{t "string_art_author" $.LangOr "作者"}}</span><span class="cdm-val js-manga-author">{{.Manga.AuthorOr}}</span></div>
+              <div class="cdm-cell"><span class="cdm-label" data-lang="read">{{t "read" $.LangOr "阅读"}}</span><span class="cdm-val js-manga-hits" data-mac-hits="hits">{{.Manga.Hits}}</span></div>
+              <div class="cdm-cell"><span class="cdm-label" data-lang="content_detail_meta_time">{{t "content_detail_meta_time" $.LangOr "时间"}}</span><span class="cdm-val js-manga-date">{{.Manga.Mtime}}</span></div>
             </div>
             <div class="content-detail-btns content-detail-btns--manga">
-              {{if .Manga.HasFirstChapter}}<a class="cdb-primary cdb-primary--icon js-manga-read-btn" href="{{.Manga.FirstHref}}"><span class="cdb-btn-ico cdb-btn-ico--read" aria-hidden="true"></span><span data-lang="manga_read_now">立即阅读</span></a>{{end}}
-              <a class="cdb-fav mac_ulog js-manga-fav cdb-fav--icon" data-type="2" data-mid="12" data-id="{{.Manga.ID}}" data-uid="" href="#"><span class="cdb-btn-ico cdb-btn-ico--fav" aria-hidden="true"></span><span class="js-manga-fav-label" data-lang="art_add_fav">加入收藏</span></a>
+              {{if .Manga.HasFirstChapter}}<a class="cdb-primary cdb-primary--icon js-manga-read-btn" href="{{.Manga.FirstHref}}"><span class="cdb-btn-ico cdb-btn-ico--read" aria-hidden="true"></span><span data-lang="manga_read_now">{{t "manga_read_now" $.LangOr "立即阅读"}}</span></a>{{end}}
+              <a class="cdb-fav mac_ulog js-manga-fav cdb-fav--icon" data-type="2" data-mid="12" data-id="{{.Manga.ID}}" data-uid="" href="#"><span class="cdb-btn-ico cdb-btn-ico--fav" aria-hidden="true"></span><span class="js-manga-fav-label" data-lang="art_add_fav">{{t "art_add_fav" $.LangOr "加入收藏"}}</span></a>
             </div>
           </div>
         </div>
@@ -53,10 +53,10 @@
     </div>
 
     <section class="content-detail-intro-vod content-detail-intro-before-playlist">
-      <h2 data-lang="string_vod_introduction">剧情介绍</h2>
+      <h2 data-lang="string_vod_introduction">{{t "string_vod_introduction" $.LangOr "剧情介绍"}}</h2>
       <div class="content_desc context clearfix">
         {{if .Manga.AccessRestricted}}
-        <span data-lang="ui_b00200f6f2" class="js-manga-intro-short">本作当前受限（会员组权限不足 / 需要密码 / 需要积分解锁），章节内容不可见。</span>
+        <span data-lang="ui_b00200f6f2" class="js-manga-intro-short">{{t "ui_b00200f6f2" $.LangOr "本作当前受限（会员组权限不足 / 需要密码 / 需要积分解锁），章节内容不可见。"}}</span>
         {{else}}
         <span class="js-manga-intro-short">{{.Manga.BlurbText}}</span>
         {{end}}
@@ -68,7 +68,7 @@
       <a class="content-detail-row content-detail-row--boxed js-manga-row-latest" href="{{.Manga.LatestHref}}">
         <span class="cdr-icon cdr-icon--img"><img src="/theme/default/images/content-detail/icon-recent.png" width="22" height="22" alt="" loading="lazy" decoding="async"></span>
         <div class="cdr-main">
-          <div class="cdr-label" data-lang="content_detail_recent_update"><span data-lang="string_home_today_new">最近更新</span></div>
+          <div class="cdr-label" data-lang="content_detail_recent_update"><span data-lang="string_home_today_new">{{t "string_home_today_new" $.LangOr "最近更新"}}</span></div>
           <div class="cdr-sub js-manga-latest-sub">{{.Manga.LatestName}}</div>
         </div>
         <span class="cdr-right js-manga-latest-date">{{.Manga.Mtime}}</span>
@@ -77,13 +77,13 @@
 
     <div class="pannel article_box clearfix" id="manga-toc-panel">
       <div class="pannel_head pannel_head--vod-playlist content-detail-playlist-head">
-        <h3 class="title" data-lang="string_vod_playlist">播放列表</h3>
+        <h3 class="title" data-lang="string_vod_playlist">{{t "string_vod_playlist" $.LangOr "播放列表"}}</h3>
         <div class="vod-playlist-head-center">
           <div class="player_infotip player_infotip--marquee js-manga-toc-marquee" data-marquee-ready="1">
             <div class="player_infotip__viewport">
               <div class="player_infotip__track js-manga-toc-marquee-track">
                 {{range .Manga.ChapterSources}}
-                <span class="player_infotip__chunk"><i class="iconfont player_infotip__ico">&#xe62d;</i> <span data-lang="ui_eb8939e202">来源：</span><span class="player_infotip__name">{{.Name}}</span><span class="player_infotip__dot"> | </span><span data-lang="art_read_chapter_total">共</span> {{len .Chapters}} <span data-lang="ui_65abb08852">话</span></span>
+                <span class="player_infotip__chunk"><i class="iconfont player_infotip__ico">&#xe62d;</i> <span data-lang="ui_eb8939e202">{{t "ui_eb8939e202" $.LangOr "来源："}}</span><span class="player_infotip__name">{{.Name}}</span><span class="player_infotip__dot"> | </span><span data-lang="art_read_chapter_total">{{t "art_read_chapter_total" $.LangOr "共"}}</span> {{len .Chapters}} <span data-lang="ui_65abb08852">{{t "ui_65abb08852" $.LangOr "话"}}</span></span>
                 {{end}}
               </div>
             </div>
@@ -102,10 +102,10 @@
             <div class="play_list_box {{if eq $i 0}}show{{else}}hide{{end}}">
               <div class="playlist_notfull{{if $src.Collapsible}} playlist_notfull--collapsible is-collapsed{{end}}">
                 <ul class="content_playlist list_scroll">
-                  {{range $src.Chapters}}<li><a href="{{.Href $.Manga.ID $src.SID}}" title="{{$.Manga.Name}} {{.Name}}">{{.Name}}</a></li>{{end}}
+                  {{range $src.Chapters}}<li><a href="{{.Href $.Manga.ID $src.SID}}" title="{{$.Manga.Name}} {{chapter $.LangOr .Name .NID}}">{{chapter $.LangOr .Name .NID}}</a></li>{{end}}
                 </ul>
                 {{if $src.Collapsible}}
-                <button type="button" class="vod-playlist-expand js-vod-playlist-expand" aria-expanded="false"><i class="iconfont vod-playlist-expand-ico">&#xe63a;</i> <span class="vod-playlist-expand-label" data-lang="string_play_zkqb">展开全部</span></button>
+                <button type="button" class="vod-playlist-expand js-vod-playlist-expand" aria-expanded="false"><i class="iconfont vod-playlist-expand-ico">&#xe63a;</i> <span class="vod-playlist-expand-label" data-lang="string_play_zkqb">{{t "string_play_zkqb" $.LangOr "展开全部"}}</span></button>
                 {{end}}
               </div>
             </div>

@@ -26,17 +26,17 @@
 <body>
 <div class="k-page">
   <header class="k-page__bar">
-    <a class="k-page__back" href="{{.BackHref}}" data-k-safe-back aria-label="返回">返回</a>
+    <a class="k-page__back" href="{{.BackHref}}" data-k-safe-back aria-label="{{t "page_back" $.Lang "返回"}}">{{t "page_back" $.Lang "返回"}}</a>
     <span class="k-page__bar-title">{{.BarTitle}}</span>
   </header>
 
   <div class="k-detail">
     <div class="k-detail__cover"{{if .CoverStyleAttr}} style="{{.CoverStyleAttr}}"{{end}}>
-      {{if .Actor.Poster}}<img src="{{.Actor.Poster}}" alt="{{.Actor.Title}}" loading="lazy" decoding="async">
-      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Actor.Title}}" loading="lazy" decoding="async">{{end}}
+      {{if .Actor.Poster}}<img src="{{.Actor.Poster}}" alt="{{or .Actor.Name .BarTitle}}" loading="lazy" decoding="async">
+      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{or .Actor.Name .BarTitle}}" loading="lazy" decoding="async">{{end}}
     </div>
     <div class="k-detail__body">
-      <h1 class="k-detail__title">{{.Actor.Title}}</h1>
+      <h1 class="k-detail__title">{{or .Actor.Name .BarTitle}}</h1>
       {{if .Actor.Remarks}}<span class="k-lcard__tag">{{.Actor.Remarks}}</span>{{end}}
       {{if .Actor.TagList}}
       <p class="k-detail__tags">
@@ -51,7 +51,7 @@
 
   {{if .RelatedList}}
   <section class="k-sec">
-    <div class="k-sec__head"><div><h2 class="k-sec__title">相关结果</h2></div></div>
+    <div class="k-sec__head"><div><h2 class="k-sec__title">{{t "ais_related" $.Lang "相关结果"}}</h2></div></div>
     <div class="k-grid">
       {{range .RelatedList}}
       <a class="k-lcard" href="{{$.CardHref .}}">

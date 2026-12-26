@@ -96,11 +96,37 @@ func splitLang(path string) (lang, rest string, hasPrefix bool) {
 	return first, rest, true
 }
 
+// Language is the shared layout policy, separate from per-object alternates.
+type Language struct {
+	Lang    string   `json:"lang"`
+	Default string   `json:"default"`
+	Enabled []string `json:"enabled"`
+	Theme   string   `json:"theme"`
+	Routed  bool     `json:"routed"`
+}
+
+func languageFor(site *Site, lang string) *Language {
+	if site == nil {
+		site = &Site{}
+	}
+	def := site.DefaultLang
+	if !langTags[def] {
+		def = defaultLang
+	}
+	if lang == "" {
+		lang = def
+	}
+	return &Language{Lang: lang, Default: def, Enabled: enabledLangs(site), Theme: site.Template, Routed: true}
+}
+
 // enabledLangs returns the enabled languages for a site, defaulting to the
 // single factory language zh-Hans for an unconfigured site (empty database).
 func enabledLangs(site *Site) []string {
 	if site != nil && len(site.Langs) > 0 {
 		return site.Langs
+	}
+	if site != nil && langTags[site.DefaultLang] {
+		return []string{site.DefaultLang}
 	}
 	return []string{defaultLang}
 }

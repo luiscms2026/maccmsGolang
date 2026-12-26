@@ -62,12 +62,19 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed detail.html
 var detailFS embed.FS
 
-var detailTmpl = template.Must(template.ParseFS(detailFS, "detail.html"))
+var detailTmpl = template.Must(i18n.New("detail.html", "kanju").Funcs(template.FuncMap{"localizedCard": func(item Item, lang string) any {
+	return struct {
+		Item
+		Lang string
+	}{item, lang}
+}}).ParseFS(detailFS, "detail.html"))
 
 // Defaults mirroring the v11 factory configuration (zh-Hans first).
 const (
@@ -151,7 +158,7 @@ func (p DetailPage) NameOrBar() string {
 	if p.Manga.Name != "" {
 		return p.Manga.Name
 	}
-	return DefaultBarTitle
+	return i18n.T("kanju", "manga_detail", p.Lang, DefaultBarTitle)
 }
 
 // DocTitle returns the document <title>: the explicit Title when set, else

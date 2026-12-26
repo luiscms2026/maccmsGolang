@@ -33,6 +33,8 @@ import (
 	"embed"
 	"html/template"
 	"io"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed verify.html
@@ -41,7 +43,7 @@ var templatesFS embed.FS
 // tmpl parses the embedded template; ParseFS names it by its base name
 // ("verify.html"), the value the internal page API must dispatch to once the
 // shared renderer learns to route per theme/page.
-var tmpl = template.Must(template.ParseFS(templatesFS, "verify.html"))
+var tmpl = template.Must(i18n.New("verify.html", "kanju").ParseFS(templatesFS, "verify.html"))
 
 const (
 	// DefaultTitle is T.t('pt_notice', 'zh-Hans') — the page-bar and <h1>
@@ -69,6 +71,7 @@ const (
 // verify.type / verify.cookie / trace_id values are deliberately absent because
 // kanju's verify.twig ignores them.
 type Page struct {
+	Routing *i18n.Routing `json:"-"`
 	// SiteName is site.name (v11 site.name), appended after the page title in
 	// <title> (v11: `{{ _title }} - {{ site.name }}`).
 	SiteName string `json:"site_name,omitempty"`
@@ -86,7 +89,7 @@ func (p Page) TitleOr() string {
 	if p.Title != "" {
 		return p.Title
 	}
-	return DefaultTitle
+	return i18n.T("kanju", "pt_notice", p.Lang, DefaultTitle)
 }
 
 // LangOr returns Lang, falling back to DefaultLang.
@@ -100,8 +103,8 @@ func (p Page) LangOr() string {
 // HomeHref returns the back link target, language-prefixed for a non-default
 // language (v11 LangPrefixedLinks: /en/... stays on /en/).
 func (p Page) HomeHref() string {
-	if l := p.LangOr(); l != DefaultLang {
-		return "/" + l
+	if prefix := p.Routing.Prefix(p.Lang); prefix != "" {
+		return prefix
 	}
 	return "/"
 }
@@ -111,7 +114,7 @@ func (p Page) EmptyTextOr() string {
 	if p.EmptyText != "" {
 		return p.EmptyText
 	}
-	return DefaultEmptyText
+	return i18n.T("kanju", "page_empty", p.Lang, DefaultEmptyText)
 }
 
 // DocumentTitle returns the <title> text: "{{title}} - {{site.name}}" (v11

@@ -63,6 +63,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed read.html
@@ -71,7 +73,7 @@ var readFS embed.FS
 // readTmpl parses the embedded template; ParseFS names it by its base name
 // ("read.html"), the name the internal page API must dispatch to once the
 // shared renderer learns to route by theme + page type.
-var readTmpl = template.Must(template.ParseFS(readFS, "read.html"))
+var readTmpl = template.Must(i18n.New("read.html", "kanju").ParseFS(readFS, "read.html"))
 
 // zh-Hans i18n defaults (v11 theme/kanju/html/widget/i18n.twig). Text that is
 // only ever rendered verbatim lives in read.html (mirroring the sibling kanju
@@ -201,7 +203,7 @@ func (p ReadPage) DocTitle() string {
 		return p.Title
 	}
 	var parts []string
-	if label := p.Body.ChapterLabel(); label != "" {
+	if label := i18n.Chapter("kanju", p.Lang, p.Body.Title, p.Body.PageNum()); label != "" {
 		parts = append(parts, label)
 	}
 	if p.Art.Name != "" {
@@ -221,7 +223,7 @@ func (p ReadPage) DocDescription() string {
 	if p.Description != "" {
 		return p.Description
 	}
-	return metaPlain(p.Art.Name+" "+p.Body.ChapterLabel(), readMetaLength)
+	return metaPlain(p.Art.Name+" "+i18n.Chapter("kanju", p.Lang, p.Body.Title, p.Body.PageNum()), readMetaLength)
 }
 
 // DocKeywords builds the meta keywords (v11 `_a.tags|join(',')`). An explicit
@@ -252,7 +254,7 @@ func (p ReadPage) GateHint() string {
 	if !p.HasPoints() {
 		return ""
 	}
-	return fmt.Sprintf(readPointsFmt, p.Points())
+	return i18n.Count("kanju", "unlock_points", p.Lang, p.Points())
 }
 
 // BackHref returns the reader back/目录 target: a pre-resolved BackURL wins,

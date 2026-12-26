@@ -6,16 +6,21 @@
 // internal page API.
 package page
 
-import "html/template"
+import (
+	"html/template"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
+)
 
 // Model is the typed page model returned by the internal page API on a "miss".
 type Model struct {
-	Template    string `json:"template"`
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	Keywords    string `json:"keywords,omitempty"`
-	Canonical   string `json:"canonical,omitempty"`
-	Robots      string `json:"robots,omitempty"`
+	Language    *i18n.Routing `json:"language,omitempty"`
+	Template    string        `json:"template"`
+	Title       string        `json:"title"`
+	Description string        `json:"description,omitempty"`
+	Keywords    string        `json:"keywords,omitempty"`
+	Canonical   string        `json:"canonical,omitempty"`
+	Robots      string        `json:"robots,omitempty"`
 	// NoStore marks a page that must be served with Cache-Control: no-store
 	// (v11 VerifyWall::page).
 	NoStore bool `json:"no_store,omitempty"`

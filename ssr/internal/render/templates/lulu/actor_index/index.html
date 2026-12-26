@@ -15,14 +15,14 @@
 <body>
 <div class="k-page">
   <header class="k-page__bar">
-    <a class="k-page__back" href="{{.HomeHref}}" aria-label="返回">返回</a>
+    <a class="k-page__back" href="{{.HomeHref}}" aria-label="{{t "page_back" $.Lang "返回"}}">{{t "page_back" $.Lang "返回"}}</a>
     <span class="k-page__bar-title">{{.PageTitle}}</span>
   </header>
 
   <h1 class="k-page__title">{{.PageTitle}}</h1>
 
   {{if .Items}}
-  <div class="k-grid k-browse__grid" role="list" aria-label="演员列表">
+  <div class="k-grid k-browse__grid" role="list" aria-label="{{t "演员列表" $.Lang "演员列表"}}">
     {{range .Items}}
     <a class="k-lcard" role="listitem" href="{{$.CardHref .}}">
       <span class="k-lcard__poster">
@@ -45,13 +45,13 @@
 {{define "pager"}}
 {{$pg := .Pagination}}
 {{if $pg.HasPager}}
-<nav class="lulu-browse__pager" aria-label="分页导航" data-lulu-pager data-page="{{$pg.CurPage}}" data-total="{{$pg.TotalPage}}">
+<nav class="lulu-browse__pager" aria-label="{{t "pager_nav_aria" $.Lang "分页导航"}}" data-lulu-pager data-page="{{$pg.CurPage}}" data-total="{{$pg.TotalPage}}">
   {{if $pg.HasPrev}}
-  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$pg.PrevHref}}" aria-label="上一页">上一页</a>
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" href="{{$pg.PrevHref}}" aria-label="{{t "pager_prev" $.Lang "上一页"}}">{{t "pager_prev" $.Lang "上一页"}}</a>
   {{else}}
-  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="上一页">上一页</button>
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--prev" type="button" disabled aria-label="{{t "pager_prev" $.Lang "上一页"}}">{{t "pager_prev" $.Lang "上一页"}}</button>
   {{end}}
-  <div class="lulu-browse__pager-nums" role="list" aria-label="页码">
+  <div class="lulu-browse__pager-nums" role="list" aria-label="{{t "pager_page_aria" $.Lang "页码"}}">
     {{range $pg.PageLinks}}
     {{if .Active}}
     <span class="lulu-browse__pager-num is-on" role="listitem" aria-current="page">{{.Num}}</span>
@@ -64,9 +64,9 @@
     <span class="lulu-browse__pager-summary-cur">{{$pg.CurPage}}</span><span aria-hidden="true">/</span><span class="lulu-browse__pager-summary-total">{{$pg.TotalPage}}</span>
   </p>
   {{if $pg.HasNext}}
-  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$pg.NextHref}}" aria-label="下一页">下一页</a>
+  <a class="lulu-browse__pager-btn lulu-browse__pager-btn--next" href="{{$pg.NextHref}}" aria-label="{{t "pager_next" $.Lang "下一页"}}">{{t "pager_next" $.Lang "下一页"}}</a>
   {{else}}
-  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="下一页">下一页</button>
+  <button class="lulu-browse__pager-btn lulu-browse__pager-btn--next" type="button" disabled aria-label="{{t "pager_next" $.Lang "下一页"}}">{{t "pager_next" $.Lang "下一页"}}</button>
   {{end}}
 </nav>
 {{end}}

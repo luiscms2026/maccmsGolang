@@ -43,6 +43,8 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 // DefaultLazyPlaceholder is the v11 default lazyload placeholder image
@@ -58,7 +60,7 @@ const (
 //go:embed chapter.html
 var chapterFS embed.FS
 
-var chapterTmpl = template.Must(template.ParseFS(chapterFS, "chapter.html"))
+var chapterTmpl = template.Must(i18n.New("chapter.html", "default").ParseFS(chapterFS, "chapter.html"))
 
 // Alternate is one hreflang alternate link (v11 page.alternates, built by
 // Manga::chapter for each enabled + translated language).
@@ -228,7 +230,7 @@ func (p Page) DocumentTitle() string {
 	case chapter != "":
 		return chapter + " - " + p.SiteName
 	}
-	return "漫画 - " + p.SiteName
+	return i18n.T("default", "pt_manga", p.LangOr(), "漫画") + " - " + p.SiteName
 }
 
 // MetaDescription resolves the SEO meta description (v11
@@ -237,7 +239,7 @@ func (p Page) MetaDescription() string {
 	if p.Description != "" {
 		return p.Description
 	}
-	return p.Manga.Name + " " + p.Chapter.Name + " 在线阅读"
+	return p.Manga.Name + " " + p.Chapter.Name + " " + i18n.T("default", "在线阅读", p.LangOr())
 }
 
 // HasError reports whether the page must render the error state.
@@ -396,5 +398,8 @@ func (p Page) PageAltJSON(n int) string {
 
 // Render executes the default theme 漫画阅读页 template into w.
 func Render(w io.Writer, p Page) error {
+	if p.Chapter.Name == "" && p.Chapter.Nid > 0 {
+		p.Chapter.Name = i18n.Chapter("default", p.LangOr(), "", p.Chapter.Nid)
+	}
 	return chapterTmpl.Execute(w, p)
 }

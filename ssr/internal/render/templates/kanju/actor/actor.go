@@ -41,6 +41,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 	}
 
 	p := actor_index.Page{
+		Routing:     m.Language,
 		SiteName:    a.SiteName,
 		Title:       m.Title,
 		Description: m.Description,
@@ -74,6 +75,7 @@ func RenderIndex(w io.Writer, m page.Model) error {
 // theme's own behaviour is preserved rather than normalised across themes).
 func RenderDetail(w io.Writer, m page.Model) error {
 	p := actor_detail.DetailPage{
+		Routing:     m.Language,
 		Description: m.Description,
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,

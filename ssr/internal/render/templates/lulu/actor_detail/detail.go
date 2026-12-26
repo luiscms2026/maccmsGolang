@@ -47,12 +47,14 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed detail.html
 var detailFS embed.FS
 
-var detailTmpl = template.Must(template.ParseFS(detailFS, "detail.html"))
+var detailTmpl = template.Must(i18n.New("detail.html", "lulu").ParseFS(detailFS, "detail.html"))
 
 const (
 	// defaultLang is the v11 lang.default factory value (zh-Hans first).
@@ -81,6 +83,7 @@ const PlaceholderPoster = defaultAssetBase + "/images/placeholder/poster-1.svg"
 // internal page API before rendering (the SSR process never talks to business
 // storage).
 type Page struct {
+	Routing *i18n.Routing `json:"-"`
 	// SiteName is the brand/site name used as the <title> suffix fallback
 	// (v11: lulu_brand.name fallback site.name → _doc_site).
 	SiteName string `json:"site_name,omitempty"`
@@ -207,7 +210,10 @@ func (p Page) DocumentTitle() string {
 	if p.Title != "" {
 		return p.Title
 	}
-	name := p.Actor.Title()
+	name := p.Actor.Name
+	if name == "" {
+		name = p.BarTitle()
+	}
 	if p.SiteName != "" {
 		return name + " - " + p.SiteName
 	}
@@ -220,14 +226,14 @@ func (p Page) BarTitle() string {
 	if p.PageTitle != "" {
 		return p.PageTitle
 	}
-	return defaultPageTitle
+	return i18n.T("lulu", "pt_actor_detail", p.Lang, defaultPageTitle)
 }
 
 // BackHref returns the back link target, language-prefixed for a non-default
 // language (v11 LangPrefixedLinks: /en/... back stays on /en/).
 func (p Page) BackHref() string {
-	if p.Lang != "" && p.Lang != defaultLang {
-		return "/" + p.Lang
+	if prefix := p.Routing.Prefix(p.Lang); prefix != "" {
+		return prefix
 	}
 	return "/"
 }

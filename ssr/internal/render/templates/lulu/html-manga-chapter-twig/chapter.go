@@ -43,6 +43,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed chapter.html
@@ -52,7 +54,7 @@ var chapterFS embed.FS
 // template needs that html/template does not provide natively: a bounded
 // integer add for the 1-based loop position and the two-digit zero-padding v11
 // applies to TOC indices below 10.
-var chapterTmpl = template.Must(template.New("chapter.html").Funcs(template.FuncMap{
+var chapterTmpl = template.Must(i18n.New("chapter.html", "lulu").Funcs(template.FuncMap{
 	// add is the bounded integer add used to turn the 0-based range index into
 	// the v11 loop.index (1-based) position.
 	"add": func(a, b int) int { return a + b },
@@ -177,7 +179,9 @@ func (c ChapterRef) Title(n int) string {
 }
 
 // ChapterTitle returns the current chapter display title (v11 `_ctitle`).
-func (p ChapterPage) ChapterTitle() string { return p.Chapter.Title() }
+func (p ChapterPage) ChapterTitle() string {
+	return i18n.Chapter("lulu", p.Lang, p.Chapter.Name, p.Chapter.NIDOr())
+}
 
 // LangOr returns the html lang attribute, defaulting to DefaultLang.
 func (p ChapterPage) LangOr() string {

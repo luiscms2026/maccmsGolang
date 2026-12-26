@@ -59,6 +59,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed detail.html
@@ -68,7 +70,7 @@ var detailFS embed.FS
 // template needs that html/template does not provide natively: a bounded
 // integer add for the 1-based loop position and the two-digit zero-padding v11
 // applies to chapter numbers below 10.
-var detailTmpl = template.Must(template.New("detail.html").Funcs(template.FuncMap{
+var detailTmpl = template.Must(i18n.New("detail.html", "lulu").Funcs(template.FuncMap{
 	// add is the bounded integer add used to turn the 0-based range index into
 	// the v11 loop.index (1-based) position.
 	"add": func(a, b int) int { return a + b },
@@ -311,7 +313,7 @@ func (p DetailPage) DocTitle() string {
 	}
 	name := p.Manga.Name
 	if name == "" {
-		name = "漫画详情"
+		name = i18n.T("lulu", "manga_detail", p.Lang, "漫画详情")
 	}
 	if p.SiteName != "" {
 		return name + " - " + p.SiteName

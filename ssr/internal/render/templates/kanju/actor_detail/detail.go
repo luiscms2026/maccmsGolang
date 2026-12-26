@@ -44,6 +44,8 @@ import (
 	"html/template"
 	"io"
 	"strconv"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed detail.html
@@ -53,7 +55,7 @@ var detailFS embed.FS
 // template by the file's base name, so "detail.html" is the name the internal
 // page API must put in page.Model.Template once the render embed glob includes
 // templates/kanju/actor_detail/*.html.
-var detailTmpl = template.Must(template.ParseFS(detailFS, "detail.html"))
+var detailTmpl = template.Must(i18n.New("detail.html", "kanju").ParseFS(detailFS, "detail.html"))
 
 // Defaults mirroring the v11 kanju zh-Hans i18n labels (widget/i18n.twig) and
 // the factory url_rule shapes. The page matrix currently only enables zh-Hans,
@@ -85,6 +87,7 @@ const (
 // Every field that reaches the browser is escaped contextually by
 // html/template.
 type DetailPage struct {
+	Routing *i18n.Routing `json:"-"`
 	// Description is the SEO meta description (v11 seo_meta.twig, resolved by
 	// the page API from actor.seo_des/blurb/content and the site fallback).
 	Description string `json:"description,omitempty"`
@@ -169,7 +172,7 @@ func (p DetailPage) HeadingTitle() string {
 	if p.Actor.Name != "" {
 		return p.Actor.Name
 	}
-	return DefaultBarTitle
+	return p.BarTitleOr()
 }
 
 // AltText returns the cover image alt text (v11 `_it.name|default(_title)`).
@@ -181,22 +184,25 @@ func (p DetailPage) AltText() string {
 }
 
 // BarTitleOr returns the back-bar title (always pt_actor_detail = "演员详情").
-func (p DetailPage) BarTitleOr() string { return DefaultBarTitle }
+func (p DetailPage) BarTitleOr() string {
+	return i18n.T("kanju", "pt_actor_detail", p.Lang, DefaultBarTitle)
+}
 
 // BackLabelOr returns the back link aria-label (page_back).
-func (p DetailPage) BackLabelOr() string { return DefaultBackLabel }
+func (p DetailPage) BackLabelOr() string {
+	return i18n.T("kanju", "page_back", p.Lang, DefaultBackLabel)
+}
 
 // BackHref returns the back link target, language-prefixed for a non-default
 // language (v11 LangPrefixedLinks: /en/actor stays on the en list).
 func (p DetailPage) BackHref() string {
-	if l := p.LangOr(); l != DefaultLang {
-		return "/" + l + "/actor"
-	}
-	return DefaultBackHref
+	return p.Routing.Prefix(p.Lang) + DefaultBackHref
 }
 
 // RelatedTitleOr returns the related section heading (ais_related).
-func (p DetailPage) RelatedTitleOr() string { return DefaultRelatedTitle }
+func (p DetailPage) RelatedTitleOr() string {
+	return i18n.T("kanju", "ais_related", p.Lang, DefaultRelatedTitle)
+}
 
 // LangOr returns Lang, falling back to DefaultLang.
 func (p DetailPage) LangOr() string {

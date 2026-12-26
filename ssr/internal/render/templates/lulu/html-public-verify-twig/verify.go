@@ -48,6 +48,8 @@ import (
 	"embed"
 	"html/template"
 	"io"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 // Defaults mirroring v11 zh-Hans constants.
@@ -67,7 +69,7 @@ const (
 //go:embed verify.html
 var verifyFS embed.FS
 
-var verifyTmpl = template.Must(template.ParseFS(verifyFS, "verify.html"))
+var verifyTmpl = template.Must(i18n.New("verify.html", "lulu").ParseFS(verifyFS, "verify.html"))
 
 // Alternate is one hreflang alternate link (v11 page.alternates {lang, href}).
 type Alternate struct {
@@ -83,6 +85,7 @@ type Alternate struct {
 // process never talks to business storage). PageTitle and EmptyText default to
 // the v11 zh-Hans values on Render.
 type Page struct {
+	Routing *i18n.Routing `json:"-"`
 	// SiteName is the brand/site name used as the <title> suffix (v11:
 	// lulu_brand.name fallback site.name).
 	SiteName string `json:"site_name,omitempty"`
@@ -137,8 +140,8 @@ func (p Page) LangOr() string {
 // HomeHref returns the back link target, language-prefixed for a non-default
 // language (v11 LangPrefixedLinks: /en/... stays on /en/).
 func (p Page) HomeHref() string {
-	if l := p.LangOr(); l != defaultLang {
-		return "/" + l
+	if prefix := p.Routing.Prefix(p.Lang); prefix != "" {
+		return prefix
 	}
 	return "/"
 }
@@ -148,7 +151,7 @@ func (p Page) PageTitleOr() string {
 	if p.PageTitle != "" {
 		return p.PageTitle
 	}
-	return defaultPageTitle
+	return i18n.T("lulu", "pt_notice", p.Lang, defaultPageTitle)
 }
 
 // DocumentTitle returns the document <title> (v11 list.twig title block):
@@ -170,7 +173,7 @@ func (p Page) EmptyTextOr() string {
 	if p.EmptyText != "" {
 		return p.EmptyText
 	}
-	return defaultEmptyText
+	return i18n.T("lulu", "page_empty", p.Lang, defaultEmptyText)
 }
 
 // Render executes the lulu verify template into w. Defaults are applied to a
@@ -181,10 +184,10 @@ func Render(w io.Writer, p Page) error {
 		p.Lang = defaultLang
 	}
 	if p.PageTitle == "" {
-		p.PageTitle = defaultPageTitle
+		p.PageTitle = i18n.T("lulu", "pt_notice", p.Lang, defaultPageTitle)
 	}
 	if p.EmptyText == "" {
-		p.EmptyText = defaultEmptyText
+		p.EmptyText = i18n.T("lulu", "page_empty", p.Lang, defaultEmptyText)
 	}
 	return verifyTmpl.Execute(w, p)
 }

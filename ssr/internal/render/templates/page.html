@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-Hans">
+<html lang="{{.Language.Lang}}">
 <head>
 <meta charset="utf-8">
 <title>{{.Title}}</title>
@@ -17,12 +17,12 @@
 {{end}}
 </ul>
 {{else}}
-<p>暂无内容</p>
+<p>{{t "social_empty" $.Language.Lang "暂无内容"}}</p>
 {{end}}
 </main>
 <nav class="pager">
-{{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}
-{{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">下一页</a>{{end}}
+{{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">{{t "string_prev" $.Language.Lang "上一页"}}</a>{{end}}
+{{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">{{t "string_next" $.Language.Lang "下一页"}}</a>{{end}}
 </nav>
 </body>
 </html>

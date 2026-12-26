@@ -58,9 +58,10 @@ type Snapshot struct {
 	TemplateActive string
 	// TemplateHTMLDir mirrors template.html_dir (default "html").
 	TemplateHTMLDir string
-	// Langs mirrors lang.enabled; empty means the single default language
-	// zh-Hans (resolve package's defaultLang).
-	Langs []string
+	// DefaultLang and Langs mirror lang.default and lang.enabled. Empty
+	// enabled lists select only the configured default (factory zh-Hans).
+	DefaultLang string
+	Langs       []string
 	// PageCache is the cachepolicy.Config resolved from page_cache scope.
 	PageCache cachepolicy.Config
 	// PopedomFilter mirrors content_list.popedom_filter.
@@ -100,6 +101,7 @@ func (l *Loader) Load(ctx context.Context) (Snapshot, error) {
 		SiteURL:         stringValue(values, "site", "url", ""),
 		TemplateActive:  stringValue(values, "template", "active", defaultTemplate),
 		TemplateHTMLDir: stringValue(values, "template", "html_dir", defaultHTMLDir),
+		DefaultLang:     stringValue(values, "lang", "default", "zh-Hans"),
 		Langs:           stringListValue(values, "lang", "enabled"),
 		PopedomFilter:   boolValue(values, "content_list", "popedom_filter", false),
 	}

@@ -53,12 +53,14 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed detail.html
 var detailFS embed.FS
 
-var detailTmpl = template.Must(template.ParseFS(detailFS, "detail.html"))
+var detailTmpl = template.Must(i18n.New("detail.html", "default").ParseFS(detailFS, "detail.html"))
 
 // DetailPage is the typed model for the default theme art detail first screen.
 // Every field that reaches the browser is escaped contextually by html/template.
@@ -195,13 +197,14 @@ func (a Art) LatestURL() string {
 
 // LatestLabel returns the 最近更新 chapter title: the last page's title, else
 // "第{page_total}章" (v11 `_last.title ?: '第' ~ _page_total ~ '章'`).
-func (a Art) LatestLabel() string {
+func (a Art) LatestLabel() string { return a.LatestIn("") }
+func (a Art) LatestIn(lang string) string {
 	if n := len(a.Pages); n > 0 {
 		if a.Pages[n-1].Title != "" {
 			return a.Pages[n-1].Title
 		}
 	}
-	return "第" + strconv.Itoa(a.PageTotal()) + "章"
+	return i18n.Chapter("default", lang, "", a.PageTotal())
 }
 
 // AuthorOr returns the author, falling back to 佚名 (v11

@@ -12,10 +12,10 @@
 <body>
 <div class="k-page k-page--book k-page--manga">
   <header class="k-page__bar">
-    <a class="k-page__back" href="/manga" aria-label="返回">
+    <a class="k-page__back" href="/manga" aria-label="{{t "page_back" $.Lang "返回"}}">
       <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
     </a>
-    <span class="k-page__bar-title">漫画详情</span>
+    <span class="k-page__bar-title">{{t "manga_detail" $.Lang "漫画详情"}}</span>
   </header>
 
   <div class="k-detail">
@@ -33,14 +33,14 @@
 
   {{if .Manga.HasChapters}}
   <div class="k-reader__start">
-    <a class="k-btn k-btn--primary" href="{{.Manga.ReadURL}}">开始阅读</a>
+    <a class="k-btn k-btn--primary" href="{{.Manga.ReadURL}}">{{t "read_start" $.Lang "开始阅读"}}</a>
   </div>
   {{$multi := .Manga.MultiSource}}
   {{range $src := .Manga.FilteredSources}}
   <section class="k-sec k-toc">
-    <div class="k-sec__head"><div><h2 class="k-sec__title">{{$src.TocTitle $multi}}</h2></div></div>
+    <div class="k-sec__head"><div><h2 class="k-sec__title">{{t "read_toc" $.Lang "目录"}}{{if and $multi $src.Name}} · {{$src.Name}}{{end}}</h2></div></div>
     <ol class="k-toc__list">
-      {{range $src.Chapters}}<li><a class="k-toc__item" href="{{$.Manga.ChapterURL $src.SID .NID}}">{{.Label}}</a></li>{{end}}
+      {{range $src.Chapters}}<li><a class="k-toc__item" href="{{$.Manga.ChapterURL $src.SID .NID}}">{{chapter $.Lang .Name .NID}}</a></li>{{end}}
     </ol>
   </section>
   {{end}}
@@ -48,9 +48,9 @@
 
   {{$rel := .Related}}{{if $rel}}
   <section class="k-sec">
-    <div class="k-sec__head"><div><h2 class="k-sec__title">相关结果</h2></div></div>
+    <div class="k-sec__head"><div><h2 class="k-sec__title">{{t "ais_related" $.Lang "相关结果"}}</h2></div></div>
     <div class="k-grid">
-      {{range $rel}}{{template "card" .}}{{end}}
+      {{range $rel}}{{template "card" (localizedCard . $.Lang)}}{{end}}
     </div>
   </section>
   {{end}}
@@ -63,8 +63,8 @@
     <span class="k-lcard__poster" style="aspect-ratio: 2 / 3; --k-cover-ratio: 2 / 3; height: auto;">
         {{if .Poster}}<img class="k-lcard__img" src="{{.Poster}}" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{else}}<img class="k-lcard__img" src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.DisplayName}}" loading="lazy" decoding="async">{{end}}
         {{if .HasLock}}<span class="k-lcard__locks">
-            {{if .HasVip}}<span class="k-lcard__lock k-lcard__lock--vip" title="会员专享"><span>VIP</span></span>{{end}}
-            {{if .CoinPrice}}<span class="k-lcard__lock k-lcard__lock--coins" title="需 {{.CoinPrice}} 金币"><span>{{.CoinPrice}}</span></span>{{end}}
+            {{if .HasVip}}<span class="k-lcard__lock k-lcard__lock--vip" title="{{t "card_vip_only" $.Lang "会员专享"}}"><span>VIP</span></span>{{end}}
+            {{if .CoinPrice}}<span class="k-lcard__lock k-lcard__lock--coins" title="{{formatCount "card_points_price" $.Lang .CoinPrice}}"><span>{{.CoinPrice}}</span></span>{{end}}
         </span>{{end}}
         {{if .Remarks}}<span class="k-lcard__badge">{{.Remarks}}</span>{{end}}
     </span>

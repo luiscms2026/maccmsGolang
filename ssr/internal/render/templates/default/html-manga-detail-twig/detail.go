@@ -56,6 +56,8 @@ import (
 	"html/template"
 	"io"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 // DefaultChapterURLFmt is the v11 factory url_rule.manga_chapter template
@@ -78,7 +80,7 @@ const DefaultPosterClass = "mac-poster--v"
 //go:embed detail.html
 var detailFS embed.FS
 
-var detailTmpl = template.Must(template.ParseFS(detailFS, "detail.html"))
+var detailTmpl = template.Must(i18n.New("detail.html", "default").ParseFS(detailFS, "detail.html"))
 
 // DetailPage is the typed model for the default theme manga detail first
 // screen. Every field that reaches the browser is escaped contextually by

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/pageapi"
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/render"
 )
@@ -62,10 +63,8 @@ func NewHandler(api *pageapi.Client, logger *slog.Logger, apiTimeout time.Durati
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// Static channel-icon assets (the five desktop <img src> the channel nav
-	// references) are served before any page resolve, so the first screen's
-	// icons resolve without a round-trip to the internal page API.
-	if serveChannelIcon(w, r) {
+	// Local dictionaries and channel icons require no internal API request.
+	if i18n.ServeAsset(w, r) || serveChannelIcon(w, r) {
 		return
 	}
 
@@ -83,38 +82,43 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), h.apiTimeout)
 	defer cancel()
 
+	// Only the error shell needs a path fallback when resolve is unavailable.
+	lang, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if !i18n.Supported(lang) {
+		lang = i18n.Default
+	}
 	resp, err := h.api.Resolve(ctx, req)
 	if err != nil {
 		h.logger.Error("resolve failed", "path", r.URL.Path, "err", err)
-		h.controlledError(w, http.StatusBadGateway, "页面暂时无法加载，请稍后重试")
+		h.controlledError(w, http.StatusBadGateway, lang, "页面暂时无法加载，请稍后重试")
 		return
 	}
 
 	switch resp.Kind {
 	case "redirect":
-		h.redirect(w, r, resp)
+		h.redirect(w, r, resp, lang)
 	case "hit":
 		h.replay(w, resp)
 	case "miss":
-		h.renderMiss(ctx, w, resp)
+		h.renderMiss(ctx, w, resp, lang)
 	case "reject":
 		status := resp.Status
 		if !validErrorStatus(status) {
 			status = http.StatusNotFound
 		}
-		http.Error(w, "请求被拒绝", status)
+		http.Error(w, i18n.T("default", "请求被拒绝", lang), status)
 	default:
-		h.controlledError(w, http.StatusBadGateway, "页面暂时无法加载，请稍后重试")
+		h.controlledError(w, http.StatusBadGateway, lang, "页面暂时无法加载，请稍后重试")
 	}
 }
 
-func (h *Handler) redirect(w http.ResponseWriter, r *http.Request, resp *pageapi.ResolveResponse) {
+func (h *Handler) redirect(w http.ResponseWriter, r *http.Request, resp *pageapi.ResolveResponse, lang string) {
 	status := resp.Status
 	if status < 300 || status > 399 {
 		status = http.StatusFound
 	}
 	if resp.Location == "" {
-		h.controlledError(w, http.StatusBadGateway, "页面跳转信息不完整")
+		h.controlledError(w, http.StatusBadGateway, lang, "页面跳转信息不完整")
 		return
 	}
 	http.Redirect(w, r, resp.Location, status)
@@ -146,20 +150,23 @@ func validErrorStatus(code int) bool {
 	return code >= 400 && code <= 599
 }
 
-func (h *Handler) renderMiss(ctx context.Context, w http.ResponseWriter, resp *pageapi.ResolveResponse) {
+func (h *Handler) renderMiss(ctx context.Context, w http.ResponseWriter, resp *pageapi.ResolveResponse, lang string) {
 	if resp.Page == nil {
-		h.controlledError(w, http.StatusBadGateway, "页面数据不完整")
+		h.controlledError(w, http.StatusBadGateway, lang, "页面数据不完整")
 		return
+	}
+	if resp.Page.Language != nil {
+		lang = resp.Page.Language.Normalize().Lang
 	}
 
 	var buf bytes.Buffer
 	if err := render.Render(&buf, *resp.Page); err != nil {
 		h.logger.Error("render failed", "template", resp.Page.Template, "err", err)
 		if errors.Is(err, render.ErrUnknownTemplate) {
-			h.controlledError(w, http.StatusBadGateway, "模板不可用")
+			h.controlledError(w, http.StatusBadGateway, lang, "模板不可用")
 			return
 		}
-		h.controlledError(w, http.StatusInternalServerError, "页面渲染失败，请稍后重试")
+		h.controlledError(w, http.StatusInternalServerError, lang, "页面渲染失败，请稍后重试")
 		return
 	}
 
@@ -178,15 +185,21 @@ func (h *Handler) renderMiss(ctx context.Context, w http.ResponseWriter, resp *p
 
 // controlledError writes a generic error page: no stack, no upstream body, only
 // a stable message and a trace id for correlation.
-func (h *Handler) controlledError(w http.ResponseWriter, status int, message string) {
+func (h *Handler) controlledError(w http.ResponseWriter, status int, lang, message string) {
+	if lang != i18n.Default {
+		message = i18n.T("default", "页面暂时无法加载，请稍后重试", lang)
+	}
 	traceID := newTraceID()
 	w.Header().Set("X-Trace-Id", traceID)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = errorTemplate.Execute(w, map[string]string{
-		"Status":  strconv.Itoa(status),
-		"Message": message,
-		"TraceID": traceID,
+		"Status":     strconv.Itoa(status),
+		"Lang":       lang,
+		"Title":      i18n.T("default", "出错了", lang),
+		"TraceLabel": i18n.T("default", "追踪号：", lang),
+		"Message":    message,
+		"TraceID":    traceID,
 	})
 }
 
@@ -199,7 +212,7 @@ func newTraceID() string {
 }
 
 var errorTemplate = template.Must(template.New("error").Parse(`<!DOCTYPE html>
-<html lang="zh-Hans">
-<head><meta charset="utf-8"><title>出错了</title></head>
-<body><h1>出错了</h1><p>{{.Message}}</p><p>追踪号：{{.TraceID}}</p></body>
+<html lang="{{.Lang}}">
+<head><meta charset="utf-8"><title>{{.Title}}</title></head>
+<body><h1>{{.Title}}</h1><p>{{.Message}}</p><p>{{.TraceLabel}}{{.TraceID}}</p></body>
 </html>`))

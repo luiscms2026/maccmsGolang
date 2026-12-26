@@ -259,11 +259,20 @@ func (r *Resolver) buildListPage(site *resolve.Site, lang string, data resolve.A
 	} else {
 		title = "演员" // v11 pt_actor
 	}
+	keys, desc := r.meta.ActorKeyOrDefault(), r.meta.ActorDesOrDefault()
+	// Only configured SEO is content. The renderer owns translated factory
+	// labels, including the default theme's actor index title.
+	if lang != "" && lang != defaultLangTag {
+		title, keys, desc = "", r.meta.ActorKey, r.meta.ActorDes
+		if r.theme(site) == "default" {
+			title = r.meta.ActorName
+		}
+	}
 	return &resolve.Page{
 		Template:    r.theme(site) + "/actor/index",
 		Title:       title,
-		Keywords:    r.meta.ActorKeyOrDefault(),
-		Description: r.meta.ActorDesOrDefault(),
+		Keywords:    keys,
+		Description: desc,
 		Canonical:   r.canonicalFor(lang, data),
 		Data:        resolve.PageData{Actors: &data},
 	}

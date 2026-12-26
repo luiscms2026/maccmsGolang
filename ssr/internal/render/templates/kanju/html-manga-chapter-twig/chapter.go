@@ -57,6 +57,8 @@ import (
 	"html/template"
 	"io"
 	"strconv"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed chapter.html
@@ -65,7 +67,7 @@ var chapterFS embed.FS
 // chapterTmpl parses the embedded template with the helper the v11 chapter
 // template needs that html/template does not provide natively: a bounded
 // integer add for the 1-based loop.index used in the page image alt text.
-var chapterTmpl = template.Must(template.New("chapter.html").Funcs(template.FuncMap{
+var chapterTmpl = template.Must(i18n.New("chapter.html", "kanju").Funcs(template.FuncMap{
 	// add turns the 0-based range index into the v11 loop.index (1-based)
 	// position for the page image alt text (`{{ _ctitle }} {{ loop.index }}`).
 	"add": func(a, b int) int { return a + b },
@@ -181,7 +183,9 @@ func (c Chapter) Title() string {
 }
 
 // ChapterTitle returns the current chapter display title (v11 `_ctitle`).
-func (p ChapterPage) ChapterTitle() string { return p.Chapter.Title() }
+func (p ChapterPage) ChapterTitle() string {
+	return i18n.Chapter("kanju", p.Lang, p.Chapter.Name, p.Chapter.NIDOr())
+}
 
 // DocTitle returns the document <title>: the v11 title block
 // `{{ _ctitle }} - {{ _m.name }} - {{ site.name }}` joined with literal " - "

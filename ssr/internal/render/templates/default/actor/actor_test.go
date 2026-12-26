@@ -93,7 +93,7 @@ func TestRenderIndexBaseFromCanonical(t *testing.T) {
 	en.Data.Actors.Items = []page.ActorCard{{ID: 1, Name: "张三", URL: "/en/actor/1.html"}}
 
 	got := renderIndex(t, en)
-	if !strings.Contains(got, `<a href="/en/actor?page=2">下一页</a>`) {
+	if !strings.Contains(got, `<a href="/en/actor?page=2">Next</a>`) || strings.Contains(got, `>下一页</a>`) {
 		t.Errorf("language-prefixed base not preserved in pager links:\n%s", got)
 	}
 }

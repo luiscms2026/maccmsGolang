@@ -62,6 +62,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed read.html
@@ -70,7 +72,7 @@ var readFS embed.FS
 // readTmpl parses the embedded template; ParseFS names it by its base name
 // ("read.html"), the name the shared renderer must dispatch to once the embed
 // glob includes templates/kanju/html-art-read-twig/*.
-var readTmpl = template.Must(template.ParseFS(readFS, "read.html"))
+var readTmpl = template.Must(i18n.New("read.html", "kanju").ParseFS(readFS, "read.html"))
 
 // Defaults mirroring the v11 factory configuration (zh-Hans first).
 const (
@@ -237,7 +239,9 @@ func (r ReadPage) TitleOr() string {
 
 // PageTitleOr returns the chapter title used by the page (delegates to
 // ReadPage.TitleOr).
-func (p Page) PageTitleOr() string { return p.ReadPage.TitleOr() }
+func (p Page) PageTitleOr() string {
+	return i18n.Chapter("kanju", p.Lang, p.ReadPage.Title, p.ReadPage.PageOr())
+}
 
 // DocTitle returns the document <title>: `{chapter title} - {art name} -
 // {site name}` (v11 title block). The name/site parts are always joined with
@@ -318,7 +322,7 @@ func (p Page) UnlockPointsText() string {
 	if p.Art.Purchase.Points <= 0 {
 		return ""
 	}
-	return fmt.Sprintf(DefaultUnlockPointsFmt, p.Art.Purchase.Points)
+	return i18n.Count("kanju", "unlock_points", p.Lang, p.Art.Purchase.Points)
 }
 
 // DefaultArtURL returns the factory-default url_rule.art address:

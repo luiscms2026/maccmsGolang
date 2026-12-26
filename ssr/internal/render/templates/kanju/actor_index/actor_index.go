@@ -46,12 +46,14 @@ import (
 	"html/template"
 	"io"
 	"strconv"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed index.html
 var templatesFS embed.FS
 
-var tmpl = template.Must(template.ParseFS(templatesFS, "index.html"))
+var tmpl = template.Must(i18n.New("index.html", "kanju").ParseFS(templatesFS, "index.html"))
 
 // Defaults mirroring the v11 factory configuration (zh-Hans first).
 const (
@@ -77,6 +79,7 @@ const (
 // alternates), the card items and the pagination are produced by the internal
 // page API before rendering (the SSR process never talks to business storage).
 type Page struct {
+	Routing *i18n.Routing `json:"-"`
 	// SiteName is the site name appended after the page title in <title>
 	// (v11: `{{ _title }} - {{ site.name }}`).
 	SiteName string `json:"site_name,omitempty"`
@@ -167,7 +170,7 @@ func (p Page) TitleOr() string {
 	if p.Title != "" {
 		return p.Title
 	}
-	return DefaultTitle
+	return i18n.T("kanju", "pt_actor", p.Lang, DefaultTitle)
 }
 
 // LangOr returns Lang, falling back to DefaultLang.
@@ -181,8 +184,8 @@ func (p Page) LangOr() string {
 // HomeHref returns the back/home link target, language-prefixed for a
 // non-default language (v11 LangPrefixedLinks: /en/... stays on /en/).
 func (p Page) HomeHref() string {
-	if l := p.LangOr(); l != DefaultLang {
-		return "/" + l
+	if prefix := p.Routing.Prefix(p.Lang); prefix != "" {
+		return prefix
 	}
 	return "/"
 }
@@ -192,7 +195,7 @@ func (p Page) EmptyTextOr() string {
 	if p.EmptyText != "" {
 		return p.EmptyText
 	}
-	return DefaultEmptyText
+	return i18n.T("kanju", "page_empty", p.Lang, DefaultEmptyText)
 }
 
 // DocumentTitle returns the <title> text: "{{title}} - {{site.name}}" (v11

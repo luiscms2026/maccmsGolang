@@ -21,34 +21,34 @@
 {{else}}
 <div id="manga_play_page">
   <header class="manga-reader-top">
-    <a class="back" href="{{.MangaDetailURL}}" title="返回详情" data-title="art_read_back_detail" id="mangaBackBtn">
+    <a class="back" href="{{.MangaDetailURL}}" title="{{t "art_read_back_detail" $.LangOr "返回详情"}}" data-title="art_read_back_detail" id="mangaBackBtn">
       <i class="iconfont">&#xe625;</i>
     </a>
     <div class="title-wrap">
       <div class="title">{{.Chapter.Name}}</div>
-      <div class="ep">{{.Manga.Name}} <span data-lang="ui_6326051add">· 共</span>{{.EpTotal}}<span data-lang="ui_65abb08852">话</span></div>
+      <div class="ep">{{.Manga.Name}} <span data-lang="ui_6326051add">{{t "ui_6326051add" $.LangOr "· 共"}}</span>{{.EpTotal}}<span data-lang="ui_65abb08852">{{t "ui_65abb08852" $.LangOr "话"}}</span></div>
     </div>
-    <a class="share-btn open-share" href="#" title="分享" data-title="string_vod_share" data-share-mid="12" data-share-rid="{{.Manga.ID}}" role="button">
+    <a class="share-btn open-share" href="#" title="{{t "string_vod_share" $.LangOr "分享"}}" data-title="string_vod_share" data-share-mid="12" data-share-rid="{{.Manga.ID}}" role="button">
       <i class="iconfont">&#xe615;</i>
     </a>
   </header>
 
   <aside class="manga-catalog" id="mangaCatalog" aria-hidden="true">
     <div class="manga-catalog-mask" data-close="1"></div>
-    <div class="manga-catalog-panel" role="dialog" aria-modal="true" aria-label="目录" data-aria-label="art_read_toc">
+    <div class="manga-catalog-panel" role="dialog" aria-modal="true" aria-label="{{t "art_read_toc" $.LangOr "目录"}}" data-aria-label="art_read_toc">
       <div class="manga-catalog-header">
         <div class="manga-catalog-title">
-          <div class="t1"><span data-lang="art_read_toc">目录</span></div>
-          <div class="t2">{{.Manga.Name}} <span data-lang="ui_6326051add">· 共</span>{{.EpTotal}}<span data-lang="ui_65abb08852">话</span></div>
+          <div class="t1"><span data-lang="art_read_toc">{{t "art_read_toc" $.LangOr "目录"}}</span></div>
+          <div class="t2">{{.Manga.Name}} <span data-lang="ui_6326051add">{{t "ui_6326051add" $.LangOr "· 共"}}</span>{{.EpTotal}}<span data-lang="ui_65abb08852">{{t "ui_65abb08852" $.LangOr "话"}}</span></div>
         </div>
-        <button type="button" class="manga-catalog-close" data-close="1" aria-label="关闭" data-aria-label="string_close">×</button>
+        <button type="button" class="manga-catalog-close" data-close="1" aria-label="{{t "string_close" $.LangOr "关闭"}}" data-aria-label="string_close">×</button>
       </div>
       <div class="manga-catalog-list">
         {{range $ch := .CatalogChapters}}
         <a class="manga-catalog-item{{if $.IsActiveChapter $ch}} active{{end}}" href="{{$.CatalogChapterURL $ch}}">
           <span class="c-no">{{$ch.Nid}}</span>
-          <span class="c-title">{{$ch.Name}}</span>
-          {{if $.IsActiveChapter $ch}}<span data-lang="string_now" class="c-now">当前</span>{{end}}
+          <span class="c-title">{{chapter $.LangOr $ch.Name $ch.Nid}}</span>
+          {{if $.IsActiveChapter $ch}}<span data-lang="string_now" class="c-now">{{t "string_now" $.LangOr "当前"}}</span>{{end}}
         </a>
         {{end}}
       </div>
@@ -65,21 +65,21 @@
               <img class="popedom-upgrade-gate__icon-img popedom-upgrade-gate__icon-img--light" src="/theme/default/images/home/popedom-upgrade@2x.png" alt="" width="88" height="88" decoding="async" />
               <img class="popedom-upgrade-gate__icon-img popedom-upgrade-gate__icon-img--dark" src="/theme/default/images/home/popedom-upgrade@2x-balck.png" alt="" width="88" height="88" decoding="async" />
             </div>
-            <p data-lang="ui_2a94f39fce" class="popedom-upgrade-title">这部分内容需要会员才能观看哦～</p>
-            <p data-lang="ui_03c15ccbd2" class="popedom-upgrade-subtitle">开通会员即可畅享全部精彩内容，感谢您的支持</p>
+            <p data-lang="ui_2a94f39fce" class="popedom-upgrade-title">{{t "ui_2a94f39fce" $.LangOr "这部分内容需要会员才能观看哦～"}}</p>
+            <p data-lang="ui_03c15ccbd2" class="popedom-upgrade-subtitle">{{t "ui_03c15ccbd2" $.LangOr "开通会员即可畅享全部精彩内容，感谢您的支持"}}</p>
             <div class="popedom-upgrade-hints">
               {{if .HasBuy}}
-              <p class="popedom-upgrade-hint-line"><span data-lang="ui_690d4677b9">可选选择金币单次购买（</span>{{.GatePoints}}<span data-lang="ui_903f2a1a00">金币）</span></p>
-              <p data-lang="ui_32c10178c3" class="popedom-upgrade-hint-line">或升级会员畅看全站内容</p>
+              <p class="popedom-upgrade-hint-line"><span data-lang="ui_690d4677b9">{{t "ui_690d4677b9" $.LangOr "可选选择金币单次购买（"}}</span>{{.GatePoints}}<span data-lang="ui_903f2a1a00">{{t "ui_903f2a1a00" $.LangOr "金币）"}}</span></p>
+              <p data-lang="ui_32c10178c3" class="popedom-upgrade-hint-line">{{t "ui_32c10178c3" $.LangOr "或升级会员畅看全站内容"}}</p>
               {{else}}
-              <p data-lang="ui_2f5fde1f7c" class="popedom-upgrade-hint-line">本内容需会员观看，请升级会员后即可观看</p>
+              <p data-lang="ui_2f5fde1f7c" class="popedom-upgrade-hint-line">{{t "ui_2f5fde1f7c" $.LangOr "本内容需会员观看，请升级会员后即可观看"}}</p>
               {{end}}
             </div>
             <div class="popedom-upgrade-actions">
               {{if .HasBuy}}
-              <a class="qrgm js-popedom-buy-btn" href="/user/index" data-lang="play_qrgm" data-points="{{.GatePoints}}">确认购买</a>
+              <a class="qrgm js-popedom-buy-btn" href="/user/index" data-lang="play_qrgm" data-points="{{.GatePoints}}">{{t "play_qrgm" $.LangOr "确认购买"}}</a>
               {{end}}
-              <a class="mscz js-popedom-upgrade-btn" href="/user/upgrade" data-lang="user_upgrade">升级会员</a>
+              <a class="mscz js-popedom-upgrade-btn" href="/user/upgrade" data-lang="user_upgrade">{{t "user_upgrade" $.LangOr "升级会员"}}</a>
             </div>
           </div>
         </div>
@@ -87,11 +87,11 @@
       {{else if .HasPages}}
         {{range $i, $p := .Chapter.Pages}}
         <div class="manga-page">
-          <img class="lazyload" src="{{$.LazySrc}}" data-original="{{$p}}" alt="{{$.Chapter.Name}} 第 {{$.PageN $i}} 页" data-alt="manga_page_alt" data-lang-vars="{{$.PageAltJSON ($.PageN $i)}}">
+          <img class="lazyload" src="{{$.LazySrc}}" data-original="{{$p}}" alt="{{pageAlt $.LangOr $.Chapter.Name ($.PageN $i)}}" data-alt="manga_page_alt" data-lang-vars="{{$.PageAltJSON ($.PageN $i)}}">
         </div>
         {{end}}
       {{else}}
-      <div class="manga-empty-tip"><span data-lang="manga_empty_tip">本话暂无图片</span></div>
+      <div class="manga-empty-tip"><span data-lang="manga_empty_tip">{{t "manga_empty_tip" $.LangOr "本话暂无图片"}}</span></div>
       {{end}}
     </div>
   </div>
@@ -99,37 +99,37 @@
   <nav class="manga-reader-bar">
     <a class="bar-item" href="{{.MangaDetailURL}}">
       <i class="iconfont icon">&#xe62f;</i>
-      <span data-lang="art_read_detail">详情</span>
+      <span data-lang="art_read_detail">{{t "art_read_detail" $.LangOr "详情"}}</span>
     </a>
     {{if .HasPrev}}
     <a class="bar-item primary" href="{{.PrevURL}}">
       <span class="circle"><i class="iconfont">&#xe626;</i></span>
-      <span data-lang="art_read_prev_chapter">上一章</span>
+      <span data-lang="art_read_prev_chapter">{{t "art_read_prev_chapter" $.LangOr "上一章"}}</span>
     </a>
     {{else}}
     <span class="bar-item primary disabled">
       <span class="circle"><i class="iconfont">&#xe626;</i></span>
-      <span data-lang="art_read_prev_chapter">上一章</span>
+      <span data-lang="art_read_prev_chapter">{{t "art_read_prev_chapter" $.LangOr "上一章"}}</span>
     </span>
     {{end}}
     {{if .HasNext}}
     <a class="bar-item primary" href="{{.NextURL}}">
       <span class="circle"><i class="iconfont">&#xe62c;</i></span>
-      <span data-lang="art_read_next_chapter">下一章</span>
+      <span data-lang="art_read_next_chapter">{{t "art_read_next_chapter" $.LangOr "下一章"}}</span>
     </a>
     {{else}}
     <span class="bar-item primary disabled">
       <span class="circle"><i class="iconfont">&#xe62c;</i></span>
-      <span data-lang="art_read_next_chapter">下一章</span>
+      <span data-lang="art_read_next_chapter">{{t "art_read_next_chapter" $.LangOr "下一章"}}</span>
     </span>
     {{end}}
     <a class="bar-item" href="#" data-id="{{.Manga.ID}}" data-type="manga" role="button">
       <i class="iconfont icon">&#xe629;</i>
-      <span data-lang="string_fav">收藏</span>
+      <span data-lang="string_fav">{{t "string_fav" $.LangOr "收藏"}}</span>
     </a>
-    <span class="bar-item" id="catalogToggleBar" role="button" tabindex="0" title="目录" data-title="art_read_toc">
+    <span class="bar-item" id="catalogToggleBar" role="button" tabindex="0" title="{{t "art_read_toc" $.LangOr "目录"}}" data-title="art_read_toc">
       <i class="icon manga-toc-ico" aria-hidden="true"></i>
-      <span data-lang="art_read_toc">目录</span>
+      <span data-lang="art_read_toc">{{t "art_read_toc" $.LangOr "目录"}}</span>
     </span>
   </nav>
 </div>

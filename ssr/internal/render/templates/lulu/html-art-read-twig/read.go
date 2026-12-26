@@ -84,6 +84,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed read.html
@@ -96,7 +98,7 @@ var readFS embed.FS
 // bounded integer add for the 1-based chapter-number fallback, the two-digit
 // zero-padding v11 applies to chapter numbers below 10, and the lulu inline
 // SVG icon renderer (widget/icon.twig).
-var readTmpl = template.Must(template.New("read.html").Funcs(template.FuncMap{
+var readTmpl = template.Must(i18n.New("read.html", "lulu").Funcs(template.FuncMap{
 	"add":     func(a, b int) int { return a + b },
 	"pad":     padChapter,
 	"svgIcon": svgIcon,
@@ -243,7 +245,7 @@ func (p ReadPage) ChapterLabel() string {
 	if n < 1 {
 		n = 1
 	}
-	return "第" + strconv.Itoa(n) + "章"
+	return i18n.Chapter("lulu", p.Lang, "", n)
 }
 
 // DocTitle returns the document <title> (v11
@@ -328,9 +330,9 @@ func (p ReadPage) GateIconSize() int {
 // points price when positive, else the member-only notice.
 func (p ReadPage) GateHint() string {
 	if p.HasPoints() {
-		return "单次购买需 " + strconv.FormatInt(p.Art.Purchase.Points, 10) + " 积分"
+		return i18n.Count("lulu", "unlock_points", p.Lang, p.Art.Purchase.Points)
 	}
-	return "会员专享"
+	return i18n.T("lulu", "card_vip_only", p.Lang, "会员专享")
 }
 
 // DetailURL returns the back-to-detail link target: Art.URL when pre-resolved,

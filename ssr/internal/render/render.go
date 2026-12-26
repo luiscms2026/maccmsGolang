@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"strings"
 
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 	defaultactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/actor"
 	defaultverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-public-verify-twig"
@@ -27,13 +29,65 @@ var templatesFS embed.FS
 // ErrUnknownTemplate reports a template name that is not in the trusted set.
 var ErrUnknownTemplate = errors.New("unknown template")
 
-var templates = template.Must(template.ParseFS(templatesFS, "templates/*.html"))
+var templates = template.Must(i18n.New("pages", "default").ParseFS(templatesFS, "templates/*.html"))
 
 // Render executes the model's template into w. Actor pages (template
 // <theme>/actor/{index,detail}) are dispatched to the per-theme actor adapter
 // entry points (RenderIndex/RenderDetail); every other template must match an
 // embedded templates/*.html file.
 func Render(w io.Writer, m page.Model) error {
+	// Models predating the routing contract keep their script-free shell
+	// when no alternate language is requested. Production always sends it.
+	legacy := m.Language == nil
+	r := i18n.Routing{}
+	if m.Language != nil {
+		r = *m.Language
+	} else if a := m.Data.Actors; a != nil {
+		r.Lang = a.Lang
+		r.Routed = a.Lang != ""
+	} else if v := m.Data.Verify; v != nil {
+		r.Lang = v.Lang
+		r.Routed = v.Lang != ""
+	}
+	if theme, _, ok := strings.Cut(m.Template, "/"); ok {
+		r.Theme = theme
+	}
+	r = r.Normalize()
+	m.Language = &r
+	if m.Data.ChannelNav != "" {
+		m.Data.ChannelNav = i18n.ChannelNav(m.Data.ChannelNav, r.Lang)
+	}
+	if a := m.Data.Actors; a != nil {
+		copyActor := *a
+		copyActor.Lang = r.Lang
+		m.Data.Actors = &copyActor
+		if strings.HasSuffix(m.Template, "/actor/index") && r.Lang != i18n.Default {
+			if m.Title == "" || legacy && (m.Title == "演员" || m.Title == "演员首页") {
+				m.Title = i18n.T(r.Theme, "pt_actor", r.Lang)
+			}
+			if m.Description == "" {
+				m.Description = m.Title
+			}
+			if m.Keywords == "" {
+				m.Keywords = m.Title
+			}
+		}
+	}
+	if m.Data.Verify == nil && strings.HasSuffix(m.Template, "/public/verify") {
+		m.Data.Verify = &page.VerifyData{}
+	}
+	if v := m.Data.Verify; v != nil {
+		copyVerify := *v
+		copyVerify.Lang = r.Lang
+		m.Data.Verify = &copyVerify
+	}
+	if legacy && r.Lang == i18n.Default {
+		return renderPage(w, m)
+	}
+	return i18n.Document(w, r, func(out io.Writer) error { return renderPage(out, m) })
+}
+
+func renderPage(w io.Writer, m page.Model) error {
 	switch m.Template {
 	case "default/actor/index":
 		return defaultactor.RenderIndex(w, m)
@@ -84,6 +138,7 @@ func renderKanjuVerify(w io.Writer, m page.Model) error {
 		v = &page.VerifyData{}
 	}
 	return kanjuverify.Render(w, kanjuverify.Page{
+		Routing:  m.Language,
 		SiteName: v.SiteName,
 		Lang:     v.Lang,
 		Title:    v.Title,
@@ -98,6 +153,7 @@ func renderLuluVerify(w io.Writer, m page.Model) error {
 		v = &page.VerifyData{}
 	}
 	return luluverify.Render(w, luluverify.Page{
+		Routing:   m.Language,
 		SiteName:  v.SiteName,
 		Lang:      v.Lang,
 		Title:     v.Title,

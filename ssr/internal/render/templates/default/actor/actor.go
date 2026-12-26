@@ -62,7 +62,12 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		return ErrMissingActorData
 	}
 
+	base := indexBase(m.Canonical, a.Lang)
+	if m.Language != nil && m.Canonical == "" {
+		base = m.Language.Prefix(a.Lang) + defaultActorBase
+	}
 	p := actorindex.Page{
+		Routing:     m.Language,
 		SiteName:    a.SiteName,
 		Title:       m.Title,
 		Keywords:    firstNonEmpty(m.Keywords, a.Keywords),
@@ -70,9 +75,9 @@ func RenderIndex(w io.Writer, m page.Model) error {
 		Canonical:   m.Canonical,
 		Robots:      m.Robots,
 		Lang:        a.Lang,
-		Base:        indexBase(m.Canonical, a.Lang),
+		Base:        base,
 		Query:       a.ListQuery,
-		Items:       indexItems(a.Items, indexBase(m.Canonical, a.Lang)),
+		Items:       indexItems(a.Items, base),
 		Pager: actorindex.Pager{
 			Page:       a.Pagination.Page,
 			TotalPages: a.Pagination.TotalPages,

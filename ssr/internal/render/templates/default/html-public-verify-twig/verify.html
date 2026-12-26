@@ -50,7 +50,7 @@
   img.addEventListener('click', refresh);
   document.getElementById('verify_form').addEventListener('submit', function () {
     var code = document.getElementById('verify_code').value.replace(/^\s+|\s+$/g, '');
-    if (!code) { fail('请输入验证码'); return; }
+    if (!code) { fail('{{t "verify_empty" $.Lang "请输入验证码"}}'); return; }
     window.fetch('/api/verify/check', {
       method: 'POST',
       credentials: 'same-origin',
@@ -59,13 +59,13 @@
     })
       .then(function (r) { return r.json(); })
       .then(function (body) {
-        if (!body || body.status !== 'ok' || !body.data || !body.data.token) { fail('验证码错误'); return; }
+        if (!body || body.status !== 'ok' || !body.data || !body.data.token) { fail('{{t "verify_err" $.Lang "验证码错误"}}'); return; }
         document.cookie = box.getAttribute('data-verify-cookie') + '=' + encodeURIComponent(body.data.token)
           + '; path=/; max-age=' + (parseInt(body.data.expires_in, 10) || 0) + '; SameSite=Lax'
           + (location.protocol === 'https:' ? '; Secure' : '');
         location.reload();
       })
-      .catch(function () { fail('验证失败，请重试'); });
+      .catch(function () { fail('{{t "verify_fail" $.Lang "验证失败，请重试"}}'); });
   });
   refresh();
 })();

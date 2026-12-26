@@ -15,11 +15,11 @@
 <header class="lulu-novel-compact" data-mode="detail" role="banner">
   <div class="lulu-novel-compact__inner">
     <div class="lulu-novel-compact__bar">
-      <a class="lulu-novel-compact__btn is-back" href="{{or .BackHref "/manga"}}" aria-label="返回上一层" title="返回上一层">‹</a>
-      <strong class="lulu-novel-compact__title">作品详情</strong>
+      <a class="lulu-novel-compact__btn is-back" href="{{or .BackHref "/manga"}}" aria-label="{{t "返回上一层" $.Lang "返回上一层"}}" title="{{t "返回上一层" $.Lang "返回上一层"}}">‹</a>
+      <strong class="lulu-novel-compact__title">{{t "作品详情" $.Lang "作品详情"}}</strong>
       <div class="lulu-novel-compact__actions">
-        <a class="lulu-novel-compact__btn" href="/search" aria-label="搜索" title="搜索">搜索</a>
-        <button class="lulu-novel-compact__btn" type="button" aria-label="系统分享" title="分享">分享</button>
+        <a class="lulu-novel-compact__btn" href="/search" aria-label="{{t "search_btn" $.Lang "搜索"}}" title="{{t "search_btn" $.Lang "搜索"}}">{{t "search_btn" $.Lang "搜索"}}</a>
+        <button class="lulu-novel-compact__btn" type="button" aria-label="{{t "系统分享" $.Lang "系统分享"}}" title="{{t "rail_share" $.Lang "分享"}}">{{t "rail_share" $.Lang "分享"}}</button>
       </div>
     </div>
   </div>
@@ -32,48 +32,48 @@
       <div class="novel-detail-page__cover">
         {{if .Manga.Cover}}
         <span class="vv-image vv-image--loaded" data-state="loaded">
-          <img class="vv-image__element" src="{{.Manga.Cover}}" alt="{{.Manga.DisplayName}}" loading="eager" decoding="async" style="object-fit: cover;">
+          <img class="vv-image__element" src="{{.Manga.Cover}}" alt="{{or .Manga.Name (t "未命名漫画" $.Lang)}}" loading="eager" decoding="async" style="object-fit: cover;">
         </span>
         {{else}}
-        <span class="novel-detail-page__cover-placeholder" role="img" aria-label="{{.Manga.DisplayName}}">暂无封面</span>
+        <span class="novel-detail-page__cover-placeholder" role="img" aria-label="{{or .Manga.Name (t "未命名漫画" $.Lang)}}">{{t "暂无封面" $.Lang "暂无封面"}}</span>
         {{end}}
       </div>
       <div class="novel-detail-page__summary">
-        <p class="novel-detail-page__eyebrow">漫画详情</p>
-        <h1>{{.Manga.DisplayName}}</h1>
-        <div class="novel-detail-page__badges" aria-label="作品信息">
-          <span>漫画</span>
+        <p class="novel-detail-page__eyebrow">{{t "manga_detail" $.Lang "漫画详情"}}</p>
+        <h1>{{or .Manga.Name (t "未命名漫画" $.Lang)}}</h1>
+        <div class="novel-detail-page__badges" aria-label="{{t "作品信息" $.Lang "作品信息"}}">
+          <span>{{t "pt_manga" $.Lang "漫画"}}</span>
           {{if .Manga.Remarks}}<span>{{.Manga.Remarks}}</span>{{end}}
         </div>
         <dl class="novel-detail-page__metadata">
           {{if .Manga.AuthorName}}
           <div>
-            <dt>作者</dt>
+            <dt>{{t "default:string_art_author" $.Lang "作者"}}</dt>
             <dd title="{{.Manga.AuthorName}}">{{.Manga.AuthorName}}</dd>
           </div>
           {{end}}
           {{if .Manga.LatestTitle}}
           <div>
-            <dt>最新章节</dt>
+            <dt>{{t "最新章节" $.Lang "最新章节"}}</dt>
             <dd title="{{.Manga.LatestTitle}}">{{.Manga.LatestTitle}}</dd>
           </div>
           {{end}}
           {{if .Manga.UpdatedAt}}
           <div>
-            <dt>更新时间</dt>
+            <dt>{{t "default:website_gxsj" $.Lang "更新时间"}}</dt>
             <dd>{{.Manga.UpdatedAt}}</dd>
           </div>
           {{end}}
           <div>
-            <dt>浏览</dt>
+            <dt>{{t "default:string_topic_feed_views" $.Lang "浏览"}}</dt>
             <dd data-mac-hits="hits" data-mac-hits-mid="12" data-mac-hits-id="{{.Manga.ID}}">{{.Manga.Hits}}</dd>
           </div>
         </dl>
-        <p class="novel-detail-page__intro{{if not .Manga.Intro}} is-empty{{end}}">{{if .Manga.Intro}}{{.Manga.Intro}}{{else}}暂无简介{{end}}</p>
+        <p class="novel-detail-page__intro{{if not .Manga.Intro}} is-empty{{end}}">{{if .Manga.Intro}}{{.Manga.Intro}}{{else}}{{t "watch_blurb_empty" $.Lang "暂无简介"}}{{end}}</p>
         {{if .Manga.ReadHref}}
-        <a class="novel-detail-page__primary-action" href="{{.Manga.ReadHref}}">开始阅读</a>
+        <a class="novel-detail-page__primary-action" href="{{.Manga.ReadHref}}">{{t "read_start" $.Lang "开始阅读"}}</a>
         {{else}}
-        <span class="novel-detail-page__primary-action is-disabled" aria-disabled="true">开始阅读</span>
+        <span class="novel-detail-page__primary-action is-disabled" aria-disabled="true">{{t "read_start" $.Lang "开始阅读"}}</span>
         {{end}}
       </div>
     </section>
@@ -85,11 +85,11 @@
     <section class="vv-section-layout novel-detail-page__directory" data-divided="false" aria-labelledby="manga-dir-title-{{$idx}}" style="--vv-section-layout-gap: 14px; --vv-section-layout-header-gap: 4px;">
       <header class="vv-section-layout__header">
         <div class="vv-section-layout__heading">
-          <div class="vv-section-layout__eyebrow">目录</div>
-          <h2 id="manga-dir-title-{{$idx}}" class="vv-section-layout__title">{{$.Manga.DirectoryTitle $src}}</h2>
+          <div class="vv-section-layout__eyebrow">{{t "read_toc" $.Lang "目录"}}</div>
+          <h2 id="manga-dir-title-{{$idx}}" class="vv-section-layout__title">{{if and (gt (len $.Manga.Sources) 1) $src.Name}}{{$src.Name}}{{else}}{{t "全部章节" $.Lang}}{{end}}</h2>
         </div>
         <div class="vv-section-layout__actions">
-          <span class="novel-detail-page__chapter-count">{{len $src.Chapters}} / {{len $src.Chapters}} 话</span>
+          <span class="novel-detail-page__chapter-count">{{len $src.Chapters}} / {{len $src.Chapters}} {{t "default:ui_65abb08852" $.Lang "话"}}</span>
         </div>
       </header>
       <div class="vv-section-layout__content">
@@ -99,7 +99,7 @@
           {{$n := $ch.Number $cix}}
           <a class="novel-detail-page__chapter" href="{{$.Manga.ChapterHref $src.SID $n}}">
             <span>{{pad $cix}}</span>
-            <strong>{{$ch.Title $n}}</strong>
+            <strong>{{chapter $.Lang $ch.Name $n}}</strong>
           </a>
           {{end}}
         </div>
@@ -108,7 +108,7 @@
     {{end}}
     {{else}}
     <section class="vv-section-layout novel-detail-page__directory" data-divided="false">
-      <p class="novel-detail-page__empty-directory" role="status">暂无章节</p>
+      <p class="novel-detail-page__empty-directory" role="status">{{t "暂无章节" $.Lang "暂无章节"}}</p>
     </section>
     {{end}}
   </div>
@@ -116,11 +116,11 @@
 </main>
 
 {{with .PopAd}}
-<section class="vv-ad-slot is-visible" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="弹窗广告" data-k-novel-popup-ad>
+<section class="vv-ad-slot is-visible" data-slot-code="弹窗广告" data-size-preset="popup" data-aspect-ratio="0.75" aria-label="{{t "弹窗广告" $.Lang "弹窗广告"}}" data-k-novel-popup-ad>
   <div class="vv-ad-slot__card">
-    <button class="vv-ad-slot__close" type="button" aria-label="关闭弹窗广告">×</button>
+    <button class="vv-ad-slot__close" type="button" aria-label="{{t "关闭弹窗广告" $.Lang "关闭弹窗广告"}}">×</button>
     <a href="{{or .URL "#"}}"{{if .URL}} rel="nofollow noopener" data-external-browser-link{{end}}>
-      <img src="{{.Image}}" alt="{{or .Label "广告"}}" loading="lazy" decoding="async">
+      <img src="{{.Image}}" alt="{{or .Label (t "ads_label" $.Lang "广告")}}" loading="lazy" decoding="async">
     </a>
   </div>
 </section>

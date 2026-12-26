@@ -28,17 +28,19 @@ import (
 	"net/url"
 	"strconv"
 
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 )
 
 //go:embed actor_index.html
 var indexFS embed.FS
 
-var indexTmpl = template.Must(template.ParseFS(indexFS, "actor_index.html"))
+var indexTmpl = template.Must(i18n.New("actor_index.html", "default").ParseFS(indexFS, "actor_index.html"))
 
 // Page is the typed model for the default theme actor index first screen. Every
 // field that reaches the browser is escaped contextually by html/template.
 type Page struct {
+	Routing *i18n.Routing `json:"-"`
 	// SiteName is the brand/site name shown in the header brand (v11 site.name).
 	SiteName string `json:"site_name,omitempty"`
 	// Title is the document <title> (v11 maccms.seo.actor.name - site.name,
@@ -129,9 +131,9 @@ func (p Page) DocumentTitle() string {
 		return p.Title
 	}
 	if p.SiteName != "" {
-		return "演员 - " + p.SiteName
+		return i18n.T("default", "ui_696204cd45", p.Lang, "演员") + " - " + p.SiteName
 	}
-	return "演员"
+	return i18n.T("default", "ui_696204cd45", p.Lang, "演员")
 }
 
 // base returns the actor index base path, defaulting to "/actor" (v11 _base).
@@ -145,8 +147,8 @@ func (p Page) base() string {
 // HomeHref returns the header brand home link, language-prefixed for a
 // non-default language (v11 LangPrefixedLinks: /en/... brand stays on /en/).
 func (p Page) HomeHref() string {
-	if p.Lang != "" && p.Lang != "zh-Hans" {
-		return "/" + p.Lang
+	if prefix := p.Routing.Prefix(p.Lang); prefix != "" {
+		return prefix
 	}
 	return "/"
 }

@@ -92,6 +92,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed read.html
@@ -100,7 +102,7 @@ var readFS embed.FS
 // readTmpl parses the embedded template; ParseFS names it by its base name
 // ("read.html"), the value the internal page API must dispatch to once the
 // shared renderer learns to route per theme/page.
-var readTmpl = template.Must(template.ParseFS(readFS, "read.html"))
+var readTmpl = template.Must(i18n.New("read.html", "default").ParseFS(readFS, "read.html"))
 
 // ReadPage is the typed model for the default theme 文章阅读页 first screen.
 // Every field that reaches the browser is escaped contextually by html/template
@@ -199,7 +201,7 @@ func (p ReadPage) ChapterLabel() string {
 		return p.Read.Title
 	}
 	if p.Read.Page > 0 {
-		return "第" + strconv.Itoa(p.Read.Page) + "章"
+		return i18n.Chapter("default", p.Lang, "", p.Read.Page)
 	}
 	return ""
 }

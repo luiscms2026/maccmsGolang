@@ -35,14 +35,14 @@
 <div class="art-novel-hero__main">
 <p class="art-novel-kicker">
 {{if .Art.TypeName}}<span>{{.Art.TypeName}}</span>{{end}}
-{{if .Art.HasChapters}}<span>{{.Art.PageTotal}}章</span>{{end}}
+{{if .Art.HasChapters}}<span>{{.Art.PageTotal}}{{t "ui_13cbe1b8a3" $.Lang "章"}}</span>{{end}}
 {{if .Art.Remarks}}<span class="art-novel-kicker__status{{if .Art.Ended}} is-end{{else}} is-ongoing{{end}}">{{.Art.Remarks}}</span>{{end}}
 </p>
 <h1 class="content-detail-title">{{.Art.Name}}{{if .Art.Sub}} <small>{{.Art.Sub}}</small>{{end}}</h1>
 <p class="art-novel-byline">
-<span>作者 <strong>{{.Art.AuthorOr}}</strong></span>
+<span>{{t "string_art_author" $.Lang "作者"}} <strong>{{or .Art.Author (t "佚名" $.Lang)}}</strong></span>
 <span class="art-novel-byline__dot" aria-hidden="true">·</span>
-<span>阅读 <strong>{{.Art.Hits}}</strong></span>
+<span>{{t "read" $.Lang "阅读"}} <strong>{{.Art.Hits}}</strong></span>
 {{if .Art.UpdatedAt}}<span class="art-novel-byline__dot" aria-hidden="true">·</span>
 <time>{{.Art.UpdatedAt}}</time>{{end}}
 </p>
@@ -55,27 +55,27 @@
 </header>
 
 <div class="art-novel-cta">
-<a class="art-novel-read cdb-primary" href="{{.Art.ReadURL}}"><span>开始阅读</span></a>
+<a class="art-novel-read cdb-primary" href="{{.Art.ReadURL}}"><span>{{t "ui_83993ec4ed" $.Lang "开始阅读"}}</span></a>
 </div>
 
 {{if .Art.AccessRestricted}}
 <section class="art-novel-blurb content-detail-intro-vod content-detail-intro-before-playlist">
-<h2>简介</h2>
-<div class="content_desc context clearfix"><span>本文需要密码访问，简介不可见。</span></div>
+<h2>{{t "string_play_jj" $.Lang "简介"}}</h2>
+<div class="content_desc context clearfix"><span>{{t "ui_134993e4b8" $.Lang "本文需要密码访问，简介不可见。"}}</span></div>
 </section>
 {{else}}
 <section class="art-novel-blurb content-detail-intro-vod content-detail-intro-before-playlist">
-<h2>简介</h2>
+<h2>{{t "string_play_jj" $.Lang "简介"}}</h2>
 <div class="content_desc context clearfix">
-{{if .Art.Blurb}}<span>{{.Art.Blurb}}</span>{{else}}<span class="list_tips">暂无</span>{{end}}
+{{if .Art.Blurb}}<span>{{.Art.Blurb}}</span>{{else}}<span class="list_tips">{{t "string_type_no_data" $.Lang "暂无"}}</span>{{end}}
 </div>
 </section>
 {{end}}
 
 {{if .Art.HasChapters}}
 <a class="art-novel-latest" href="{{.Art.LatestURL}}">
-<span class="art-novel-latest__label">最近更新</span>
-<span class="art-novel-latest__chapter">{{.Art.LatestLabel}}</span>
+<span class="art-novel-latest__label">{{t "title_vod_last" $.Lang "最近更新"}}</span>
+<span class="art-novel-latest__chapter">{{.Art.LatestIn .Lang}}</span>
 {{if .Art.UpdatedAt}}<span class="art-novel-latest__date">{{.Art.UpdatedAt}}</span>{{end}}
 <i class="iconfont art-novel-latest__chev" aria-hidden="true">&#xe623;</i>
 </a>
@@ -85,12 +85,12 @@
 {{if .Art.HasTOC}}
 <div class="pannel article_box clearfix" id="art-playlist-panel">
 <div class="pannel_head pannel_head--vod-playlist content-detail-playlist-head">
-<h3 class="title">目录</h3>
+<h3 class="title">{{t "art_read_toc" $.Lang "目录"}}</h3>
 </div>
 <div class="play_source content-detail-play-source">
 <div class="play_list_box show">
 <ul class="content_playlist list_scroll">
-{{range .Art.Pages}}<li><a href="{{$.Art.ChapterURL .Page}}" title="{{$.Art.Name}}{{if .Title}} {{.Title}}{{end}}">{{.Label}}</a></li>{{end}}
+{{range .Art.Pages}}<li><a href="{{$.Art.ChapterURL .Page}}" title="{{$.Art.Name}}{{if .Title}} {{.Title}}{{end}}">{{chapter $.Lang .Title .Page}}</a></li>{{end}}
 </ul>
 </div>
 </div>
@@ -99,8 +99,8 @@
 
 {{if or .Prev .Next}}
 <div class="pannel art_pren_list" style="display:flex">
-{{if .Prev}}<a class="art_prev" href="{{.Prev.Href}}"><span>上一篇</span><div class="art_name_prev">{{.Prev.Name}}</div></a>{{end}}
-{{if .Next}}<a class="art_next" href="{{.Next.Href}}"><span>下一篇</span><div class="art_name_next">{{.Next.Name}}</div></a>{{end}}
+{{if .Prev}}<a class="art_prev" href="{{.Prev.Href}}"><span>{{t "string_art_syp" $.Lang "上一篇"}}</span><div class="art_name_prev">{{.Prev.Name}}</div></a>{{end}}
+{{if .Next}}<a class="art_next" href="{{.Next.Href}}"><span>{{t "string_art_xyp" $.Lang "下一篇"}}</span><div class="art_name_next">{{.Next.Name}}</div></a>{{end}}
 </div>
 {{end}}
 </div>

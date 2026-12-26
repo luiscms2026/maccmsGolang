@@ -40,12 +40,14 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 )
 
 //go:embed index.html
 var indexFS embed.FS
 
-var indexTmpl = template.Must(template.ParseFS(indexFS, "index.html"))
+var indexTmpl = template.Must(i18n.New("index.html", "lulu").ParseFS(indexFS, "index.html"))
 
 const (
 	// defaultLang is the v11 lang.default factory value (zh-Hans first).
@@ -76,6 +78,7 @@ const PlaceholderPoster = defaultAssetBase + "/images/placeholder/poster-1.svg"
 // alternates), the card items and the pagination are produced by the internal
 // page API before rendering (the SSR process never talks to business storage).
 type Page struct {
+	Routing *i18n.Routing `json:"-"`
 	// SiteName is the brand/site name used when composing the <title>
 	// (v11: lulu_brand.name fallback site.name).
 	SiteName string `json:"site_name,omitempty"`
@@ -177,7 +180,7 @@ func (p Page) DocumentTitle() string {
 	}
 	pt := p.PageTitle
 	if pt == "" {
-		pt = defaultPageTitle
+		pt = i18n.T("lulu", "pt_actor", p.Lang, defaultPageTitle)
 	}
 	if p.SiteName != "" {
 		return pt + " - " + p.SiteName
@@ -188,8 +191,8 @@ func (p Page) DocumentTitle() string {
 // HomeHref returns the back/home link target, language-prefixed for a
 // non-default language (v11 LangPrefixedLinks: /en/... stays on /en/).
 func (p Page) HomeHref() string {
-	if p.Lang != "" && p.Lang != defaultLang {
-		return "/" + p.Lang
+	if prefix := p.Routing.Prefix(p.Lang); prefix != "" {
+		return prefix
 	}
 	return "/"
 }
@@ -379,10 +382,10 @@ func Render(w io.Writer, p Page) error {
 		p.Lang = defaultLang
 	}
 	if p.PageTitle == "" {
-		p.PageTitle = defaultPageTitle
+		p.PageTitle = i18n.T("lulu", "pt_actor", p.Lang, defaultPageTitle)
 	}
 	if p.EmptyText == "" {
-		p.EmptyText = defaultEmptyText
+		p.EmptyText = i18n.T("lulu", "page_empty", p.Lang, defaultEmptyText)
 	}
 	if p.Pagination.Page < 1 {
 		p.Pagination.Page = defaultPageNum
