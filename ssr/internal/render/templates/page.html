@@ -2,7 +2,9 @@
 <html lang="{{.Language.Lang}}">
 <head>
 <meta charset="utf-8">
-<title>{{.Title}}</title>
+<title>{{or .DocumentTitle .Title}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{.Social}}
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}

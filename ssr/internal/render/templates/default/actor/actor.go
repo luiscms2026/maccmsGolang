@@ -101,6 +101,7 @@ func RenderDetail(w io.Writer, m page.Model) error {
 	}
 
 	p := actordetail.Page{
+		Social:      m.Social,
 		SiteName:    a.SiteName,
 		Title:       m.Title,
 		Description: m.Description,

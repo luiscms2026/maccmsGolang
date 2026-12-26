@@ -65,6 +65,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 )
 
@@ -174,6 +175,7 @@ func (r *Resolver) list(ctx context.Context, site *resolve.Site, lang string, re
 	}
 	return resolve.Result{
 		Kind:     resolve.KindMiss,
+		SEO:      &metadata.Theme{Module: "actor"},
 		Page:     r.buildListPage(site, lang, data),
 		PageType: cachepolicy.PageCategory,
 		Tags:     []string{cachegate.HomeTag},
@@ -192,12 +194,10 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 	if err != nil {
 		return r.mapActorError(err, site, lang)
 	}
-	var typeID int64
-	var actorID int64
-	if data.Actor != nil {
-		typeID = data.Actor.TypeID
-		actorID = data.Actor.ID
+	if data.Actor == nil {
+		return resolve.Result{Kind: resolve.KindReject, Status: 404}, nil
 	}
+	actorID, typeID := data.Actor.ID, data.Actor.TypeID
 	var tags []string
 	if actorID > 0 {
 		// v11 PageCacheInvalidator uses the content domain 'actor' (not the DNS
@@ -211,6 +211,7 @@ func (r *Resolver) detail(ctx context.Context, site *resolve.Site, lang, id stri
 	}
 	return resolve.Result{
 		Kind:     resolve.KindMiss,
+		SEO:      &metadata.Theme{Item: metadata.Item{Kind: "actor", ID: data.Actor.ID, Name: data.Actor.Name, Blurb: data.Actor.Blurb, Content: data.Actor.Content, Pic: data.Actor.Pic, Tags: data.Actor.Tags}},
 		Page:     r.buildDetailPage(site, lang, data),
 		PageType: cachepolicy.PageDetail,
 		Tags:     tags,

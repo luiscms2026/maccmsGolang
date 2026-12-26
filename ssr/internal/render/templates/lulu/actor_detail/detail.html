@@ -11,7 +11,7 @@
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
-{{if .Actor.Name}}
+{{if .Social}}{{.Social}}{{else if .Actor.Name}}
 <meta property="og:type" content="profile">
 <meta property="og:title" content="{{.Actor.Name}}">
 <meta property="og:description" content="{{or .Description .Actor.Name}}">

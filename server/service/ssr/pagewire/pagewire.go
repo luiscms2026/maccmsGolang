@@ -37,8 +37,10 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/domains"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
 	actorwire "github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire/actor"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/seo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/entity"
@@ -126,7 +128,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
-	resolveService := resolve.New(siteResolver, content).WithChannelNav(resolve.DefaultChannelNavRenderer{
+	resolveService := resolve.New(siteResolver, content).WithSEO(themeSEO(db)).WithChannelNav(resolve.DefaultChannelNavRenderer{
 		Categories: pagebuilder.NewGormCategoryResolver(db),
 		// Pages is the no-storage fallback (embedded preset homepage seed).
 		// Published reads the real published.json from the D16a object store
@@ -303,6 +305,7 @@ func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolv
 	return resolve.Result{
 		Kind:     resolve.KindMiss,
 		Page:     p,
+		SEO:      &metadata.Theme{Slot: "index", Canonical: seo.PagedCanonical(req.Path, page)},
 		PageType: cachepolicy.PageHome,
 		Tags:     []string{"home"},
 	}, nil
@@ -314,16 +317,33 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 	if err != nil {
 		return resolve.Result{Kind: resolve.KindMiss}, nil
 	}
-	var v entity.Vod
+	var v struct {
+		entity.Vod
+		SEOTitle string `gorm:"column:seo_title"`
+		SEODes   string `gorm:"column:seo_des"`
+	}
 	err = c.db.WithContext(ctx).Table("vod").
 		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).
-		Select("id", "name", "blurb").
+		Select("id", "name", "blurb", "content", "pic", "type_id", "seo_title", "seo_des", "group_id", "points", "pwd").
 		First(&v).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return resolve.Result{Kind: resolve.KindMiss}, nil
 	}
 	if err != nil {
 		return resolve.Result{}, fmt.Errorf("pagewire: vod detail: %w", err)
+	}
+	if v.GroupID != 0 || v.Points != 0 || v.Pwd != "" {
+		return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
+	}
+	item := metadata.Item{Kind: "vod", ID: int64(id), Name: v.Name, Content: v.Content, Blurb: v.Blurb, Pic: v.Pic, SEO: metadata.Fields{Title: v.SEOTitle, Description: v.SEODes}}
+	if err := c.db.WithContext(ctx).Table("content_tag ct").Joins("JOIN tag t ON t.id=ct.tag_id").Where("ct.mid=1 AND ct.rid=?", id).Order("ct.sort,ct.tag_id").Pluck("t.name", &item.Tags).Error; err != nil {
+		return resolve.Result{}, err
+	}
+	var typ metadata.Fields
+	if v.TypeID != 0 {
+		if err := c.db.WithContext(ctx).Table("type").Select("seo_des AS description,seo_key AS keywords").Where("id=? AND status=1", v.TypeID).Limit(1).Find(&typ).Error; err != nil {
+			return resolve.Result{}, err
+		}
 	}
 	p := &resolve.Page{
 		Template:    "page.html",
@@ -334,6 +354,7 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 	return resolve.Result{
 		Kind:     resolve.KindMiss,
 		Page:     p,
+		SEO:      &metadata.Theme{Item: item, Type: typ, Canonical: "/vod/" + strconv.FormatUint(id, 10) + ".html"},
 		PageType: cachepolicy.PageDetail,
 		Tags:     []string{"content:vod:" + strconv.FormatUint(id, 10)},
 	}, nil

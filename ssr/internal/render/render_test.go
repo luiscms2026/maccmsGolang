@@ -7,6 +7,27 @@ import (
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 )
 
+func TestRenderProjectedHead(t *testing.T) {
+	const social = `<meta property="og:type" content="profile"><script type="application/ld+json">{"@type":"Person"}</script>`
+	for _, name := range []string{"page.html", "default/actor/detail", "lulu/actor/detail"} {
+		m := page.Model{Template: name, Title: "Alex", Social: social, DocumentTitle: `AI </title>`, Keywords: `A&B`}
+		if name != "page.html" {
+			m.Data.Actors = &page.ActorData{Actor: &page.ActorCard{ID: 1, Name: "Alex", Pic: "/local.jpg"}}
+		}
+		var out strings.Builder
+		if err := Render(&out, m); err != nil {
+			t.Fatal(err)
+		}
+		head, _, ok := strings.Cut(out.String(), "</head>")
+		if !ok || !strings.Contains(head, social) || strings.Count(head, `property="og:type"`) != 1 || strings.Contains(head, `property="og:image"`) {
+			t.Fatalf("%s: missing or duplicated social projection: %s", name, head)
+		}
+		if name == "page.html" && (!strings.Contains(head, `<title>AI &lt;/title&gt;</title>`) || !strings.Contains(head, `name="keywords" content="A&amp;B"`) || !strings.Contains(out.String(), `<h1>Alex</h1>`)) {
+			t.Fatal(out.String())
+		}
+	}
+}
+
 func TestRenderEscapesAndRenders(t *testing.T) {
 	var sb strings.Builder
 	err := Render(&sb, page.Model{

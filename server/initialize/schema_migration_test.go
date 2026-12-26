@@ -24,6 +24,7 @@ import (
 	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
 	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
 	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/contentseo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
 	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
@@ -104,6 +105,7 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, rolei18n.Migrations()...)
 	want = append(want, vodperson.Migrations()...)
 	want = append(want, memberSchemaMigrations()...)
+	want = append(want, contentseo.Migrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -119,8 +121,8 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	if got[0].Version != actor.Version {
 		t.Fatalf("businessMigrations() first = %d, want actor %d", got[0].Version, actor.Version)
 	}
-	if got[len(got)-1].Version != memberSchemaMigrations()[len(memberSchemaMigrations())-1].Version {
-		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, memberSchemaMigrations()[len(memberSchemaMigrations())-1].Version)
+	if got[len(got)-1].Version != 20261223000005 {
+		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, 20261223000005)
 	}
 }
 

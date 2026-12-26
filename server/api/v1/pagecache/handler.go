@@ -70,6 +70,7 @@ type License struct {
 	TemplatePack string         `json:"template_pack"`
 	HTMLDir      string         `json:"html_dir"`
 	AdsVariant   string         `json:"ads_variant"`
+	SEOVariant   string         `json:"seo_variant,omitempty"`
 	Req          RequestContext `json:"req"`
 	Tags         []string       `json:"tags"`
 	PageType     string         `json:"page_type"`
@@ -103,6 +104,7 @@ func (r Request) toService() cachewrite.Request {
 			TemplatePack: r.License.TemplatePack,
 			HTMLDir:      r.License.HTMLDir,
 			AdsVariant:   r.License.AdsVariant,
+			SEOVariant:   r.License.SEOVariant,
 			Req: cachepolicy.Request{
 				ThemeDesignPreview: r.License.Req.ThemeDesignPreview,
 				Authenticated:      r.License.Req.Authenticated,

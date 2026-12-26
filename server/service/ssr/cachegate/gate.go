@@ -207,7 +207,7 @@ func (g *Gate) Remember(ctx context.Context, req Request, render RenderFn) (Resu
 	// Condition 7 read half: build the six-component key and read it.
 	key, err := pagekey.KeyFromDomain(
 		lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys,
-		lic.Req.Authenticated, pagekey.TemplateKeyComponent(lic.TemplatePack, lic.HTMLDir, lic.AdsVariant),
+		lic.Req.Authenticated, lic.TemplateKey(),
 	)
 	if err != nil {
 		// An empty domain was handled above; any other key error is a degraded
@@ -285,7 +285,7 @@ func (g *Gate) Read(ctx context.Context, lic cachewrite.License) (body []byte, c
 	}
 	key, err := pagekey.KeyFromDomain(
 		lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys,
-		lic.Req.Authenticated, pagekey.TemplateKeyComponent(lic.TemplatePack, lic.HTMLDir, lic.AdsVariant),
+		lic.Req.Authenticated, lic.TemplateKey(),
 	)
 	if err != nil {
 		return nil, "", false

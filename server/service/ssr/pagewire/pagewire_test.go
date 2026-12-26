@@ -38,7 +38,12 @@ func newTestDB(t *testing.T) *gorm.DB {
 			updated_at DATETIME,
 			CONSTRAINT uk_scope_name UNIQUE (scope, name)
 		)`,
+		`CREATE TABLE theme_display_config (id INTEGER PRIMARY KEY, seos_json JSON)`,
+		`CREATE TABLE content_tag (mid INTEGER,rid INTEGER,tag_id INTEGER,sort INTEGER)`,
+		`CREATE TABLE tag (id INTEGER PRIMARY KEY,name TEXT)`,
 		`CREATE TABLE vod (
+			type_id INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,points INTEGER DEFAULT 0,pwd TEXT DEFAULT '',
+			seo_title TEXT DEFAULT '',seo_des TEXT DEFAULT '',content TEXT,pic TEXT DEFAULT '',
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name VARCHAR(255) NOT NULL DEFAULT '',
 			blurb VARCHAR(255) NOT NULL DEFAULT '',

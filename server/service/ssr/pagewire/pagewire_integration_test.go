@@ -68,6 +68,7 @@ func openValkey(t *testing.T) *redis.Client {
 func resetSchema(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	for _, stmt := range []string{
+		`DROP TABLE IF EXISTS theme_display_config`,
 		`DROP TABLE IF EXISTS vod`,
 		`DROP TABLE IF EXISTS config`,
 		`DROP TABLE IF EXISTS domain`,
@@ -82,6 +83,7 @@ func resetSchema(t *testing.T, db *gorm.DB) {
 		t.Fatalf("automigrate domain/site: %v", err)
 	}
 	for _, stmt := range []string{
+		`CREATE TABLE theme_display_config (id BIGINT PRIMARY KEY,seos_json JSON)`,
 		`CREATE TABLE config (
 			id INT UNSIGNED NOT NULL AUTO_INCREMENT,
 			scope VARCHAR(32) NOT NULL DEFAULT '',
@@ -200,7 +202,7 @@ func TestD05RealClosedLoop(t *testing.T) {
 	if !out.Written || out.Reason != cachewrite.ReasonWritten {
 		t.Fatalf("cache write = written %t reason %q, want written", out.Written, out.Reason)
 	}
-	key, err := pagekey.KeyFromDomain(resp.License.Domain, resp.License.Lang, resp.License.Route, resp.License.Query, resp.License.AllowedKeys, false, pagekey.TemplateKeyComponent(resp.License.TemplatePack, resp.License.HTMLDir, resp.License.AdsVariant))
+	key, err := pagekey.KeyFromDomain(resp.License.Domain, resp.License.Lang, resp.License.Route, resp.License.Query, resp.License.AllowedKeys, false, resp.License.TemplateKey())
 	if err != nil {
 		t.Fatalf("derive expected key: %v", err)
 	}
@@ -345,7 +347,7 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 	if err := json.Unmarshal(resp.License, &lic); err != nil {
 		t.Fatalf("decode licence: %v", err)
 	}
-	key, err := pagekey.KeyFromDomain(lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys, false, pagekey.TemplateKeyComponent(lic.TemplatePack, lic.HTMLDir, lic.AdsVariant))
+	key, err := pagekey.KeyFromDomain(lic.Domain, lic.Lang, lic.Route, lic.Query, lic.AllowedKeys, false, lic.TemplateKey())
 	if err != nil {
 		t.Fatalf("derive expected key: %v", err)
 	}
@@ -354,6 +356,24 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 	}
 	if lic.Lang != "fr" {
 		t.Fatalf("unprefixed licence language %q", lic.Lang)
+	}
+	if lic.SEOVariant == "" {
+		t.Fatal("missing SEO cache variant")
+	}
+	check := func() resolve.Response {
+		t.Helper()
+		got, err := w.Resolve.Resolve(ctx, resolve.Request{Method: "GET", Host: "main.example", Path: "/"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if hit := check(); hit.Kind != resolve.KindHit || string(hit.Body) != "<html>http-rendered</html>" {
+		t.Fatalf("expected warm replay: %+v", hit)
+	}
+	insertConfigRow(t, db, "site", "description", "updated description")
+	if changed := check(); changed.Kind != resolve.KindMiss || changed.Page == nil || changed.Page.Description != "updated description" || changed.License == nil || changed.License.SEOVariant == lic.SEOVariant {
+		t.Fatalf("stale metadata after config write: %+v", changed)
 	}
 	// A warm default-language cache must not bypass the language gate or
 	// deliver the default page for a different enabled language.

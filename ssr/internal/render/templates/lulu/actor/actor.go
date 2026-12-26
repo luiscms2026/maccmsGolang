@@ -89,6 +89,7 @@ func RenderDetail(w io.Writer, m page.Model) error {
 		a = &page.ActorData{}
 	}
 	return actor_detail.Render(w, actor_detail.Page{
+		Social:      m.Social,
 		Routing:     m.Language,
 		SiteName:    a.SiteName,
 		Title:       m.Title,

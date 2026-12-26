@@ -46,6 +46,7 @@ import (
 	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
 	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
 	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/contentseo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
 	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
@@ -163,6 +164,7 @@ func businessMigrations() []versionledger.Migration {
 	// MOD01 会员浏览/管理依赖的 D07 user、D08 user_group_map 与 D15
 	// image_sync_failure 表（重版本，沿用各自 schema 切片的 DDL）。
 	ms = append(ms, memberSchemaMigrations()...)
+	ms = append(ms, contentseo.Migrations()...)
 	return ms
 }
 

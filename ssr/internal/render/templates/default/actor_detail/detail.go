@@ -94,6 +94,7 @@ type Alternate struct {
 // actor.content striptags + substring 150), Canonical (url_rule.actor),
 // Alternates and the pre-resolved URLs before returning this model.
 type Page struct {
+	Social template.HTML `json:"-"`
 	// SiteName is the site.name used as the <title> suffix (v11 title block).
 	SiteName string `json:"site_name,omitempty"`
 	// Title is the resolved document <title>; empty derives from

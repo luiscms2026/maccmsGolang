@@ -41,6 +41,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
 )
 
 // Kind values carried in Response.Kind.
@@ -88,13 +89,15 @@ type Response struct {
 
 // Page mirrors ssr/internal/page.Model.
 type Page struct {
-	Language    *Language `json:"language,omitempty"`
-	Template    string    `json:"template"`
-	Title       string    `json:"title"`
-	Description string    `json:"description,omitempty"`
-	Keywords    string    `json:"keywords,omitempty"`
-	Canonical   string    `json:"canonical,omitempty"`
-	Robots      string    `json:"robots,omitempty"`
+	DocumentTitle string    `json:"document_title,omitempty"`
+	Social        string    `json:"social_meta,omitempty"`
+	Language      *Language `json:"language,omitempty"`
+	Template      string    `json:"template"`
+	Title         string    `json:"title"`
+	Description   string    `json:"description,omitempty"`
+	Keywords      string    `json:"keywords,omitempty"`
+	Canonical     string    `json:"canonical,omitempty"`
+	Robots        string    `json:"robots,omitempty"`
 	// NoStore marks a page that must be served with Cache-Control: no-store
 	// (v11 VerifyWall::page). It is separate from the licence skip on
 	// resolve.Result so the SSR can emit the HTTP header.
@@ -167,6 +170,8 @@ type SiteResolver interface {
 // Result is the content-level verdict returned by ContentResolver after the
 // service's site/publish/language/route gates have all passed.
 type Result struct {
+	// SEO is an authorized, localized projection. Never serialized to SSR.
+	SEO         *metadata.Theme
 	Kind        string
 	Status      int
 	Location    string
@@ -200,6 +205,7 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
+	seo         func(context.Context, *Site, *Page, metadata.Theme) (string, error)
 	sites       SiteResolver
 	content     ContentResolver
 	chrome      ChannelNavRenderer
@@ -214,6 +220,12 @@ type Service struct {
 // home on the home route, never a panic or a hard error.
 func New(sites SiteResolver, content ContentResolver) *Service {
 	return &Service{sites: sites, content: content}
+}
+
+// WithSEO projects only public misses, before the shared cache lookup.
+func (s *Service) WithSEO(fn func(context.Context, *Site, *Page, metadata.Theme) (string, error)) *Service {
+	s.seo = fn
+	return s
 }
 
 // WithLicenses attaches the optional cache-licence issuer. Without it the
@@ -341,12 +353,20 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 		if err != nil {
 			return Response{}, err
 		}
+		var variant string
+		if s.seo != nil && res.SEO != nil && res.Page != nil && !res.NoStore && !res.Page.NoStore {
+			variant, err = s.seo(ctx, site, resp.Page, *res.SEO)
+			if err != nil {
+				return Response{}, err
+			}
+		}
 		// A licence is granted only for a real content miss (res.Page != nil),
 		// never for the synthetic home or a no-store page (the verification wall),
 		// and only when the issuer is configured.
-		if res.Page != nil && !res.NoStore && s.licenses != nil {
+		if res.Page != nil && !res.NoStore && !res.Page.NoStore && s.licenses != nil {
 			lic := s.licenses.Issue(ctx, site, resp.Page.Language.Lang, rest, req, res.PageType, res.Tags)
 			if lic != nil {
+				lic.SEOVariant = variant
 				// Read path (v11 PageCacheGate::remember read half): a cache
 				// hit replays the stored bytes without reaching the SSR render.
 				if s.gate != nil {

@@ -31,6 +31,7 @@ import (
 	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
 	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
 	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/contentseo"
 	imagesyncfailure "github.com/flipped-aurora/gin-vue-admin/server/service/schema/image_sync_failure"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
 	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
@@ -228,6 +229,7 @@ func businessMigrationPackages() []versionledger.Migration {
 	ms = append(ms, userschema.Migrations()...)
 	ms = append(ms, usergroupmapschema.Migrations()...)
 	ms = append(ms, imagesyncfailure.Migrations()...)
+	ms = append(ms, contentseo.Migrations()...)
 	return ms
 }
 

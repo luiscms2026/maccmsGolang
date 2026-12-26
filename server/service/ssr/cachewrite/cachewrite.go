@@ -84,6 +84,7 @@ type License struct {
 	TemplatePack string         `json:"template_pack"`
 	HTMLDir      string         `json:"html_dir,omitempty"`
 	AdsVariant   string         `json:"ads_variant,omitempty"`
+	SEOVariant   string         `json:"seo_variant,omitempty"`
 
 	// Req is the request state resolve saw. It feeds both the key's single
 	// authenticated bit (auth0/auth1) and the eligibility re-check.
@@ -105,6 +106,16 @@ type License struct {
 	// strictly after now means the licence has expired and the write is
 	// discarded (过期许可丢弃).
 	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// TemplateKey binds the rendered head to both cache paths without changing
+// the legacy key of pages that do not use the SEO projection.
+func (l License) TemplateKey() string {
+	key := pagekey.TemplateKeyComponent(l.TemplatePack, l.HTMLDir, l.AdsVariant)
+	if l.SEOVariant != "" {
+		key += "#seo=" + l.SEOVariant
+	}
+	return key
 }
 
 // Request is the server-side view of POST /internal/v1/pages/cache: the
@@ -302,7 +313,7 @@ func (s *Service) Write(ctx context.Context, req Request) Outcome {
 	// 7. Derive the cache key from the trusted licence fields. The caller has
 	// no key input, so it can never choose an arbitrary key; a non-whitelisted
 	// query key or a forged Host never enters the key (pagekey).
-	templateKey := pagekey.TemplateKeyComponent(req.License.TemplatePack, req.License.HTMLDir, req.License.AdsVariant)
+	templateKey := req.License.TemplateKey()
 	key, err := pagekey.KeyFromDomain(req.License.Domain, req.License.Lang, req.License.Route, req.License.Query, req.License.AllowedKeys, req.License.Req.Authenticated, templateKey)
 	if err != nil {
 		out.Reason = ReasonInvalidDomain

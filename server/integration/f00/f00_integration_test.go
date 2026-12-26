@@ -145,6 +145,7 @@ var businessMigrationTables = []string{
 	"alert_rule", "ai_thread", "ai_response_feedback",
 	"vod", "vod_i18n", "role", "role_i18n", "vod_person",
 	"user_group", "user", "user_group_map", "image_sync_failure",
+	"art", "manga", "theme_display_config", "seo_ai_result",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -194,6 +195,11 @@ func expectedLedger() []ledgerRow {
 		{Version: 20261222000001, Name: "create_user_table"},
 		{Version: 20261222000002, Name: "create_user_group_map_table"},
 		{Version: 20261222000003, Name: "create_image_sync_failure_table"},
+		{Version: 20261223000001, Name: "create_art_tables"},
+		{Version: 20261223000002, Name: "create_manga_table"},
+		{Version: 20261223000003, Name: "create_theme_display_config_table"},
+		{Version: 20261223000004, Name: "add_seo_fields_to_content_tables"},
+		{Version: 20261223000005, Name: "create_seo_ai_result_table"},
 	}
 }
 

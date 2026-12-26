@@ -8,6 +8,7 @@
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
 {{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Social}}{{.Social}}{{else}}
 <meta property="og:type" content="profile">
 {{if .Actor.Name}}<meta property="og:title" content="{{.Actor.Name}}">{{end}}
 {{if .MetaDescription}}<meta property="og:description" content="{{.MetaDescription}}">{{end}}
@@ -17,6 +18,7 @@
 {{if .Actor.Name}}<meta name="twitter:title" content="{{.Actor.Name}}">{{end}}
 {{if .MetaDescription}}<meta name="twitter:description" content="{{.MetaDescription}}">{{end}}
 {{if .Actor.Pic}}<meta name="twitter:image" content="{{.Actor.Pic}}">{{end}}
+{{end}}
 </head>
 <body class="actor-detail-csr-body" data-detail-id="{{.Actor.ID}}">
 <main class="site-main">
