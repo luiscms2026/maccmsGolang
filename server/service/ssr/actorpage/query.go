@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagekey"
 )
 
 // pageQueryKeys is v11 ActorPublicService::PAGE_QUERY_KEYS — the exact set of
@@ -16,6 +18,9 @@ var pageQueryKeys = []string{
 	"type_id", "letter", "class", "tag", "level", "order", "page",
 	"per_page", "wd", "sex", "sort", "ids", "area", "blood", "starsign",
 }
+
+// PageQueryKeys returns the same whitelist used for list validation.
+func PageQueryKeys() []string { return append([]string(nil), pageQueryKeys...) }
 
 // pagingKeys is the subset excluded from list_query/canonical (v11
 // listQuery(..., withPaging=false)).
@@ -67,22 +72,10 @@ type listQuery struct {
 	Starsigns []string
 }
 
-// rawValues is the request query surface: a map of key -> first scalar value.
-// The adapter passes resolve.Request.Query (map[string][]string); this
-// constructor keeps only the first value of each key, matching v11's scalar
-// (string)$query[$key] reads.
+// rawValues uses the same last scalar and legacy aliases as the page licence.
 type rawValues map[string]string
 
-// newRawValues folds map[string][]string into scalar values (first element).
-func newRawValues(q map[string][]string) rawValues {
-	out := make(rawValues, len(q))
-	for k, vs := range q {
-		if len(vs) > 0 {
-			out[k] = vs[0]
-		}
-	}
-	return out
-}
+func newRawValues(q map[string][]string) rawValues { return pagekey.ListParams(q) }
 
 // parseListQuery validates and normalizes the actor list query, mirroring
 // ActorPublicService::assertNoUnknownKeys + ActorPublicListValidate +
@@ -91,10 +84,6 @@ func newRawValues(q map[string][]string) rawValues {
 // carries a non-paging filter parameter (v11 isShowRequest), which drives the
 // show verification wall.
 func parseListQuery(q rawValues) (lq listQuery, isShow bool, err error) {
-	// issue #1409: v10 `by`/`order` aliases → v11 `order`/`sort` before any
-	// validation (ContentListQuery::normalizeV10ListParams).
-	q = normalizeV10Params(q)
-
 	for k := range q {
 		if !pageQueryKeySet[k] {
 			return listQuery{}, false, ErrValidationFailed
@@ -199,29 +188,6 @@ var (
 	v10LetterRegex = regexp.MustCompile(`^(?:0[-~,]9|[A-Za-z0-9](?:,[A-Za-z0-9]){0,49})$`)
 	v10LevelRegex  = regexp.MustCompile(`^(?:all|[0-9](?:,[0-9]){0,9})$`)
 )
-
-// normalizeV10Params applies v11 ContentListQuery::normalizeV10ListParams: a
-// v10 `order` value of asc/desc is the sort direction (→ `sort`), and a v10
-// `by` value is the order field (→ `order`).
-func normalizeV10Params(q rawValues) rawValues {
-	if v, ok := q["order"]; ok {
-		orderRaw := strings.ToLower(strings.TrimSpace(v))
-		if orderRaw == "asc" || orderRaw == "desc" {
-			if _, has := q["sort"]; !has {
-				q["sort"] = orderRaw
-			}
-			delete(q, "order")
-		}
-	}
-	if v, ok := q["by"]; ok {
-		by := strings.TrimSpace(v)
-		if by != "" {
-			q["order"] = strings.ToLower(by)
-		}
-		delete(q, "by")
-	}
-	return q
-}
 
 // listQueryMap builds the v11 listQuery(map) — the whitelisted, non-empty
 // scalar query params in key order. withPaging=false drops page/per_page (the

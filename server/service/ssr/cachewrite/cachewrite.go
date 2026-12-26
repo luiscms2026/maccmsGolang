@@ -108,6 +108,11 @@ type License struct {
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
+// RenderOnly is shared by the issuer, both read paths and the write recheck.
+func (l License) RenderOnly(policy cachepolicy.Policy) bool {
+	return policy.RenderOnly(l.Req) || strings.TrimSpace(l.Domain) == "" || pagekey.RandomOrder(l.Query, l.AllowedKeys)
+}
+
 // TemplateKey binds the rendered head to both cache paths without changing
 // the legacy key of pages that do not use the SEO projection.
 func (l License) TemplateKey() string {
@@ -263,7 +268,11 @@ func (s *Service) Write(ctx context.Context, req Request) Outcome {
 	}
 	// 3. Eligibility re-check, re-derived from cachepolicy (preview/popedom
 	// bypass, master switch, shared flag) — never taken from the caller.
-	if s.policy.RenderOnly(req.License.Req) {
+	if strings.TrimSpace(req.License.Domain) == "" {
+		out.Reason = ReasonInvalidDomain
+		return out
+	}
+	if req.License.RenderOnly(s.policy) {
 		out.Reason = ReasonBypass
 		return out
 	}

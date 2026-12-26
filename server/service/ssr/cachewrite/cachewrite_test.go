@@ -325,6 +325,8 @@ func TestWriteDiscardsIneligible(t *testing.T) {
 			mutate: func(r *Request) { r.Cacheable = false },
 			want:   ReasonNotCacheable,
 		},
+		{"htmx bypass", enabledPolicy(), func(r *Request) { r.License.Req.HtmxRequest = true }, ReasonBypass},
+		{"ajax bypass", enabledPolicy(), func(r *Request) { r.License.Req.AjaxTemplate = true }, ReasonBypass},
 		{
 			name:   "theme designer preview bypass",
 			policy: enabledPolicy(),

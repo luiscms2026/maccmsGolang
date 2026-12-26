@@ -174,11 +174,12 @@ func (r *Resolver) list(ctx context.Context, site *resolve.Site, lang string, re
 		return r.mapActorError(err, site, lang)
 	}
 	return resolve.Result{
-		Kind:     resolve.KindMiss,
-		SEO:      &metadata.Theme{Module: "actor"},
-		Page:     r.buildListPage(site, lang, data),
-		PageType: cachepolicy.PageCategory,
-		Tags:     []string{cachegate.HomeTag},
+		Kind:        resolve.KindMiss,
+		SEO:         &metadata.Theme{Module: "actor"},
+		Page:        r.buildListPage(site, lang, data),
+		AllowedKeys: actorpage.PageQueryKeys(),
+		PageType:    cachepolicy.PageCategory,
+		Tags:        []string{cachegate.HomeTag},
 	}, nil
 }
 

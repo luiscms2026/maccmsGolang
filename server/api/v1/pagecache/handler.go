@@ -84,6 +84,8 @@ type License struct {
 // the shared cache (私有页面不得写).
 type RequestContext struct {
 	ThemeDesignPreview bool `json:"theme_design_preview"`
+	AjaxTemplate       bool `json:"ajax_template,omitempty"`
+	HtmxRequest        bool `json:"htmx_request,omitempty"`
 	Authenticated      bool `json:"authenticated"`
 	PopedomFilter      bool `json:"popedom_filter"`
 }
@@ -107,6 +109,8 @@ func (r Request) toService() cachewrite.Request {
 			SEOVariant:   r.License.SEOVariant,
 			Req: cachepolicy.Request{
 				ThemeDesignPreview: r.License.Req.ThemeDesignPreview,
+				AjaxTemplate:       r.License.Req.AjaxTemplate,
+				HtmxRequest:        r.License.Req.HtmxRequest,
 				Authenticated:      r.License.Req.Authenticated,
 				PopedomFilter:      r.License.Req.PopedomFilter,
 			},

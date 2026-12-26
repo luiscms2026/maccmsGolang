@@ -62,6 +62,26 @@ func NewHandler(api *pageapi.Client, logger *slog.Logger, apiTimeout time.Durati
 	return &Handler{api: api, logger: logger, apiTimeout: apiTimeout}
 }
 
+// Only legacy fragment actions carry the ajaxTemplate cache marker. This
+// hint never selects a controller or grants access to a template.
+func legacyAjaxPath(path string) bool {
+	path = strings.TrimLeft(path, "/")
+	first, rest, _ := strings.Cut(path, "/")
+	if i18n.Supported(first) {
+		path = rest
+	}
+	module, rest, _ := strings.Cut(strings.TrimPrefix(path, "index.php/"), "/")
+	action, _, _ := strings.Cut(rest, "/")
+	action = strings.TrimSuffix(strings.ToLower(action), ".html")
+	switch strings.ToLower(module) {
+	case "vod", "art", "actor", "role", "website":
+		return action == "ajax_show" || action == "ajax_search" || action == "ajax_detail"
+	case "topic", "plot":
+		return action == "ajax_search" || action == "ajax_detail"
+	}
+	return false
+}
+
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Local dictionaries and channel icons require no internal API request.
 	if i18n.ServeAsset(w, r) || serveChannelIcon(w, r) {
@@ -74,6 +94,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Path:         r.URL.Path,
 		Query:        r.URL.Query(),
 		Variant:      r.Header.Get(variantHeader),
+		HtmxRequest:  strings.EqualFold(r.Header.Get("HX-Request"), "true"),
+		AjaxTemplate: legacyAjaxPath(r.URL.Path),
 		MemberToken:  memberBearerToken(r),
 		VerifyToken:  r.Header.Get("X-Verify-Token"),
 		VerifyCookie: verifyCookieValue(r),
@@ -175,8 +197,7 @@ func (h *Handler) renderMiss(ctx context.Context, w http.ResponseWriter, resp *p
 		// v11 VerifyWall::page: 200 no-store, never browser/CDN cached.
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 		w.Header().Set("Pragma", "no-cache")
-	}
-	if err := h.api.Cache(ctx, resp.License, buf.Bytes()); err != nil {
+	} else if err := h.api.Cache(ctx, resp.License, buf.Bytes()); err != nil {
 		h.logger.Warn("page cache write failed")
 	}
 	w.WriteHeader(http.StatusOK)

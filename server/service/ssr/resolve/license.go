@@ -2,11 +2,12 @@ package resolve
 
 import (
 	"context"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagekey"
 )
 
 // VersionSource reads the current content tag version. It is the dependency
@@ -43,48 +44,15 @@ type LicenseConfig struct {
 	Now func() time.Time
 }
 
-// queryToAny maps the HTTP query (map[string][]string) to the licence's
-// map[string]any query form, taking the last value for a repeated key
-// (PHP's $_GET scalar semantics). Only whitelisted keys survive into the
-// cache key — the pagekey.NormalizeQuery step drops everything else.
-func queryToAny(q map[string][]string) map[string]any {
-	if len(q) == 0 {
-		return nil
-	}
-	out := make(map[string]any, len(q))
-	for k, vals := range q {
-		if len(vals) == 0 {
-			continue
-		}
-		out[k] = vals[len(vals)-1]
-	}
-	return out
-}
-
 // normalizeV10Query applies v11 ContentListQuery::normalizeV10ListParams to the
 // licence query before it is stamped: a v10 `order` of asc/desc is the sort
 // direction (→ `sort`), and a v10 `by` value is the order field (→ `order`).
 // Without this, /actor?by=id would cache under the same key as /actor (the
 // `by` key is dropped from the whitelist) while its canonical is /actor?order=id.
 func normalizeV10Query(q map[string][]string) map[string][]string {
-	out := make(map[string][]string, len(q)+1)
-	for k, vs := range q {
-		out[k] = append([]string(nil), vs...)
-	}
-	if vs, ok := out["order"]; ok && len(vs) > 0 {
-		orderRaw := strings.ToLower(strings.TrimSpace(vs[len(vs)-1]))
-		if orderRaw == "asc" || orderRaw == "desc" {
-			if _, has := out["sort"]; !has {
-				out["sort"] = []string{orderRaw}
-			}
-			delete(out, "order")
-		}
-	}
-	if vs, ok := out["by"]; ok && len(vs) > 0 {
-		if by := strings.TrimSpace(vs[len(vs)-1]); by != "" {
-			out["order"] = []string{strings.ToLower(by)}
-		}
-		delete(out, "by")
+	out := make(map[string][]string, len(q))
+	for k, v := range pagekey.ListParams(q) {
+		out[k] = []string{v}
 	}
 	return out
 }
@@ -97,8 +65,7 @@ const defaultLicenseTTL = 30 * time.Second
 
 // LicenseIssuer grants the optional short-lived cache licence that the resolve
 // endpoint returns alongside a miss. It never trusts the caller: the licence's
-// Req is derived here (the wire contract does not yet carry user/preview
-// context, so it is the guest/no-preview state), and the version is read from
+// Req is derived here from the resolved request, and the version is read from
 // the VersionSource — not from any client input.
 //
 // A nil *LicenseIssuer (or a nil VersionSource) means "no cache configured":
@@ -144,33 +111,44 @@ func NewLicenseIssuer(policy cachepolicy.Policy, version VersionSource, cfg Lice
 // read failure is a best-effort degradation: it yields no licence but never
 // fails the already-resolved page.
 func (l *LicenseIssuer) Issue(ctx context.Context, site *Site, lang, routePath string, req Request, pageType cachepolicy.PageType, tags []string) *cachewrite.License {
-	if l == nil || site == nil || site.Domain == "" {
+	if l == nil || site == nil || l.version == nil {
 		return nil
 	}
-	cacheReq := cachepolicy.Request{PopedomFilter: l.popedomFilter, Authenticated: req.MemberToken != ""}
-	if l.policy.RenderOnly(cacheReq) || !l.policy.Shared(cacheReq) {
-		return nil
+	keys := req.allowedKeys
+	if keys == nil {
+		keys = l.allowedKeys
 	}
-	if l.version == nil {
+	query := req.Query
+	if slices.Contains(keys, "order") {
+		query = normalizeV10Query(query)
+	}
+	params := make(map[string]any, len(keys))
+	for _, key := range keys {
+		if values := query[key]; len(values) > 0 {
+			params[key] = values[len(values)-1]
+		}
+	}
+	lic := &cachewrite.License{
+		Domain:       site.Domain,
+		Lang:         lang,
+		Route:        routePath,
+		Query:        params,
+		AllowedKeys:  keys,
+		TemplatePack: site.Template,
+		HTMLDir:      l.htmlDir,
+		AdsVariant:   l.adsVariant,
+		Req: cachepolicy.Request{PopedomFilter: l.popedomFilter, Authenticated: req.MemberToken != "",
+			ThemeDesignPreview: req.ThemeDesignPreview, HtmxRequest: req.HtmxRequest, AjaxTemplate: req.AjaxTemplate},
+		Tags:     tags,
+		PageType: pageType,
+	}
+	if lic.RenderOnly(l.policy) || !l.policy.Shared(lic.Req) {
 		return nil
 	}
 	version, err := l.version.Current(ctx)
 	if err != nil {
 		return nil
 	}
-	return &cachewrite.License{
-		Domain:       site.Domain,
-		Lang:         lang,
-		Route:        routePath,
-		Query:        queryToAny(normalizeV10Query(req.Query)),
-		AllowedKeys:  l.allowedKeys,
-		TemplatePack: site.Template,
-		HTMLDir:      l.htmlDir,
-		AdsVariant:   l.adsVariant,
-		Req:          cacheReq,
-		Tags:         tags,
-		PageType:     pageType,
-		Version:      version,
-		ExpiresAt:    l.now().Add(l.ttl),
-	}
+	lic.Version, lic.ExpiresAt = version, l.now().Add(l.ttl)
+	return lic
 }

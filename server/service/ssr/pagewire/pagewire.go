@@ -138,7 +138,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
-	resolveService := resolve.New(siteResolver, content).WithSEO(themeSEO(db)).WithChannelNav(resolve.DefaultChannelNavRenderer{
+	resolveService := resolve.New(siteResolver, content).WithPreviewVerifier(previewVerifier(db)).WithSEO(themeSEO(db)).WithChannelNav(resolve.DefaultChannelNavRenderer{
 		Categories: pagebuilder.NewGormCategoryResolver(db),
 		// Pages is the no-storage fallback (embedded preset homepage seed).
 		// Published reads the real published.json from the D16a object store
@@ -154,13 +154,6 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
-			// The actor list filter keys (v11 ActorPublicService::PAGE_QUERY_KEYS
-			// minus page/per_page, which the pagekey pager already folds) must
-			// survive into the cache key so different filters never share a page.
-			AllowedKeys: []string{
-				"page", "per_page", "type_id", "letter", "class", "tag", "level", "order",
-				"wd", "sex", "sort", "ids", "area", "blood", "starsign",
-			},
 			HTMLDir:       snapshot.TemplateHTMLDir,
 			AdsVariant:    "",
 			PopedomFilter: snapshot.PopedomFilter,
@@ -323,11 +316,12 @@ func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolv
 		p.Data.Next = seoPaged(req.Path, page+1)
 	}
 	return resolve.Result{
-		Kind:     resolve.KindMiss,
-		Page:     p,
-		SEO:      &metadata.Theme{Slot: "index", Canonical: seo.PagedCanonical(req.Path, page)},
-		PageType: cachepolicy.PageHome,
-		Tags:     []string{"home"},
+		Kind:        resolve.KindMiss,
+		Page:        p,
+		SEO:         &metadata.Theme{Slot: "index", Canonical: seo.PagedCanonical(req.Path, page)},
+		AllowedKeys: []string{"tab"},
+		PageType:    cachepolicy.PageHome,
+		Tags:        []string{"home"},
 	}, nil
 }
 
@@ -398,7 +392,7 @@ func pageFromQuery(req resolve.Request) int {
 	if !ok || len(vals) == 0 {
 		return 1
 	}
-	p, err := strconv.Atoi(vals[0])
+	p, err := strconv.Atoi(vals[len(vals)-1])
 	if err != nil || p < 1 {
 		return 1
 	}

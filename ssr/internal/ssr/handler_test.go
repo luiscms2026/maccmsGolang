@@ -106,6 +106,33 @@ func TestRenderSyntheticTitle(t *testing.T) {
 	}
 }
 
+func TestFragmentCacheContext(t *testing.T) {
+	for _, tc := range []struct {
+		path, hx   string
+		htmx, ajax bool
+	}{
+		{"/actor", "TrUe", true, false},
+		{"/en/index.php/actor/ajax_show/id/1", "false", false, true},
+		{"/vod/ajax_detail/id/2.html", "", false, true},
+		{"/actor?ajax=1&ajax_template=true", "1", false, false},
+	} {
+		api := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var req pageapi.ResolveRequest
+			if r.URL.Path != "/internal/v1/pages/resolve" || json.NewDecoder(r.Body).Decode(&req) != nil || req.HtmxRequest != tc.htmx || req.AjaxTemplate != tc.ajax {
+				t.Errorf("%s: unexpected Page API call %s %+v", tc.path, r.URL.Path, req)
+			}
+			_, _ = w.Write([]byte(`{"kind":"miss","page":{"template":"page.html","title":"fresh","no_store":true},"license":{"version":1}}`))
+		}))
+		req := httptest.NewRequest("GET", tc.path, nil)
+		req.Header.Set("HX-Request", tc.hx)
+		out := httptest.NewRecorder()
+		ssr.NewHandler(pageapi.New(api.URL, time.Second), discardLogger(), time.Second).ServeHTTP(out, req)
+		if out.Code != 200 || !strings.Contains(out.Body.String(), "fresh") || !strings.Contains(out.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("%s: %d %s", tc.path, out.Code, out.Body)
+		}
+	}
+}
+
 // TestBrokenAPIYieldsControlledError points the SSR at an API that is down and
 // asserts a 502 with a generic message, a trace id and no leaked internals.
 func TestBrokenAPIYieldsControlledError(t *testing.T) {

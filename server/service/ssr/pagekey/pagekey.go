@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,8 +85,17 @@ func KeyFromDomain(domain, lang, route string, rawQuery map[string]any, allowedK
 // BuildKey sorts the keys before serialization.
 func NormalizeQuery(rawQuery map[string]any, allowedKeys []string) map[string]string {
 	out := make(map[string]string, len(allowedKeys))
+	var order map[string]string
+	if slices.Contains(allowedKeys, "order") {
+		order = orderParams(rawQuery)
+	}
 	for _, key := range allowedKeys {
 		value, ok := rawQuery[key]
+		if order != nil && (key == "order" || key == "sort" || key == "by") {
+			if _, scalar := value.(string); scalar || !ok {
+				value, ok = order[key]
+			}
+		}
 		if !ok {
 			continue
 		}

@@ -3,17 +3,7 @@
 // app/common/util/PageCacheGate.php (the remember() orchestration) and
 // app/common/service/PageCacheInvalidator.php (the tag system).
 //
-// It is the "consuming gate" the cachepolicy package documents (cachepolicy/
-// bypass.go: "ajax_* fragments, htmx, a missing domain context, order=rnd are
-// ... handled by the consuming gate"): it glues the sibling slices into a
-// single read-side entry point and fills in the four remaining bypass
-// conditions the policy slice does not own — the v10 ajax_* fragment, the htmx
-// HX-Request fragment, a missing/empty domain context, and the random order
-// (cache.md §2 conditions 2, 3, 4 and 6). The theme-design preview and the
-// login/popedom_filter bypass (conditions 1 and 5) and the shared flag
-// (condition 7) come from cachepolicy.Policy; the six-component key from
-// pagekey; the read from cachestore; the write from cachewrite; the tag names
-// from PageCacheInvalidator (invalidator.go in this package).
+// Both read paths use the same licence checks as resolve and cachewrite.
 //
 // remember() reproduces v11 PageCacheGate::remember() (PageCacheGate.php:
 // 104-198) in the same order:
@@ -181,26 +171,7 @@ func (g *Gate) Remember(ctx context.Context, req Request, render RenderFn) (Resu
 	lic := req.License
 	cacheReq := lic.Req
 
-	// Conditions 1 & 5 (preview / login+popedom_filter) — cachepolicy.RenderOnly.
-	if g.policy.RenderOnly(cacheReq) {
-		return g.renderOnly(ctx, render)
-	}
-	// Condition 2 — v10 ajax_* fragment.
-	if req.AjaxTemplate {
-		return g.renderOnly(ctx, render)
-	}
-	// Condition 3 — htmx HX-Request fragment.
-	if req.HtmxRequest {
-		return g.renderOnly(ctx, render)
-	}
-	// Condition 4 — domain context missing/empty (cache infrastructure
-	// degraded): render but never read/write.
-	if lic.Domain == "" {
-		return g.renderOnly(ctx, render)
-	}
-	// Condition 6 — order=rnd, only when "order" is a cache-significant key
-	// (v11: in_array('order', $allowedQueryKeys) && get('order') === RANDOM).
-	if contains(lic.AllowedKeys, "order") && queryScalar(lic.Query, "order") == OrderRandom {
+	if req.AjaxTemplate || req.HtmxRequest || lic.RenderOnly(g.policy) {
 		return g.renderOnly(ctx, render)
 	}
 
@@ -276,11 +247,7 @@ func (g *Gate) renderOnly(ctx context.Context, render RenderFn) (Result, error) 
 // bypass conditions and key assembly Remember uses; a nil reader, a degraded
 // read, a corrupt payload or a bypass always yields hit=false (never an error).
 func (g *Gate) Read(ctx context.Context, lic cachewrite.License) (body []byte, contentType string, hit bool) {
-	if g.reader == nil {
-		return nil, "", false
-	}
-	// order=rnd bypass (cache.md §2 condition 6).
-	if contains(lic.AllowedKeys, "order") && queryScalar(lic.Query, "order") == OrderRandom {
+	if g.reader == nil || lic.RenderOnly(g.policy) {
 		return nil, "", false
 	}
 	key, err := pagekey.KeyFromDomain(
@@ -326,29 +293,4 @@ func decodePayload(value string) (body []byte, contentType string, ok bool) {
 		contentType = "application/json; charset=utf-8"
 	}
 	return []byte(*p.Body), contentType, true
-}
-
-// contains reports whether list contains want.
-func contains(list []string, want string) bool {
-	for _, s := range list {
-		if s == want {
-			return true
-		}
-	}
-	return false
-}
-
-// queryScalar returns the string form of a raw query value, "" when the key is
-// absent or the stored value is not a string. It mirrors v11 $request->get()
-// scalar semantics for the order bypass check.
-func queryScalar(query map[string]any, key string) string {
-	v, ok := query[key]
-	if !ok {
-		return ""
-	}
-	s, ok := v.(string)
-	if !ok {
-		return ""
-	}
-	return s
 }

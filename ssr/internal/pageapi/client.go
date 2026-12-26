@@ -73,11 +73,13 @@ func NewAuthenticated(baseURL string, timeout time.Duration, token string) (*Cli
 
 // ResolveRequest is the input to the internal page resolve endpoint.
 type ResolveRequest struct {
-	Method  string              `json:"method"`
-	Host    string              `json:"host"`
-	Path    string              `json:"path"`
-	Query   map[string][]string `json:"query,omitempty"`
-	Variant string              `json:"variant,omitempty"`
+	Method       string              `json:"method"`
+	Host         string              `json:"host"`
+	Path         string              `json:"path"`
+	Query        map[string][]string `json:"query,omitempty"`
+	Variant      string              `json:"variant,omitempty"`
+	HtmxRequest  bool                `json:"htmx_request,omitempty"`
+	AjaxTemplate bool                `json:"ajax_template,omitempty"`
 	// MemberToken is the browser member bearer token (forwarded by the SSR from
 	// the request's Authorization header). Empty means guest.
 	MemberToken string `json:"member_token,omitempty"`

@@ -55,11 +55,15 @@ const (
 
 // Request mirrors ssr/internal/pageapi.ResolveRequest.
 type Request struct {
-	Method  string              `json:"method"`
-	Host    string              `json:"host"`
-	Path    string              `json:"path"`
-	Query   map[string][]string `json:"query,omitempty"`
-	Variant string              `json:"variant,omitempty"`
+	Method             string              `json:"method"`
+	Host               string              `json:"host"`
+	Path               string              `json:"path"`
+	Query              map[string][]string `json:"query,omitempty"`
+	Variant            string              `json:"variant,omitempty"`
+	HtmxRequest        bool                `json:"htmx_request,omitempty"`
+	AjaxTemplate       bool                `json:"ajax_template,omitempty"`
+	ThemeDesignPreview bool                `json:"theme_design_preview,omitempty"`
+	allowedKeys        []string
 	// MemberToken is the browser member bearer token (v11 Authorization:
 	// Bearer <token>), forwarded by the SSR. Empty means guest. It is distinct
 	// from the SSR's service identity, which authenticates the internal call
@@ -190,8 +194,10 @@ type Result struct {
 	// PageType selects the cache TTL and Tags are the content tags granted
 	// for a miss (cache.md §5, e.g. home, content:vod:42). They are used only
 	// by the licence issuer; a zero PageType falls back to cachepolicy.PageDetail.
-	PageType cachepolicy.PageType
-	Tags     []string
+	// AllowedKeys belongs to this action, not the entire site.
+	AllowedKeys []string
+	PageType    cachepolicy.PageType
+	Tags        []string
 }
 
 // ContentResolver resolves a matched, permitted route to its content: a cache
@@ -209,6 +215,7 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
+	preview     func(context.Context, string, string) bool
 	visibility  func(context.Context, Request) (*visibility.Scope, error)
 	seo         func(context.Context, *Site, *Page, metadata.Theme) (string, error)
 	sites       SiteResolver
@@ -343,6 +350,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	if s.content == nil {
 		return s.missOrSynthetic(ctx, site, r, req, nil, lang)
 	}
+	site = s.preparePreview(ctx, site, &req)
 	var private bool
 	if s.visibility != nil {
 		scope, err := s.visibility(ctx, req)
@@ -381,10 +389,14 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 				return Response{}, err
 			}
 		}
+		if resp.Page != nil && (req.HtmxRequest || req.AjaxTemplate || req.ThemeDesignPreview) {
+			resp.Page.NoStore = true
+		}
 		// A licence is granted only for a real content miss (res.Page != nil),
 		// never for the synthetic home or a no-store page (the verification wall),
 		// and only when the issuer is configured.
 		if !private && res.Page != nil && !res.NoStore && !res.Page.NoStore && s.licenses != nil {
+			req.allowedKeys = res.AllowedKeys
 			lic := s.licenses.Issue(ctx, site, resp.Page.Language.Lang, rest, req, res.PageType, res.Tags)
 			if lic != nil {
 				lic.SEOVariant = variant
