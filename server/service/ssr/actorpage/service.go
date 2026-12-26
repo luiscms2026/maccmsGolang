@@ -52,6 +52,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
@@ -223,6 +224,15 @@ func (s *Service) Detail(ctx context.Context, lang string, idRaw string, identit
 		return resolve.ActorData{}, err
 	}
 
+	disabled, err := visibility.DisabledTypeIDs(ctx, s.db)
+	if err != nil {
+		return resolve.ActorData{}, err
+	}
+	filters := visibility.Scope{Disabled: disabled, Hidden: hiddenTypeIDs}
+	if current := visibility.From(ctx); current != nil {
+		filters.Midnight = current.Midnight
+	}
+	hiddenTypeIDs = filters.PublicIDs()
 	contentPath, err := s.actorContentPath(ctx, *row)
 	if err != nil {
 		return resolve.ActorData{}, err

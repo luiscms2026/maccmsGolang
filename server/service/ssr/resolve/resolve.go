@@ -38,6 +38,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
@@ -208,6 +209,7 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
+	visibility  func(context.Context, Request) (*visibility.Scope, error)
 	seo         func(context.Context, *Site, *Page, metadata.Theme) (string, error)
 	sites       SiteResolver
 	content     ContentResolver
@@ -223,6 +225,13 @@ type Service struct {
 // home on the home route, never a panic or a hard error.
 func New(sites SiteResolver, content ContentResolver) *Service {
 	return &Service{sites: sites, content: content}
+}
+
+// WithVisibility resolves one identity and taxonomy snapshot for content,
+// category navigation and cache lookup after the structural gates.
+func (s *Service) WithVisibility(fn func(context.Context, Request) (*visibility.Scope, error)) *Service {
+	s.visibility = fn
+	return s
 }
 
 // WithSEO projects only public misses, before the shared cache lookup.
@@ -334,6 +343,15 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	if s.content == nil {
 		return s.missOrSynthetic(ctx, site, r, req, nil, lang)
 	}
+	var private bool
+	if s.visibility != nil {
+		scope, err := s.visibility(ctx, req)
+		if err != nil {
+			return Response{}, err
+		}
+		ctx = visibility.WithScope(ctx, scope)
+		private = req.MemberToken != "" && scope.PopedomFilter
+	}
 	res, err := s.content.Resolve(ctx, site, r, req)
 	if err != nil {
 		return Response{}, err
@@ -366,7 +384,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 		// A licence is granted only for a real content miss (res.Page != nil),
 		// never for the synthetic home or a no-store page (the verification wall),
 		// and only when the issuer is configured.
-		if res.Page != nil && !res.NoStore && !res.Page.NoStore && s.licenses != nil {
+		if !private && res.Page != nil && !res.NoStore && !res.Page.NoStore && s.licenses != nil {
 			lic := s.licenses.Issue(ctx, site, resp.Page.Language.Lang, rest, req, res.PageType, res.Tags)
 			if lic != nil {
 				lic.SEOVariant = variant

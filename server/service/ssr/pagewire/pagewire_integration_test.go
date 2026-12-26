@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachestore"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagekey"
@@ -68,6 +69,7 @@ func openValkey(t *testing.T) *redis.Client {
 func resetSchema(t *testing.T, db *gorm.DB) {
 	t.Helper()
 	for _, stmt := range []string{
+		`DROP TABLE IF EXISTS plugin,user_group,user_group_map,user`,
 		`DROP TABLE IF EXISTS theme_display_config`,
 		`DROP TABLE IF EXISTS vod`,
 		`DROP TABLE IF EXISTS config`,
@@ -95,6 +97,7 @@ func resetSchema(t *testing.T, db *gorm.DB) {
 			UNIQUE KEY uk_scope_name (scope, name)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 		`CREATE TABLE vod (
+			type_id INT UNSIGNED NOT NULL DEFAULT 0,
 			id INT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(255) NOT NULL DEFAULT '',
 			blurb VARCHAR(255) NOT NULL DEFAULT '',
@@ -372,6 +375,61 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 	if hit := check(); hit.Kind != resolve.KindHit || string(hit.Body) != "<html>http-rendered</html>" {
 		t.Fatalf("expected warm replay: %+v", hit)
 	}
+	// Change policy against the same hot key, without rebuilding the wiring.
+	exec := func(sql string) {
+		t.Helper()
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO type(id,pid) VALUES(1,0),(2,1)`)
+	exec(`UPDATE vod SET type_id=2`)
+	blocked := func() {
+		t.Helper()
+		if got := check(); got.Kind != resolve.KindMiss || got.Page == nil || len(got.Page.Data.Items) != 0 || got.License == nil || got.License.SEOVariant == lic.SEOVariant {
+			t.Fatalf("stale visibility: %+v", got)
+		}
+	}
+	exec(`UPDATE type SET status=0 WHERE id=1`)
+	blocked()
+	exec(`UPDATE type SET status=1 WHERE id=1`)
+	exec(`CREATE TABLE plugin(slug VARCHAR(64), status INT)`)
+	exec(`INSERT INTO plugin VALUES('kanjutheme',2)`)
+	insertConfigRow(t, db, "plugin.kanjutheme", "midnight_type_id", 1)
+	blocked()
+	exec(`UPDATE plugin SET status=1`)
+	if check().Kind != resolve.KindHit {
+		t.Fatal("inactive plugin must not exclude categories")
+	}
+	exec(`CREATE TABLE user_group(id INT,status INT,type_rules JSON,popedom JSON)`)
+	exec(`INSERT INTO user_group VALUES(1,1,'[1]','{}'),(2,1,'[2]','{}')`)
+	exec(`CREATE TABLE user(id INT,status INT)`)
+	exec(`INSERT INTO user VALUES(17,1)`)
+	exec(`CREATE TABLE user_group_map(user_id INT,group_id INT,sort INT)`)
+	exec(`INSERT INTO user_group_map VALUES(17,2,0)`)
+	insertConfigRow(t, db, "content_list", "popedom_filter", true)
+	blocked()
+	member := strings.Repeat("cd", 32)
+	if err := tokens.NewValkeyStoreFromRedis(rdb, "it:").Set(ctx, member, 17); err != nil {
+		t.Fatal(err)
+	}
+	personal, err := w.Resolve.Resolve(ctx, resolve.Request{Method: "GET", Host: "main.example", Path: "/", MemberToken: member})
+	if err != nil || personal.License != nil || personal.Page == nil || len(personal.Page.Data.Items) != 1 {
+		t.Fatalf("member must get private list: %+v %v", personal, err)
+	}
+	blocked()
+	exec(`DELETE FROM config WHERE scope='content_list'`)
+	exec(`DROP TABLE plugin`)
+	if got, err := w.Resolve.Resolve(ctx, resolve.Request{Method: "GET", Host: "main.example", Path: "/"}); err == nil || got.Page != nil || got.License != nil || len(got.Body) != 0 {
+		t.Fatalf("failed policy read served content: %+v %v", got, err)
+	}
+	exec(`DELETE FROM config WHERE scope='plugin.kanjutheme'`)
+	if got := check(); got.Kind != resolve.KindHit {
+		t.Fatal("restoring visibility should select the warm variant")
+	}
+	exec(`UPDATE vod SET status=0`)
+	blocked()
+	exec(`UPDATE vod SET status=1`)
 	insertConfigRow(t, db, "upload", "mode", "remote")
 	insertConfigRow(t, db, "upload", "remoteurl", "https://cdn.example/")
 	if changed := check(); changed.Kind != resolve.KindMiss || changed.License == nil || changed.License.SEOVariant == lic.SEOVariant || changed.Page == nil || len(changed.Page.Data.Items) != 1 || changed.Page.Data.Items[0].Pic != "https://cdn.example/movie.png" {

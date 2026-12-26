@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/groups"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
@@ -51,7 +51,11 @@ func NewAccessPolicy(accessSvc *access.Service, groupsSvc access.EffectiveGroupP
 // AllowDetail implements actorpage.AccessPolicy. It fails closed when the
 // access service is not wired (never a default allow).
 func (p *accessPolicy) AllowDetail(ctx context.Context, identity actorpage.Identity, typeID int32) (bool, error) {
-	if !p.memberSystemEnabled {
+	enabled := p.memberSystemEnabled
+	if scope := visibility.From(ctx); scope != nil {
+		enabled = scope.MemberEnabled
+	}
+	if !enabled {
 		return true, nil
 	}
 	if p.access == nil {
@@ -62,6 +66,9 @@ func (p *accessPolicy) AllowDetail(ctx context.Context, identity actorpage.Ident
 
 // HiddenTypeIDs implements actorpage.AccessPolicy.
 func (p *accessPolicy) HiddenTypeIDs(ctx context.Context, identity actorpage.Identity) ([]int32, error) {
+	if scope := visibility.From(ctx); scope != nil {
+		return scope.Hidden, nil
+	}
 	if !p.popedomFilter {
 		return nil, nil
 	}
@@ -77,42 +84,14 @@ func (p *accessPolicy) HiddenTypeIDs(ctx context.Context, identity actorpage.Ide
 	if err != nil {
 		return nil, err
 	}
-	all, visible := visibleTypeScope(defs)
-	if all {
+	if all, _ := visibility.VisibleTypeScope(defs); all {
 		return nil, nil
 	}
 	allIDs, err := p.allTypeIDs(ctx)
 	if err != nil {
 		return nil, err
 	}
-	hidden := make([]int32, 0, len(allIDs))
-	for _, tid := range allIDs {
-		if !visible[int(tid)] {
-			hidden = append(hidden, tid)
-		}
-	}
-	sort.Slice(hidden, func(i, j int) bool { return hidden[i] < hidden[j] })
-	return hidden, nil
-}
-
-// visibleTypeScope reproduces v11 UserAccessService::visibleTypeScope: the
-// union of every status=1 effective group's type_rules. A wildcard in any
-// group means "all visible" (all=true); otherwise visible carries the concrete
-// type ids.
-func visibleTypeScope(defs map[uint16]access.Group) (all bool, visible map[int]bool) {
-	visible = map[int]bool{}
-	for _, g := range defs {
-		if g.Status != 1 {
-			continue
-		}
-		for _, k := range g.Rules {
-			if k.Wildcard {
-				return true, nil
-			}
-			visible[k.TypeID] = true
-		}
-	}
-	return false, visible
+	return visibility.HiddenTypeIDs(defs, allIDs), nil
 }
 
 // userIDOf maps an actorpage.Identity user id to the uint32 the member access

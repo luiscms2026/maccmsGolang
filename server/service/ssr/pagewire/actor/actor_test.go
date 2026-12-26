@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/captcha"
@@ -116,12 +117,12 @@ func TestVisibleTypeScope(t *testing.T) {
 		2: {ID: 2, Status: 0, Rules: []access.Key{access.TypeKey(9)}}, // disabled group ignored
 		3: {ID: 3, Status: 1, Rules: []access.Key{access.WildcardKey}},
 	}
-	all, visible := visibleTypeScope(defs)
+	all, visible := visibility.VisibleTypeScope(defs)
 	if !all || visible != nil {
 		t.Fatalf("wildcard scope = (%v, %v), want all", all, visible)
 	}
 
-	all, visible = visibleTypeScope(map[uint16]access.Group{
+	all, visible = visibility.VisibleTypeScope(map[uint16]access.Group{
 		1: {ID: 1, Status: 1, Rules: []access.Key{access.TypeKey(1), access.TypeKey(2)}},
 		2: {ID: 2, Status: 0, Rules: []access.Key{access.TypeKey(9)}},
 	})

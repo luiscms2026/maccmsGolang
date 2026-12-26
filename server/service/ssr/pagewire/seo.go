@@ -9,6 +9,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ai/contentseo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/themedisplay"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
@@ -57,17 +58,23 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 		projectImages(imageurl.New(images), &p.Data, &t)
 		head := t.Build()
 		p.DocumentTitle, p.Description, p.Keywords, p.Social = head.Title, head.Description, head.Keywords, head.Social
+		// Reclassification can remove a work or blank its role credit even
+		// when the exclusion set itself did not change.
+		var related, roles []resolve.ActorCard
 		var alternates []resolve.ActorAlternate
 		if a := p.Data.Actors; a != nil {
 			a.SiteName = t.Site.Title
 			if a.Actor != nil {
 				p.Title = head.Title
 			}
-			alternates = a.Alternates
+			alternates, related, roles = a.Alternates, a.RelatedVods, a.Roles
 		}
 		// A hot switch or changed result must not replay stale metadata. Vary
 		// the template component symmetrically for cache reads and writes.
-		data, err := json.Marshal([]any{t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social, alternates, images})
+		data, err := json.Marshal([]any{
+			t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social, alternates, images,
+			visibility.From(ctx), p.Data.Items, p.Data.Next, related, roles,
+		})
 		if err != nil {
 			return "", err
 		}

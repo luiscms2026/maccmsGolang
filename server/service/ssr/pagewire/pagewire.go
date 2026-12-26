@@ -28,6 +28,8 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
@@ -115,15 +117,23 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		sites:    store,
 		snapshot: snapshot,
 	}
-	var content resolve.ContentResolver = &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize}
+	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
+	var content resolve.ContentResolver = &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc}
+	var memberAuth *auth.Service
+	if valkey != nil {
+		memberAuth = auth.New(auth.NewGormStore(db), auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)), nil, auth.Deps{})
+	}
+	identity := actorwire.NewIdentityResolver(memberAuth)
 
 	// MOD01 actor browsing: compose the actor resolver with the home/vod
 	// resolver. The actor resolver fails closed (503) when its permission or
 	// show-wall boundary is not wired; the plain list still works.
-	actorResolver, urls, err := newActorResolver(db, valkey, prefix, snapshot)
+	cfg, err := actorwire.LoadConfig(context.Background(), db)
 	if err != nil {
 		return nil, fmt.Errorf("pagewire: wire actor resolver: %w", err)
 	}
+	actorPolicy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
+	actorResolver, urls := newActorResolver(db, valkey, prefix, snapshot, cfg, actorPolicy)
 	content = &compositeContentResolver{actor: actorResolver, fallback: content}
 
 	policy := cachepolicy.New(snapshot.PageCache)
@@ -135,7 +145,13 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		// (the same storage.ObjectStore the themedesign.Service writes through).
 		Pages:     resolve.HomePageTree{},
 		Published: resolve.NewPublishedChromeReader(objectStore),
-	}).WithCustomRoute(actorCustomRoute(urls))
+	}).WithCustomRoute(actorCustomRoute(urls)).WithVisibility(func(ctx context.Context, req resolve.Request) (*visibility.Scope, error) {
+		id, err := identity(ctx, req.MemberToken)
+		if err != nil {
+			return nil, err
+		}
+		return visibility.Load(ctx, db, uint32(id.UserID))
+	})
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
 			// The actor list filter keys (v11 ActorPublicService::PAGE_QUERY_KEYS
@@ -242,6 +258,7 @@ func (s snapshotSource) SiteURL(context.Context) (string, error) {
 // detail whose row is absent (or not published) is a miss with no page, which
 // the resolve service turns into a 404.
 type contentResolver struct {
+	access   *access.Service
 	db       *gorm.DB
 	siteName string
 	pageSize int
@@ -276,6 +293,7 @@ func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolv
 		Order("id DESC").
 		Limit(c.pageSize + 1). // fetch one extra to detect a next page
 		Offset((page - 1) * c.pageSize)
+	q = visibility.Exclude(q, "type_id", visibility.From(ctx).PublicIDs())
 	if err := q.Find(&rows).Error; err != nil {
 		return resolve.Result{}, fmt.Errorf("pagewire: home vod list: %w", err)
 	}
@@ -324,7 +342,8 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 		SEOTitle string `gorm:"column:seo_title"`
 		SEODes   string `gorm:"column:seo_des"`
 	}
-	err = c.db.WithContext(ctx).Table("vod").
+	scope := visibility.From(ctx)
+	err = scope.ExcludeDisabled(c.db.WithContext(ctx).Table("vod"), "type_id").
 		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).
 		Select("id", "name", "blurb", "content", "pic", "type_id", "seo_title", "seo_des", "group_id", "points", "pwd").
 		First(&v).Error
@@ -333,6 +352,15 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 	}
 	if err != nil {
 		return resolve.Result{}, fmt.Errorf("pagewire: vod detail: %w", err)
+	}
+	if scope.MemberEnabled {
+		ok, err := c.access.IsAllowed(ctx, scope.UserID, int(v.TypeID), access.ActionDetail)
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		if !ok {
+			return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
+		}
 	}
 	if v.GroupID != 0 || v.Points != 0 || v.Pwd != "" {
 		return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
@@ -497,30 +525,14 @@ func (c *compositeContentResolver) Resolve(ctx context.Context, site *resolve.Si
 // memberTokenSource extracts the member bearer token from the resolve request.
 func memberTokenSource(req resolve.Request) string { return req.MemberToken }
 
-// newActorResolver wires the MOD01 actor browsing resolver with its production
-// boundaries: the actorpage GORM service, the member-group AccessPolicy, the
-// content-list ShowGate, the member-auth IdentityResolver and the url_rule
-// service. A nil valkey degrades the show gate (verify on -> fail closed) and
-// the member identity (guest only); the plain actor list still works.
-func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot) (resolve.ContentResolver, *urlrule.Service, error) {
-	cfg, err := actorwire.LoadConfig(context.Background(), db)
-	if err != nil {
-		return nil, nil, err
+// newActorResolver shares the Page API's resolved identity with detail checks.
+func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot, cfg actorwire.Config, policy actorpage.AccessPolicy) (resolve.ContentResolver, *urlrule.Service) {
+	identity := func(ctx context.Context, _ string) (actorpage.Identity, error) {
+		uid := visibility.From(ctx).UserID
+		return actorpage.Identity{UserID: int64(uid), Authenticated: uid != 0}, nil
 	}
-
-	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
-	policy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
-
-	var identity actorwire.IdentityResolver
 	var gate actorpage.ShowGate
 	if valkey != nil {
-		authSvc := auth.New(
-			auth.NewGormStore(db),
-			auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)),
-			nil,
-			auth.Deps{},
-		)
-		identity = actorwire.NewIdentityResolver(authSvc)
 		gate = actorwire.NewShowGate(actorwire.NewShowCaptchaService(valkey, prefix, nil), cfg)
 	} else {
 		gate = actorwire.NewShowGate(nil, cfg)
@@ -541,7 +553,7 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 		ActorName:    seoName,
 		ActorKey:     seoKey,
 		ActorDes:     seoDes,
-	}), urls, nil
+	}), urls
 }
 
 // actorCustomRoute reverse-resolves a custom url_rule.actor template path (v11

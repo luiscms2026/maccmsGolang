@@ -3,9 +3,9 @@ package actorpage
 import (
 	"context"
 	"fmt"
-	"sort"
 	"strings"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
@@ -280,61 +280,6 @@ func (s *Service) tagNames(ctx context.Context, id uint32) ([]string, error) {
 	return out, nil
 }
 
-// disabledTypeIDs returns the ascending taxonomy type ids whose content must
-// not appear on the front end, mirroring v11 TypeVisibilityService::
-// disabledTypeIds (issue #1700): every type with status != 1 plus every type
-// whose immediate parent has status != 1 (single-level propagation, as-is).
-func (s *Service) disabledTypeIDs(ctx context.Context) ([]int32, error) {
-	var rows []struct {
-		ID     int32 `gorm:"column:id"`
-		Parent int32 `gorm:"column:pid"`
-		Status int8  `gorm:"column:status"`
-	}
-	if err := s.db.WithContext(ctx).Table("type").Select("id", "pid", "status").Find(&rows).Error; err != nil {
-		return nil, fmt.Errorf("actorpage: disabled type ids: %w", err)
-	}
-	directly := make(map[int32]bool)
-	for _, r := range rows {
-		if r.Status != 1 {
-			directly[r.ID] = true
-		}
-	}
-	seen := make(map[int32]bool, len(directly))
-	for id := range directly {
-		seen[id] = true
-	}
-	for _, r := range rows {
-		if directly[r.Parent] {
-			seen[r.ID] = true
-		}
-	}
-	out := make([]int32, 0, len(seen))
-	for id := range seen {
-		out = append(out, id)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out, nil
-}
-
-// excludeDisabledTypes appends the disabled-type ids to the exclusion set and
-// returns the deduped, sorted list (v11 merges popedom hidden types with the
-// type-visibility disabled set before a WHERE type_id NOT IN).
-func excludeDisabledTypes(hidden, disabled []int32) []int32 {
-	seen := make(map[int32]bool, len(hidden)+len(disabled))
-	for _, id := range hidden {
-		seen[id] = true
-	}
-	for _, id := range disabled {
-		seen[id] = true
-	}
-	out := make([]int32, 0, len(seen))
-	for id := range seen {
-		out = append(out, id)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
-}
-
 // buildContentPath renders the url_rule content path for a detail kind + id +
 // raw en alias (v11 UrlRuleService::build + resolveAlias). The path is
 // unprefixed (no language segment); the SSR renderer prefixes the language
@@ -381,17 +326,9 @@ func (s *Service) relatedVods(ctx context.Context, actorName, lang string, hidde
 	q := s.db.WithContext(ctx).Table("vod").
 		Where("status = ? AND recycled_at IS NULL", 1).
 		Where("EXISTS (SELECT 1 FROM vod_person vp WHERE vp.vod_id = vod.id AND vp.role = 1 AND vp.name LIKE ? ESCAPE '!')", pattern)
-	// v11 VodPublicService::list (issue #1700/#1345): exclude the popedom hidden
-	// types AND the disabled types (status != 1 + their children).
-	disabled, err := s.disabledTypeIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if exclude := excludeDisabledTypes(hiddenTypeIDs, disabled); len(exclude) > 0 {
-		q = q.Where("type_id NOT IN ?", exclude)
-	}
+	q = visibility.Exclude(q, "type_id", hiddenTypeIDs)
 	var rows []vodRow
-	err = q.Select("id", "type_id", "type_id_1", "name", "en", "status", "pic",
+	err := q.Select("id", "type_id", "type_id_1", "name", "en", "status", "pic",
 		"pic_thumb", "remarks", "area", "year", "updated_at", "recycled_at").
 		Order("updated_at DESC").Order("id DESC").
 		Limit(actorWorksLimit).
@@ -479,17 +416,9 @@ func (s *Service) vodNamesFor(ctx context.Context, vodIDs []uint32, lang string,
 	}
 	q := s.db.WithContext(ctx).Table("vod").
 		Where("id IN ? AND status = ? AND recycled_at IS NULL", vodIDs, 1)
-	// v11 VodPublicService::visibleNames (issue #1700/#1345): also exclude the
-	// disabled types (status != 1 + their children).
-	disabled, err := s.disabledTypeIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if exclude := excludeDisabledTypes(hiddenTypeIDs, disabled); len(exclude) > 0 {
-		q = q.Where("type_id NOT IN ?", exclude)
-	}
+	q = visibility.Exclude(q, "type_id", hiddenTypeIDs)
 	var rows []vodRow
-	err = q.Select("id", "name", "en").Find(&rows).Error
+	err := q.Select("id", "name", "en").Find(&rows).Error
 	if err != nil {
 		return nil, fmt.Errorf("actorpage: role vod names: %w", err)
 	}

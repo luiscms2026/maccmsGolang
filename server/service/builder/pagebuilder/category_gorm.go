@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	channelstrip "github.com/flipped-aurora/gin-vue-admin/server/service/builder/page-builder-kit-components-chrome-channel_strip-template-twig"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"gorm.io/gorm"
 )
 
@@ -62,6 +63,14 @@ func (r *GormCategoryResolver) typeTableExists() bool {
 	return r.hasType
 }
 
+func (r *GormCategoryResolver) query(ctx context.Context) *gorm.DB {
+	q := r.db.WithContext(ctx)
+	if s := visibility.From(ctx); s != nil {
+		return visibility.Exclude(q, "id", s.PublicIDs())
+	}
+	return q
+}
+
 // TypesByIDs implements CategoryResolver: mac_type({ids, num:0}) rows in the
 // requested id order. v11 macType for explicit ids ignores the mid argument and
 // resolves cross-module (issue #1612), so the mid parameter is accepted but not
@@ -71,7 +80,7 @@ func (r *GormCategoryResolver) TypesByIDs(ctx context.Context, ids []int, _ int)
 		return nil, nil
 	}
 	var rows []typeRow
-	if err := r.db.WithContext(ctx).
+	if err := r.query(ctx).
 		Where("id IN ? AND status = 1", ids).
 		Find(&rows).Error; err != nil {
 		return nil, err
@@ -101,7 +110,7 @@ func (r *GormCategoryResolver) TopTypes(ctx context.Context, mid int, limit int)
 		return nil, nil
 	}
 	var rows []typeRow
-	if err := r.db.WithContext(ctx).
+	if err := r.query(ctx).
 		Where("pid = 0 AND mid = ? AND status = 1", mid).
 		Order("sort ASC, id ASC").
 		Limit(limit).

@@ -41,6 +41,8 @@ func newTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE theme_display_config (id INTEGER PRIMARY KEY, seos_json JSON)`,
 		`CREATE TABLE content_tag (mid INTEGER,rid INTEGER,tag_id INTEGER,sort INTEGER)`,
 		`CREATE TABLE tag (id INTEGER PRIMARY KEY,name TEXT)`,
+		`CREATE TABLE user_group (id INTEGER PRIMARY KEY, status INTEGER, type_rules TEXT, popedom TEXT)`,
+		`INSERT INTO user_group VALUES(1,1,'["*"]','{"*":{"2":true}}')`,
 		`CREATE TABLE vod (
 			type_id INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,points INTEGER DEFAULT 0,pwd TEXT DEFAULT '',
 			seo_title TEXT DEFAULT '',seo_des TEXT DEFAULT '',content TEXT,pic TEXT DEFAULT '',
