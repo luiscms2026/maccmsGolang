@@ -47,29 +47,21 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 		} else if t.Item.ID > 0 && p.Language.Lang != p.Language.Default && t.Canonical != "" {
 			t.Canonical = "/" + p.Language.Lang + t.Canonical
 		}
-		base := metadata.SiteBase(t.SiteURL)
-		p.Canonical = ""
-		if base != "" {
-			p.Canonical = metadata.Absolute(t.Canonical, base)
-		}
+		// Layout links stay relative. Only Theme.Build uses site.url for social addresses.
+		p.Canonical = t.Canonical
 		head := t.Build()
 		p.DocumentTitle, p.Description, p.Keywords, p.Social = head.Title, head.Description, head.Keywords, head.Social
+		var alternates []resolve.ActorAlternate
 		if a := p.Data.Actors; a != nil {
 			a.SiteName = t.Site.Title
 			if a.Actor != nil {
 				p.Title = head.Title
 			}
-			if base == "" {
-				a.Alternates = nil
-			} else {
-				for i := range a.Alternates {
-					a.Alternates[i].Href = metadata.Absolute(a.Alternates[i].Href, base)
-				}
-			}
+			alternates = a.Alternates
 		}
 		// A hot switch or changed result must not replay stale metadata. Vary
 		// the template component symmetrically for cache reads and writes.
-		data, err := json.Marshal([]string{t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social})
+		data, err := json.Marshal([]any{t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social, alternates})
 		if err != nil {
 			return "", err
 		}

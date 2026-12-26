@@ -193,18 +193,29 @@ func TestRenderDispatchesActorTemplates(t *testing.T) {
 	}
 	for _, c := range cases {
 		var sb strings.Builder
+		path := "/actor?by=time&page=2"
+		if strings.HasSuffix(c.template, "/detail") {
+			path = "/actor/1.html"
+		}
 		m := page.Model{
-			Template: c.template,
-			Title:    "演员",
+			Template:  c.template,
+			Canonical: path,
+			Title:     "演员",
 			Data: page.Data{Actors: &page.ActorData{
-				SiteName: "主站",
-				Lang:     "zh-Hans",
-				Items:    []page.ActorCard{{ID: 1, Name: "测试演员", URL: "/actor/1.html"}},
-				Actor:    &page.ActorCard{ID: 1, Name: "测试演员", URL: "/actor/1.html"},
+				Alternates: []page.ActorAlternate{{Lang: "en", Href: "/en" + path}},
+				SiteName:   "主站",
+				Lang:       "zh-Hans",
+				Items:      []page.ActorCard{{ID: 1, Name: "测试演员", URL: "/actor/1.html"}},
+				Actor:      &page.ActorCard{ID: 1, Name: "测试演员", URL: "/actor/1.html"},
 			}},
 		}
 		if err := Render(&sb, m); err != nil {
 			t.Fatalf("Render(%s): %v", c.template, err)
+		}
+		href := strings.ReplaceAll(path, "&", "&amp;")
+		if !strings.Contains(sb.String(), `rel="canonical" href="`+href+`"`) ||
+			!strings.Contains(sb.String(), `rel="alternate" hreflang="en" href="/en`+href+`"`) {
+			t.Fatalf("Render(%s) lost relative links: %s", c.template, sb.String())
 		}
 		if !strings.Contains(sb.String(), c.want) {
 			t.Fatalf("Render(%s) missing %q:\n%s", c.template, c.want, sb.String())

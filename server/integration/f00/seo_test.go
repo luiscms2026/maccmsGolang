@@ -46,6 +46,7 @@ func TestSEOStartup(t *testing.T) {
 	exec(`INSERT INTO config(scope,name,value) VALUES ('site','url','"https://seo.example:8443"'),('site','name','"Studio"'),('user','status','false'),('template','active','"default"'),('lang','enabled','["zh-Hans","en"]'),('ai_seo','template_inject','false')`)
 	exec(`INSERT INTO theme_display_config(id,seos_json) VALUES(1,'{"detail_name":"Watch","detail_des":"New: ","detail_key":"Series"}')`)
 	exec(`INSERT INTO actor(name,status,content,blurb,pic) VALUES('Alex',1,'<p>Profile</p>','Short','/person.png')`)
+	exec(`INSERT INTO actor_i18n(actor_id,lang,name) VALUES(1,'en','Alex')`)
 	exec(`INSERT INTO vod_i18n(vod_id,lang,name,tag) VALUES(1,'en','Film','Translated')`)
 	exec(`INSERT INTO vod(name,status,pwd,content) VALUES('Locked',1,'secret','hidden')`)
 	exec(`INSERT INTO seo_ai_result(mid,rid,lang,title,description,status) VALUES(1,1,'en','Generated','English',2),(2,1,'en','Wrong','Wrong',1)`)
@@ -79,6 +80,22 @@ func TestSEOStartup(t *testing.T) {
 		v = read("/en/vod/1.html")
 		if !strings.HasSuffix(v.Description, "English") || (v.DocumentTitle == "Generated") != (theme != "kanju") || strings.Contains(read("/vod/1.html").Description, "English") {
 			t.Fatalf("enabled %s: %+v", theme, v)
+		}
+		for _, origin := range []string{"", "https://seo.example:8443"} {
+			exec(`UPDATE config SET value=JSON_QUOTE(?) WHERE scope='site' AND name='url'`, origin)
+			p := read("/en/actor/1.html")
+			alts := p.Data.Actors.Alternates
+			if p.Canonical != "/en/actor/1.html" || len(alts) != 2 ||
+				alts[0] != (resolve.ActorAlternate{Lang: "zh-Hans", Href: "/actor/1.html"}) ||
+				alts[1] != (resolve.ActorAlternate{Lang: "en", Href: p.Canonical}) {
+				t.Fatalf("%s origin %q: canonical=%q alternates=%+v", theme, origin, p.Canonical, alts)
+			}
+			if origin == "" && (strings.Contains(p.Social, "/actor/") || strings.Contains(p.Social, "person.png")) {
+				t.Fatalf("social addresses without site.url: %s", p.Social)
+			}
+			if origin != "" && theme != "kanju" && !strings.Contains(p.Social, origin+p.Canonical) {
+				t.Fatalf("missing absolute social URL: %s", p.Social)
+			}
 		}
 		a := read("/actor/1.html")
 		if theme == "kanju" {
