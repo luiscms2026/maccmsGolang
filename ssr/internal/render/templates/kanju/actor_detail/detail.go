@@ -87,7 +87,8 @@ const (
 // Every field that reaches the browser is escaped contextually by
 // html/template.
 type DetailPage struct {
-	Routing *i18n.Routing `json:"-"`
+	BodyHTML template.HTML `json:"-"`
+	Routing  *i18n.Routing `json:"-"`
 	// Description is the SEO meta description (v11 seo_meta.twig, resolved by
 	// the page API from actor.seo_des/blurb/content and the site fallback).
 	Description string `json:"description,omitempty"`

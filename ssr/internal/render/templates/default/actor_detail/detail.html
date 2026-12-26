@@ -83,7 +83,9 @@
                 {{if .Actor.School}}<li><span>{{t "string_actor_byyx" $.Lang "毕业院校："}}</span>{{.Actor.School}}</li>{{end}}
                 {{if .Actor.Alias}}<li><span>{{t "string_actor_biem" $.Lang "别名："}}</span>{{.Actor.Alias}}</li>{{end}}
               </ul>
-              {{if .Actor.ContentText}}
+              {{if .BodyHTML}}
+              <div class="content_body">{{.BodyHTML}}</div>
+              {{else if .Actor.ContentText}}
               <div class="content_body">{{.Actor.ContentText}}</div>
               {{end}}
             </div>

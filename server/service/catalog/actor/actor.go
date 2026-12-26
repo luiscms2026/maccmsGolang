@@ -64,6 +64,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/i18n"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 	"gorm.io/gorm"
 )
 
@@ -706,9 +707,13 @@ func (m *Manager) save(ctx context.Context, id *int32, in Input) (*Actor, error)
 	}
 
 	// issue #798: blurb empty → whitespace-collapsed content truncated to 100
-	// runes (v11 strip_tags is the sanitizer's concern, not re-modeled here).
+	// runes. The rich-text purifier retains images; their attributes aren't text.
 	if strings.Trim(row.Blurb, phpTrimChars) == "" {
-		row.Blurb = truncateRunes(strings.Join(strings.Fields(row.Content), " "), 100)
+		text := row.Content
+		if m.purify != nil {
+			text = imageurl.Text(text)
+		}
+		row.Blurb = truncateRunes(strings.Join(strings.Fields(text), " "), 100)
 	}
 
 	i18nRows, err := m.normalizeI18n(in.I18n)

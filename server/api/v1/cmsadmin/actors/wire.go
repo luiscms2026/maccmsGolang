@@ -8,7 +8,7 @@ import (
 	actorsvc "github.com/flipped-aurora/gin-vue-admin/server/service/catalog/actor"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/social/gbook"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 )
 
 // writeInvalidator is the structural join of actorsvc.WriteInvalidator and
@@ -41,14 +41,13 @@ type writeInvalidator interface {
 // the write path.
 //
 // The en pinyin fallback uses the taxonomy ASCII-preserving transliteration
-// (no full pinyin table yet); the content sanitizer uses the gbook XSS filter
-// (the HtmlSanitizer equivalent until D03 lands a richer purifier).
+// (no full pinyin table yet). Preserve safe inline images for Page API resolution.
 func NewProductionActorsApi(db *gorm.DB, resolver ActorResolver, invalidator writeInvalidator) *ActorsApi {
 	manager := actorsvc.NewManager(
 		actorsvc.NewGormStore(db),
 		actorsvc.WithTypes(actorsvc.NewTypeLookup(db)),
 		actorsvc.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, taxonomy.PinyinTable(), maxLen) }),
-		actorsvc.WithPurify(gbook.FilterXss),
+		actorsvc.WithPurify(imageurl.Purify),
 		actorsvc.WithTaxonomy(actorsvc.NewGormTaxonomyWriter(db)),
 		actorsvc.WithTxDB(db),
 		actorsvc.WithInvalidator(invalidator),

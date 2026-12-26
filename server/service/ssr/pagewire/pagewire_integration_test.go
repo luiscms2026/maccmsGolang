@@ -98,6 +98,7 @@ func resetSchema(t *testing.T, db *gorm.DB) {
 			id INT UNSIGNED NOT NULL AUTO_INCREMENT,
 			name VARCHAR(255) NOT NULL DEFAULT '',
 			blurb VARCHAR(255) NOT NULL DEFAULT '',
+			pic VARCHAR(1024) NOT NULL DEFAULT '',
 			status INT NOT NULL DEFAULT 0,
 			recycled_at DATETIME NULL,
 			PRIMARY KEY (id)
@@ -284,7 +285,7 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 	insertConfigRow(t, db, "lang", "enabled", []string{"fr", "en"})
 	insertConfigRow(t, db, "template", "active", "kanju")
 	insertConfigRow(t, db, "page_cache", "enabled", true)
-	if err := db.Exec(`INSERT INTO vod (name, blurb, status) VALUES ('Film A', 'blurb', 1)`).Error; err != nil {
+	if err := db.Exec(`INSERT INTO vod (name, blurb, status, pic) VALUES ('Film A', 'blurb', 1, 'movie.png')`).Error; err != nil {
 		t.Fatalf("insert vod: %v", err)
 	}
 
@@ -370,6 +371,17 @@ func TestD05HTTPClosedLoop(t *testing.T) {
 	}
 	if hit := check(); hit.Kind != resolve.KindHit || string(hit.Body) != "<html>http-rendered</html>" {
 		t.Fatalf("expected warm replay: %+v", hit)
+	}
+	insertConfigRow(t, db, "upload", "mode", "remote")
+	insertConfigRow(t, db, "upload", "remoteurl", "https://cdn.example/")
+	if changed := check(); changed.Kind != resolve.KindMiss || changed.License == nil || changed.License.SEOVariant == lic.SEOVariant || changed.Page == nil || len(changed.Page.Data.Items) != 1 || changed.Page.Data.Items[0].Pic != "https://cdn.example/movie.png" {
+		t.Fatalf("stale image after upload settings changed: %+v", changed)
+	}
+	if err := db.Exec(`DELETE FROM config WHERE scope='upload'`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if hit := check(); hit.Kind != resolve.KindHit {
+		t.Fatal("restoring the original image policy should select the warm variant")
 	}
 	insertConfigRow(t, db, "site", "description", "updated description")
 	if changed := check(); changed.Kind != resolve.KindMiss || changed.Page == nil || changed.Page.Description != "updated description" || changed.License == nil || changed.License.SEOVariant == lic.SEOVariant {

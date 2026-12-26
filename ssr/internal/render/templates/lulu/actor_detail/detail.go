@@ -83,8 +83,9 @@ const PlaceholderPoster = defaultAssetBase + "/images/placeholder/poster-1.svg"
 // internal page API before rendering (the SSR process never talks to business
 // storage).
 type Page struct {
-	Social  template.HTML `json:"-"`
-	Routing *i18n.Routing `json:"-"`
+	BodyHTML template.HTML `json:"-"`
+	Social   template.HTML `json:"-"`
+	Routing  *i18n.Routing `json:"-"`
 	// SiteName is the brand/site name used as the <title> suffix fallback
 	// (v11: lulu_brand.name fallback site.name → _doc_site).
 	SiteName string `json:"site_name,omitempty"`

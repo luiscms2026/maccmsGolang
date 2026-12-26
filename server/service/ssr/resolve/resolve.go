@@ -107,10 +107,12 @@ type Page struct {
 
 // PageData mirrors ssr/internal/page.Data.
 type PageData struct {
-	Actors *ActorData `json:"actors,omitempty"`
-	Items  []PageItem `json:"items,omitempty"`
-	Prev   string     `json:"prev,omitempty"`
-	Next   string     `json:"next,omitempty"`
+	Cover    string     `json:"cover,omitempty"`
+	BodyHTML string     `json:"body_html,omitempty"`
+	Actors   *ActorData `json:"actors,omitempty"`
+	Items    []PageItem `json:"items,omitempty"`
+	Prev     string     `json:"prev,omitempty"`
+	Next     string     `json:"next,omitempty"`
 	// Verify is the verification-wall page model (v11 VerifyWall::page). It
 	// is non-nil only for the content-list verify wall miss.
 	Verify *VerifyData `json:"verify,omitempty"`
@@ -132,6 +134,7 @@ type VerifyData struct {
 
 // PageItem mirrors ssr/internal/page.Item.
 type PageItem struct {
+	Pic   string `json:"pic,omitempty"`
 	Title string `json:"title"`
 	URL   string `json:"url,omitempty"`
 }

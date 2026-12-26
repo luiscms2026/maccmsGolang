@@ -13,12 +13,14 @@
 <header><h1>{{.Title}}</h1></header>
 {{if .Data.ChannelNav}}<div class="channel-nav">{{.Data.ChannelNav}}</div>{{end}}
 <main>
+{{if .Data.Cover}}<img src="{{.Data.Cover}}" alt="{{.Title}}">{{end}}
+{{if .Data.BodyHTML}}<div class="content_body">{{.Data.BodyHTML}}</div>{{end}}
 {{if .Data.Items}}
 <ul class="item-list">
-{{range .Data.Items}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+{{range .Data.Items}}<li><a href="{{.URL}}">{{if .Pic}}<img src="{{.Pic}}" alt="" loading="lazy">{{end}}{{.Title}}</a></li>
 {{end}}
 </ul>
-{{else}}
+{{else if not (or .Data.Cover .Data.BodyHTML)}}
 <p>{{t "social_empty" $.Language.Lang "暂无内容"}}</p>
 {{end}}
 </main>

@@ -33,10 +33,13 @@ type Model struct {
 // Data is the first-screen content used by the template. It must not require
 // JavaScript to be visible or to navigate.
 type Data struct {
-	Actors *ActorData `json:"actors,omitempty"`
-	Items  []Item     `json:"items,omitempty"`
-	Prev   string     `json:"prev,omitempty"`
-	Next   string     `json:"next,omitempty"`
+	Cover string `json:"cover,omitempty"`
+	// Rebuilt from the server's restricted rich-text allowlist, never raw CMS content.
+	BodyHTML template.HTML `json:"body_html,omitempty"`
+	Actors   *ActorData    `json:"actors,omitempty"`
+	Items    []Item        `json:"items,omitempty"`
+	Prev     string        `json:"prev,omitempty"`
+	Next     string        `json:"next,omitempty"`
 	// Verify is the verification-wall page model (v11 VerifyWall::page). It is
 	// non-nil only for the content-list verify wall miss.
 	Verify *VerifyData `json:"verify,omitempty"`
@@ -58,6 +61,7 @@ type VerifyData struct {
 
 // Item is one entry in a list rendered server-side.
 type Item struct {
+	Pic   string `json:"pic,omitempty"`
 	Title string `json:"title"`
 	URL   string `json:"url,omitempty"`
 }

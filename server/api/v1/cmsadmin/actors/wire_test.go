@@ -87,7 +87,7 @@ func TestProductionFactoryUsesGormStores(t *testing.T) {
 
 	// Create persists through the actor GORM store.
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/admin/actors", strings.NewReader(`{"type_id":10,"name":"  张三  ","status":1}`))
+	req := httptest.NewRequest(http.MethodPost, "/admin/actors", strings.NewReader(`{"type_id":10,"name":"  张三  ","status":1,"content":"<p>介绍<img src='mac://images.example/a.jpg' onerror='bad'></p>"}`))
 	req.Header.Set("Content-Type", "application/json")
 	r.ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
@@ -103,6 +103,11 @@ func TestProductionFactoryUsesGormStores(t *testing.T) {
 	var count int64
 	if err := db.Table("actor").Where("id = ? AND name = ?", id, "张三").Count(&count).Error; err != nil || count != 1 {
 		t.Fatalf("actor persisted count = %d err=%v, want 1", count, err)
+	}
+
+	var saved struct{ Content, Blurb string }
+	if err := db.Table("actor").Where("id = ?", id).Take(&saved).Error; err != nil || saved.Content != `<p>介绍<img src="mac://images.example/a.jpg"></p>` || saved.Blurb != "介绍" {
+		t.Fatalf("stored profile: %+v err=%v", saved, err)
 	}
 
 	// Recycle persists through the content GORM store.

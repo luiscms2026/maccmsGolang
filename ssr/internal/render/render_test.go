@@ -7,6 +7,26 @@ import (
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 )
 
+func TestProjectedImages(t *testing.T) {
+	for _, name := range []string{"default/actor/detail", "kanju/actor/detail", "lulu/actor/detail", "page.html"} {
+		const pic = "https://images.example/portrait"
+		const body = `<p>Bio<img src="/cms/proxy?u=https://images.example/inline"></p>`
+		m := page.Model{Template: name, Title: "Alex", Data: page.Data{BodyHTML: body}}
+		if name == "page.html" {
+			m.Data.Cover = pic
+		} else {
+			m.Data.Actors = &page.ActorData{Actor: &page.ActorCard{ID: 1, Name: "Alex", Pic: pic, Content: "Bio"}}
+		}
+		var out strings.Builder
+		if err := Render(&out, m); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), `src="`+pic+`"`) || strings.Count(out.String(), body) != 1 {
+			t.Fatalf("%s: missing projected images: %s", name, out.String())
+		}
+	}
+}
+
 func TestRenderProjectedHead(t *testing.T) {
 	const social = `<meta property="og:type" content="profile"><script type="application/ld+json">{"@type":"Person"}</script>`
 	for _, name := range []string{"page.html", "default/actor/detail", "lulu/actor/detail"} {

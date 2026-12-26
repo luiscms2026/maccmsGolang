@@ -31,7 +31,7 @@
       {{if .Actor.DisplayTags}}<p class="k-detail__tags">{{range .Actor.DisplayTags}}{{if .}}<span>{{.}}</span>{{end}}{{end}}</p>{{end}}
       {{if .Actor.Meta}}<p class="k-detail__sub">{{.Actor.Meta}}</p>{{end}}
       {{if .Actor.Blurb}}<p class="k-detail__sub">{{.Actor.Blurb}}</p>{{end}}
-      {{if .Actor.Content}}<div class="k-detail__content">{{.Actor.Content}}</div>{{end}}
+      {{if .BodyHTML}}<div class="k-detail__content">{{.BodyHTML}}</div>{{else if .Actor.Content}}<div class="k-detail__content">{{.Actor.Content}}</div>{{end}}
     </div>
   </div>
 

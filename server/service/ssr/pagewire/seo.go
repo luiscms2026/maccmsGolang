@@ -9,6 +9,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ai/contentseo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/themedisplay"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
@@ -17,6 +18,7 @@ import (
 
 // themeSEO runs on the authorized projection before the cache lookup.
 func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, metadata.Theme) (string, error) {
+	diskURL := uploadPrefix()
 	return func(ctx context.Context, site *resolve.Site, p *resolve.Page, t metadata.Theme) (string, error) {
 		q := db.WithContext(ctx)
 		t.Pack = p.Language.Theme
@@ -24,7 +26,9 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 			t.Site.Description = site.Description
 			t.Site.Keywords = site.Keywords
 		}
-		inject, err := loadThemeSettings(q, &t)
+		images := imageurl.Defaults()
+		images.DiskURL = diskURL
+		inject, err := loadThemeSettings(q, &t, &images)
 		if err != nil {
 			return "", err
 		}
@@ -49,6 +53,8 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 		}
 		// Layout links stay relative. Only Theme.Build uses site.url for social addresses.
 		p.Canonical = t.Canonical
+		images.SiteURL = t.SiteURL
+		projectImages(imageurl.New(images), &p.Data, &t)
 		head := t.Build()
 		p.DocumentTitle, p.Description, p.Keywords, p.Social = head.Title, head.Description, head.Keywords, head.Social
 		var alternates []resolve.ActorAlternate
@@ -61,7 +67,7 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 		}
 		// A hot switch or changed result must not replay stale metadata. Vary
 		// the template component symmetrically for cache reads and writes.
-		data, err := json.Marshal([]any{t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social, alternates})
+		data, err := json.Marshal([]any{t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social, alternates, images})
 		if err != nil {
 			return "", err
 		}
@@ -70,11 +76,13 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 }
 
 // Select only display fields and the switch, never providers or prompts.
-func loadThemeSettings(q *gorm.DB, t *metadata.Theme) (bool, error) {
+func loadThemeSettings(q *gorm.DB, t *metadata.Theme, images *imageurl.Config) (bool, error) {
 	var rows []config.Row
 	err := q.Select("scope", "name", "value").Where(`(scope='site' AND name IN ?)
+ OR (scope='upload' AND name IN ?)
  OR (scope='ai_seo' AND name='template_inject') OR (scope='seo' AND name IN ?)`,
-		[]string{"name", "url", "description", "keywords"}, []string{t.Module + "_des", t.Module + "_key", t.Module + "_name"}).Find(&rows).Error
+		[]string{"name", "url", "description", "keywords", "install_dir"},
+		[]string{"protocol", "mode", "remoteurl", "img_key", "img_api"}, []string{t.Module + "_des", t.Module + "_key", t.Module + "_name"}).Find(&rows).Error
 	if err != nil {
 		return false, err
 	}
@@ -82,6 +90,18 @@ func loadThemeSettings(q *gorm.DB, t *metadata.Theme) (bool, error) {
 	t.Site.Title = "maccms"
 	for _, r := range rows {
 		switch r.Scope + "." + r.Name {
+		case "site.install_dir":
+			images.InstallDir = strValue(r.Value)
+		case "upload.protocol":
+			images.Protocol = strValue(r.Value)
+		case "upload.mode":
+			images.Mode = strValue(r.Value)
+		case "upload.remoteurl":
+			images.RemoteURL = strValue(r.Value)
+		case "upload.img_key":
+			images.ImgKey = strValue(r.Value)
+		case "upload.img_api":
+			images.ImgAPI = strValue(r.Value)
 		case "site.url":
 			t.SiteURL = strValue(r.Value)
 		case "site.name":

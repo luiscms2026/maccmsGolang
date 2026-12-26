@@ -268,9 +268,10 @@ func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolv
 	var rows []struct {
 		ID   uint32 `gorm:"column:id"`
 		Name string `gorm:"column:name"`
+		Pic  string `gorm:"column:pic"`
 	}
 	q := c.db.WithContext(ctx).Table("vod").
-		Select("id", "name").
+		Select("id", "name", "pic").
 		Where("status = ? AND recycled_at IS NULL", 1).
 		Order("id DESC").
 		Limit(c.pageSize + 1). // fetch one extra to detect a next page
@@ -287,6 +288,7 @@ func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolv
 	for _, r := range rows {
 		items = append(items, resolve.PageItem{
 			Title: r.Name,
+			Pic:   r.Pic,
 			URL:   "/vod/" + strconv.FormatUint(uint64(r.ID), 10) + ".html",
 		})
 	}
