@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+</head>
+<body>
+<header class="mine-shell-header" data-mine-compact-bar>
+  <div class="mine-shell-header__inner">
+    <div class="site-header__compact-bar">
+      <a class="site-header__compact-button is-back is-previous" href="/user/index" aria-label="返回上一层" title="返回上一层">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </a>
+      <strong class="site-header__compact-title">{{.PageTitle}}</strong>
+    </div>
+  </div>
+</header>
+
+<div class="vv-page-layout upgrade-page" data-size="content" data-mine-upgrade data-logged="{{if .Logged}}1{{else}}0{{end}}" data-points="{{.Points}}" data-vip-active="{{if .VipActive}}1{{else}}0{{end}}">
+  <div class="upgrade-page__grid">
+    <aside class="upgrade-page__aside">
+      <section class="vip-pass" aria-label="当前会员状态">
+        <div class="vip-pass__top">
+          <div class="vip-pass__identity">
+            <span class="vip-pass__emblem" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2.25 8.8 7.1 3.25 5 4.9 16.5h14.2l1.65-11.5-5.55 2.1L12 2.25z"/><path fill="currentColor" stroke="none" d="M5.75 18.25h12.5v2.75H5.75v-2.75z"/></svg>
+            </span>
+            <div class="vip-pass__title-wrap">
+              <span class="vip-pass__eyebrow">MEMBERSHIP</span>
+              <strong class="vip-pass__tier" data-mine-upgrade-group>{{.GroupLabel}}</strong>
+            </div>
+          </div>
+          <span class="vip-pass__expiry{{if .VipActive}} is-active{{end}}" data-mine-upgrade-expire>{{.VipExpireText}}</span>
+        </div>
+
+        <div class="vip-pass__balance">
+          <div class="vip-pass__balance-meta">
+            <span class="vip-pass__balance-label">金币余额</span>
+            <div class="vip-pass__balance-num">
+              <strong data-mine-upgrade-points>{{.Points}}</strong>
+              <span>金币</span>
+            </div>
+          </div>
+          {{if .PayShown}}
+          <a href="/user/buy" class="vip-pass__recharge">
+            <span>去充值</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </a>
+          {{end}}
+        </div>
+
+        <ul class="vip-pass__perks" aria-label="会员权益">
+          <li>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+            <span>畅看会员专享影片</span>
+          </li>
+          <li>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+            <span>告别试看时长限制</span>
+          </li>
+          <li>
+            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+            <span>续费时长自动顺延</span>
+          </li>
+        </ul>
+      </section>
+    </aside>
+
+    <main class="upgrade-page__main">
+      <section class="upgrade-sheet" aria-labelledby="upgrade-plans-title">
+        <header class="upgrade-sheet__head">
+          <div>
+            <h1 id="upgrade-plans-title">选择会员套餐</h1>
+            <p>使用金币即时开通，已有会员自动顺延有效期</p>
+          </div>
+        </header>
+
+        <div class="upgrade-sheet__body user-buy-upgrade-panel--upgrade" data-k-upgrade-plans>
+          {{if .HasGroups}}
+          {{range $gi, $g := .Groups}}
+          <section class="upgrade-plan-group" data-group-id="{{$g.ID}}">
+            <header class="upgrade-plan-group__head">
+              <span class="upgrade-plan-group__badge" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2.25 8.8 7.1 3.25 5 4.9 16.5h14.2l1.65-11.5-5.55 2.1L12 2.25z"/><path fill="currentColor" stroke="none" d="M5.75 18.25h12.5v2.75H5.75v-2.75z"/></svg>
+              </span>
+              <h2 class="upgrade-plan-group__title">{{$g.Name}}</h2>
+            </header>
+            <div class="upgrade-plan-grid" role="listbox" aria-label="{{$g.Name}}">
+              <button type="button" class="upgrade-plan-card" role="option" aria-selected="false" data-upgrade-plan data-id="{{$g.ID}}" data-name="{{$g.Name}}" data-long="day" data-tag="日卡" data-points="{{$g.PointsDay}}">
+                <span class="upgrade-plan-card__head">
+                  <span class="upgrade-plan-card__tag">日卡</span>
+                </span>
+                <span class="upgrade-plan-card__price">
+                  {{if eq $g.PointsDay 0}}<strong>免费</strong>{{else}}<strong>{{$g.PointsDay}}</strong><span class="upgrade-plan-card__unit">金币</span>{{end}}
+                </span>
+                <span class="upgrade-plan-card__meta">24 小时</span>
+                <span class="upgrade-plan-card__check" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+                </span>
+              </button>
+              <button type="button" class="upgrade-plan-card" role="option" aria-selected="false" data-upgrade-plan data-id="{{$g.ID}}" data-name="{{$g.Name}}" data-long="week" data-tag="周卡" data-points="{{$g.PointsWeek}}">
+                <span class="upgrade-plan-card__head">
+                  <span class="upgrade-plan-card__tag">周卡</span>
+                </span>
+                <span class="upgrade-plan-card__price">
+                  {{if eq $g.PointsWeek 0}}<strong>免费</strong>{{else}}<strong>{{$g.PointsWeek}}</strong><span class="upgrade-plan-card__unit">金币</span>{{end}}
+                </span>
+                <span class="upgrade-plan-card__meta">7 天</span>
+                <span class="upgrade-plan-card__check" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+                </span>
+              </button>
+              <button type="button" class="upgrade-plan-card{{if eq $gi 0}} is-default{{end}}" role="option" aria-selected="false" data-upgrade-plan data-id="{{$g.ID}}" data-name="{{$g.Name}}" data-long="month" data-tag="月卡" data-points="{{$g.PointsMonth}}">
+                <span class="upgrade-plan-card__head">
+                  <span class="upgrade-plan-card__tag">月卡</span>
+                  {{if eq $gi 0}}<span class="upgrade-plan-card__chip">推荐</span>{{end}}
+                </span>
+                <span class="upgrade-plan-card__price">
+                  {{if eq $g.PointsMonth 0}}<strong>免费</strong>{{else}}<strong>{{$g.PointsMonth}}</strong><span class="upgrade-plan-card__unit">金币</span>{{end}}
+                </span>
+                <span class="upgrade-plan-card__meta">30 天</span>
+                <span class="upgrade-plan-card__check" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+                </span>
+              </button>
+              <button type="button" class="upgrade-plan-card" role="option" aria-selected="false" data-upgrade-plan data-id="{{$g.ID}}" data-name="{{$g.Name}}" data-long="year" data-tag="年卡" data-points="{{$g.PointsYear}}">
+                <span class="upgrade-plan-card__head">
+                  <span class="upgrade-plan-card__tag">年卡</span>
+                  <span class="upgrade-plan-card__chip upgrade-plan-card__chip--alt">超值</span>
+                </span>
+                <span class="upgrade-plan-card__price">
+                  {{if eq $g.PointsYear 0}}<strong>免费</strong>{{else}}<strong>{{$g.PointsYear}}</strong><span class="upgrade-plan-card__unit">金币</span>{{end}}
+                </span>
+                <span class="upgrade-plan-card__meta">365 天</span>
+                <span class="upgrade-plan-card__check" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7"/></svg>
+                </span>
+              </button>
+            </div>
+          </section>
+          {{end}}
+          {{else}}
+          <div class="vv-page-state vv-page-state--neutral">
+            <p class="vv-page-state__title">暂无可购买的会员套餐</p>
+            <p class="vv-page-state__description">请联系管理员在后台启用付费会员组并设置价格</p>
+          </div>
+          {{end}}
+        </div>
+
+        {{if .HasGroups}}
+        <footer class="upgrade-checkout">
+          <div class="upgrade-checkout__summary">
+            <div class="upgrade-checkout__picked">
+              <span class="upgrade-checkout__label">已选套餐</span>
+              <strong class="upgrade-checkout__name" data-mine-upgrade-picked>--</strong>
+            </div>
+            <div class="upgrade-checkout__cost">
+              <strong data-mine-upgrade-cost>--</strong>
+              <span data-mine-upgrade-unit>金币</span>
+            </div>
+          </div>
+
+          <p class="upgrade-checkout__msg" data-mine-upgrade-msg hidden></p>
+
+          <button type="button" class="upgrade-checkout__submit" data-mine-upgrade-submit>{{.SubmitLabel}}</button>
+
+          <p class="upgrade-checkout__hint">
+            {{if not .Logged}}
+            登录后可使用金币开通 · <a href="/user/login?redirect=/user/upgrade">去登录</a>
+            {{else if .PayShown}}
+            金币不足？<a href="/user/buy">前往钱包充值</a>
+            {{else}}
+            开通后即时生效，权益与当前账号绑定
+            {{end}}
+          </p>
+        </footer>
+        {{end}}
+      </section>
+    </main>
+  </div>
+</div>
+</body>
+</html>

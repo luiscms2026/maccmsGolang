@@ -370,3 +370,25 @@ func TestRenderDetailPageJSONOmittedWhenEmpty(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderDetailParentVodSocialMetaOnly locks the 详情关联作品 theme
+// difference: the parent video (vod) is consumed only by the social meta
+// (og/twitter), never rendered in the body. v11 _generic/detail.twig sets
+// _it = role (not vod) and reads `related` (not related_roles), so the role
+// detail body carries the role only; the vod name appears exactly twice
+// (og:title + twitter:title).
+func TestRenderDetailParentVodSocialMetaOnly(t *testing.T) {
+	got := renderDetail(t, fullDetailPage())
+
+	if !strings.Contains(got, `<h1 class="k-detail__title">叶文洁</h1>`) {
+		t.Errorf("role name missing from h1:\n%s", got)
+	}
+	if n := strings.Count(got, "三体"); n != 2 {
+		t.Errorf("parent video name must appear only in og:title+twitter:title (2x), got %d:\n%s", n, got)
+	}
+	// related_roles is passed by the controller but _generic/detail.twig reads
+	// `related`, so there is no related grid.
+	if strings.Contains(got, "k-sec") || strings.Contains(got, "相关结果") {
+		t.Errorf("role detail must not render a related grid:\n%s", got)
+	}
+}

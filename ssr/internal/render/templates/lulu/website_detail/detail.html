@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#efe6ed">
+<title>{{.DocumentTitle}}</title>
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/" data-k-safe-back aria-label="返回">返回</a>
+    <span class="k-page__bar-title">{{.BarTitle}}</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover"{{if .CoverStyleAttr}} style="{{.CoverStyleAttr}}"{{end}}>
+      {{if .Website.Poster}}<img src="{{.Website.Poster}}" alt="{{.Website.Title}}" loading="lazy" decoding="async">
+      {{else}}<img src="{{.PosterPlaceholder}}" alt="{{.Website.Title}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.Website.Title}}</h1>
+      {{if .Website.Remarks}}<span class="k-lcard__tag">{{.Website.Remarks}}</span>{{end}}
+      {{if .Website.TagList}}
+      <p class="k-detail__tags">
+        {{range .Website.TagList}}<span>{{.}}</span>{{end}}
+      </p>
+      {{end}}
+      {{if .Website.Meta}}<p class="k-detail__sub">{{.Website.Meta}}</p>{{end}}
+      {{if .Website.Subtext}}<p class="k-detail__sub">{{.Website.Subtext}}</p>{{end}}
+      {{if .Website.Content}}<div class="k-detail__content">{{.Website.Content}}</div>{{end}}
+    </div>
+  </div>
+</div>
+</body>
+</html>
