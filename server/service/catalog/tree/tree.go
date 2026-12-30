@@ -109,8 +109,8 @@ type Type struct {
 	SEODes   string
 	SEOTitle string
 
-	UnionIDs []int32        // json array of positive integers (1-65535)
-	Extend   map[string]any // json object; string or []string values
+	UnionIDs []int32        `gorm:"column:union_ids;serializer:json"`
+	Extend   map[string]any `gorm:"serializer:json"`
 	Logo     string
 	Pic      string
 	JumpURL  string

@@ -153,6 +153,9 @@ var businessMigrationTables = []string{
 	"vod_search", "vod_play_fail", "vod_audit_rule", "vod_audit_rule_hit",
 	"search_query_log", "notify", "notify_read", "push_queue",
 	"share_log",
+	"comment", "danmaku", "type_i18n", "type_clean_backup", "user_oauth", "content_batch_task",
+	"domain",
+	"points_log",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -240,6 +243,14 @@ func expectedLedger() []ledgerRow {
 		{Version: 20261224000031, Name: "create_notify_read"},
 		{Version: 20261224000032, Name: "create_push_queue"},
 		{Version: 20261224000033, Name: "create_share_log"},
+		{Version: 20261225000001, Name: "create_comment_table"},
+		{Version: 20261225000002, Name: "create_danmaku_table"},
+		{Version: 20261225000003, Name: "create_type_i18n_table"},
+		{Version: 20261225000004, Name: "create_type_clean_backup_table"},
+		{Version: 20261225000005, Name: "create_user_oauth_table"},
+		{Version: 20261225000006, Name: "create_content_batch_task_table"},
+		{Version: 20261225000007, Name: "create_domain_table"},
+		{Version: 20261225000008, Name: "create_points_log"},
 	}
 }
 

@@ -121,7 +121,7 @@ type Type struct {
 	SeoKey    string     `json:"seo_key"`
 	SeoDes    string     `json:"seo_des"`
 	SeoTitle  string     `json:"seo_title"`
-	UnionIDs  []int32    `json:"union_ids"`
+	UnionIDs  []int32    `json:"union_ids" gorm:"column:union_ids;serializer:json"`
 	Extend    *string    `json:"extend"`
 	Logo      string     `json:"logo"`
 	Pic       string     `json:"pic"`

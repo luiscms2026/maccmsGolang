@@ -53,3 +53,8 @@ func NewProductionArtsApi(db *gorm.DB, resolver ActorResolver, invalidator write
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))
 	return NewArtsApi(svc, recycle, resolver)
 }
+
+func (api *ArtsApi) CreateFromSheet(ctx context.Context, row content.SheetRow) error {
+	_, err := api.arts.Create(ctx, art.Input{Name: &row.Name, TypeID: &row.TypeID, Pages: []art.PageInput{{}}})
+	return err
+}

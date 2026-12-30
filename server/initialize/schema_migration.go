@@ -169,6 +169,10 @@ func businessMigrations() []versionledger.Migration {
 	return ms
 }
 
+func BusinessMigrations() []versionledger.Migration {
+	return businessMigrations()
+}
+
 // seedDefaultUserGroups returns the idempotent data migration that inserts the
 // three factory user_group rows (v11 DefaultUserGroupSeed + seed migration
 // 20260913000002_seed_default_user_groups.php): id=1 游客 / 2 默认会员 / 3 VIP,

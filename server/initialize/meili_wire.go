@@ -99,21 +99,22 @@ func (r gormRowReader) RowsByIDs(ctx context.Context, mid int, ids []int) ([]mei
 // meiliSyncAdapter wraps the production MeiliSyncService and satisfies the
 // actor/content WriteInvalidator.SyncMeili contract (best-effort, never fails).
 type meiliSyncAdapter struct {
-	svc *meilisync.MeiliSyncService
+	db *gorm.DB
 }
 
 // SyncMeili triggers the incremental Meili sync for the module/ids. When
 // meili.enabled is false the underlying service is a no-op (no HTTP request,
 // no fake success).
 func (a meiliSyncAdapter) SyncMeili(ctx context.Context, mid int, ids []int32) {
-	if a.svc == nil {
+	values := loadMeiliRows(ctx, a.db)
+	if len(ids) == 0 || !meiliBoolValue(values, "meili", "enabled", false) {
 		return
 	}
 	ints := make([]int, len(ids))
 	for i, id := range ids {
 		ints[i] = int(id)
 	}
-	a.svc.SyncMany(ctx, mid, ints)
+	configuredMeili(a.db, values).SyncMany(ctx, mid, ints)
 }
 
 // meiliSlogLogger adapts slog to the meilisync.Logger (Errorf) contract.
@@ -128,7 +129,10 @@ func (meiliSlogLogger) Errorf(format string, args ...any) {
 // disabled config (enabled=false) so SyncMeili becomes an explicit no-request,
 // never a fake success.
 func newMeiliSyncer(db *gorm.DB) *meiliSyncAdapter {
-	values := loadMeiliRows(context.Background(), db)
+	return &meiliSyncAdapter{db: db}
+}
+
+func configuredMeili(db *gorm.DB, values map[[2]string]string) *meilisync.MeiliSyncService {
 	cfg := meilisync.Config{
 		Enabled:     meiliBoolValue(values, "meili", "enabled", false),
 		SyncOnSave:  meiliBoolValue(values, "meili", "sync_on_save", true),
@@ -146,12 +150,13 @@ func newMeiliSyncer(db *gorm.DB) *meiliSyncAdapter {
 		Timeout: 0,
 	})
 
-	return &meiliSyncAdapter{svc: meilisync.NewSyncService(
+	reader := gormRowReader{db: db}
+	return meilisync.NewSyncService(
 		provider,
 		meilisync.NewIndexNaming(provider),
 		client,
-		meilisync.NewDocumentMapper(),
-		gormRowReader{db: db},
+		meilisync.NewDocumentMapper(meilisync.WithTaxonomy(reader), meilisync.WithPersons(reader)),
+		reader,
 		meiliSlogLogger{},
-	)}
+	)
 }

@@ -1,0 +1,172 @@
+package content
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/batch"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/batchapply"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+type Task struct {
+	ID           int64      `json:"task_id"`
+	Resource     string     `json:"-"`
+	Status       int        `json:"-"`
+	Request      string     `json:"-"`
+	Matched      int64      `json:"matched"`
+	Processed    int64      `json:"processed"`
+	Updated      int64      `json:"updated"`
+	CursorID     int32      `json:"-"`
+	CreatedBy    uint       `json:"-"`
+	ErrorMessage *string    `json:"error_message"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"-"`
+	FinishedAt   *time.Time `json:"finished_at"`
+}
+
+func (Task) TableName() string { return "content_batch_task" }
+func (task Task) View() any {
+	return struct {
+		Task
+		State   string `json:"status"`
+		Skipped int64  `json:"skipped"`
+	}{task, []string{"queued", "running", "done", "failed"}[task.Status], task.Processed - task.Updated}
+}
+
+type FilterChange struct {
+	Filter map[string]any `json:"filter"`
+	Set    map[string]any `json:"set"`
+	DryRun bool           `json:"dry_run"`
+}
+
+var batchResources = map[string]Entity{"art": Art, "manga": Manga, "website": Website, "vod": {Name: "vod", Mid: 1}}
+
+func (change FilterChange) query(database *gorm.DB, resource string) (*gorm.DB, error) {
+	entity, valid := batchResources[resource]
+	if !valid || len(change.Set) == 0 || change.Filter == nil {
+		return nil, ErrBatchInvalid
+	}
+	if resource == "vod" {
+		for key, raw := range change.Set {
+			limit, allowed := map[string]uint32{"status": 1, "is_locked": 1, "level": 9}[key]
+			if _, ok := BatchUint(raw, limit); !allowed || !ok {
+				return nil, ErrBatchInvalid
+			}
+		}
+	} else if _, err := parseChange(entity, change.Set); err != nil {
+		return nil, err
+	}
+	query := database.Table(resource).Where("recycled_at IS NULL")
+	for key, raw := range change.Filter {
+		limit, allowed := map[string]uint32{"status": 1, "is_locked": 1, "level": 9, "type_id": 65535}[key]
+		value, ok := BatchUint(raw, limit)
+		if !allowed || !ok {
+			return nil, ErrBatchInvalid
+		}
+		query = query.Where(key+" = ?", value)
+	}
+	if raw, found := change.Set["type_id"]; found {
+		var count int64
+		if err := database.Table("type").Where("id=? AND mid=?", raw, entity.Mid).Count(&count).Error; err != nil {
+			return nil, err
+		}
+		if count != 1 {
+			return nil, ErrBatchInvalid
+		}
+	}
+	return query, nil
+}
+func SubmitTask(ctx context.Context, db *gorm.DB, resource string, change FilterChange, admin uint) (Task, error) {
+	var task Task
+	query, err := change.query(db.WithContext(ctx), resource)
+	if err != nil {
+		return task, err
+	}
+	if err = query.Count(&task.Matched).Error; err != nil || change.DryRun {
+		return task, err
+	}
+	encoded, err := json.Marshal(change)
+	if err != nil {
+		return task, err
+	}
+	task.CreatedBy = admin
+	task.Resource = resource
+	task.Request = string(encoded)
+	err = db.WithContext(ctx).Create(&task).Error
+	return task, err
+}
+func RunTaskChunk(ctx context.Context, db *gorm.DB, inv WriteInvalidator) (bool, error) {
+	var task Task
+	var ids []int32
+	var entity Entity
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).Where("status IN ? AND resource IN ?", []int{0, 1}, []string{"art", "manga", "website", "vod"}).Order("updated_at,id").Take(&task).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		entity = batchResources[task.Resource]
+		var change FilterChange
+		decoder := json.NewDecoder(strings.NewReader(task.Request))
+		decoder.UseNumber()
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&change) != nil || change.DryRun {
+			return ErrBatchInvalid
+		}
+		query, err := change.query(tx, task.Resource)
+		if err != nil {
+			return err
+		}
+		if err = query.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id>?", task.CursorID).Order("id").Limit(200).Pluck("id", &ids).Error; err != nil {
+			return err
+		}
+		task.Status = 1
+		if len(ids) > 0 {
+			if task.Resource == "vod" {
+				targets, _ := json.Marshal(ids)
+				values, _ := json.Marshal(change.Set)
+				result, err := batchapply.New(tx).Apply(ctx, batch.Request{"ids": targets, "set": values})
+				if err != nil {
+					return err
+				}
+				task.Updated += int64(result.Updated)
+			} else {
+				result, err := ApplyBatch(ctx, tx, nil, entity, ids, change.Set)
+				if err != nil {
+					return err
+				}
+				task.Updated += int64(result.Updated)
+			}
+			task.Processed += int64(len(ids))
+			task.CursorID = ids[len(ids)-1]
+		}
+		if len(ids) < 200 {
+			now := time.Now()
+			task.FinishedAt = &now
+			task.Status = 2
+		}
+		return tx.Save(&task).Error
+	})
+	if err != nil {
+		if task.ID != 0 && ctx.Err() == nil {
+			failure := db.WithContext(ctx).Model(&Task{}).Where("id=? AND cursor_id=? AND status IN ?", task.ID, task.CursorID, []int{0, 1}).Updates(map[string]any{"status": 3, "error_message": "批量操作执行失败", "finished_at": time.Now()})
+			err = errors.Join(err, failure.Error)
+		}
+		return false, err
+	}
+	if len(ids) > 0 && inv != nil {
+		_ = inv.BumpDomain(ctx, entity.Name)
+		for _, id := range ids {
+			_ = inv.InvalidateContent(ctx, entity.Name, id, nil)
+		}
+		inv.SyncMeili(ctx, int(entity.Mid), ids)
+	}
+	return task.ID != 0, nil
+}

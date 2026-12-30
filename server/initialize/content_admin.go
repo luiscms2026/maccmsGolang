@@ -7,8 +7,10 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/actors"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/arts"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/cards"
+	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/contentbatch"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/mall"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/mangas"
+	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/moderation"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/orders"
 	catalogapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/permissions"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/roles"
@@ -42,16 +44,24 @@ import (
 
 func mountContentAdmin(group *gin.RouterGroup, db *gorm.DB, inv actorWriteInvalidator) {
 	actor := bizClaimsActor{src: bizCasbinSource{db: db}}
+	group = registerFilterTasks(group, db, actor)
+	mountClassification(group, db, actor, inv)
+	moderation.Mount(group, actor, db)
+	mountPublishing(group, db, actor, inv, RustFSObjectStore())
 	mountSearchAndNotify(group, db, actor, inv.valkey)
 	mountActivityAdmin(group, db, actor)
 	mountContentBatches(group, db, actor, inv)
 	catalogapi.InitCatalogRouter(group, catalogapi.NewCatalogApi(cmsadmin.AdminCatalog(), actor, nil))
 	actors.InitActorsRouter(group, actors.NewProductionActorsApi(db, actor, inv))
-	arts.InitArtsRouter(group, arts.NewProductionArtsApi(db, actor, inv))
+	articles := arts.NewProductionArtsApi(db, actor, inv)
+	arts.InitArtsRouter(group, articles)
+	contentbatch.RegisterSheet(group, "art", db, actor, inv, articles.CreateFromSheet)
 	roles.InitRolesRouter(group, roles.NewProductionRolesApi(db, actor, inv))
 	topics.InitTopicsRouter(group, topics.NewProductionTopicsApi(db, actor, inv))
 	websites.InitWebsitesRouter(group, websites.NewProductionWebsitesApi(db, actor, inv))
-	mangas.InitMangasRouter(group, mangas.NewProductionMangasApi(db, actor, inv))
+	comics := mangas.NewProductionMangasApi(db, actor, inv)
+	mangas.InitMangasRouter(group, comics)
+	contentbatch.RegisterSheet(group, "manga", db, actor, inv, comics.CreateFromSheet)
 	tags.InitTagsRouter(group.Group("", inv.afterWrite("tag")), tags.NewProductionTagsApi(db, actor))
 	mountVodAdmin(group, db, actor, inv)
 
@@ -68,6 +78,7 @@ func mountContentAdmin(group *gin.RouterGroup, db *gorm.DB, inv actorWriteInvali
 		deps.Tokens = memberTokenRevoker{tokens.NewValkeyStoreFromRedis(inv.valkey, ""), tokens.NewValkeyStoreFromRedis(inv.valkey, "cmsai:")}
 	}
 	users.InitUsersRouter(group, users.NewProductionUsersApi(db, actor, deps))
+	users.MountMembership(group, db, actor, deps.Invite)
 	usergroups.InitUserGroupsRouter(group, usergroups.NewUserGroupsApi(memberadmin.NewGroupService(memberadmin.NewGormStore(db)), actor))
 	userrecords.InitUserRecordsRouter(group, userrecords.NewUserRecordsApi(userrecords.New(userrecords.NewGormStore(db)), actor))
 	signapi.InitMilestoneAdminRouter(group, signapi.NewMilestoneAdminApi(milestone.NewAdminService(milestone.NewGormAdminStore(db)), actor))

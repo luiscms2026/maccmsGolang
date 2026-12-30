@@ -1,6 +1,8 @@
 package initialize
 
 import (
+	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +17,7 @@ import (
 
 func checkContentAdminRoutes(t *testing.T, db *gorm.DB) {
 	setupBizGlobals(t, db)
+	setupAdminPublishing(t)
 	router := newBizAssembly(t, db)
 	const editorRole = uint(7812)
 	id := bizSeedUser(t, db, "catalog-editor", 1, editorRole)
@@ -22,7 +25,8 @@ func checkContentAdminRoutes(t *testing.T, db *gorm.DB) {
 	catalog := cmsadmin.AdminCatalog()
 	mounted := make(map[permissions.Action]bool)
 	for _, route := range router.Routes() {
-		mounted[permissions.Action{Path: route.Path, Method: route.Method}] = true
+		path := strings.ReplaceAll(route.Path, "/*relpath", "/*")
+		mounted[permissions.Action{Path: path, Method: route.Method}] = true
 	}
 	for _, name := range catalog.Names() {
 		point, _ := catalog.Point(name)
@@ -34,7 +38,7 @@ func checkContentAdminRoutes(t *testing.T, db *gorm.DB) {
 				t.Errorf("%s: not mounted: %v", name, action)
 				continue
 			}
-			path := strings.ReplaceAll(action.Path, ":id", "1")
+			path := strings.NewReplacer(":id", "1", ":lang", "en", ":dir", "synthetic", ":name", "banner", "/*", "/file.twig").Replace(action.Path)
 			if status := bizDo(router, action.Method, path, token).Code; status != http.StatusForbidden {
 				t.Errorf("%s: %v without grant: got %d", name, action, status)
 			}
@@ -77,6 +81,66 @@ func checkContentAdminRoutes(t *testing.T, db *gorm.DB) {
 		if err != nil || count != 1 {
 			t.Fatalf("article translation and batch write: count=%d err=%v", count, err)
 		}
+		post("classes", `{"name":"合成类","mid":2}`, 200)
+		if err := db.Exec("INSERT INTO comment (id,status,content) VALUES (1,0,'sample')").Error; err != nil {
+			t.Fatal(err)
+		}
+		post("comments/audit", `{"ids":[1]}`, 200)
+		post("comments/audit", `{"ids":[]}`, 422)
+		if err := db.Table("comment").Where("id=1 AND status=1").Count(&count).Error; err != nil || count != 1 {
+			t.Fatal("comment approval was not persisted")
+		}
+		if err := db.Exec("INSERT INTO config (scope,name,value) VALUES ('site','url',JSON_QUOTE('https://synthetic.invalid'))").Error; err != nil {
+			t.Fatal(err)
+		}
+		store := RustFSObjectStore()
+		builder := newAdminSitemap(db, store)
+		if items, err := builder.Build(t.Context()); err != nil || len(items) == 0 {
+			t.Fatalf("sitemap: %v count %d", err, len(items))
+		}
+		post("arts/batch", `{"filter":{"type_id":10},"set":{"level":3},"dry_run":true}`, 200)
+		post("arts/batch", `{"filter":{"type_id":10},"set":{"level":3}}`, 200)
+		post("arts/batch", `{"filter":{"unknown":1},"set":{"level":3}}`, 422)
+		checkBatchCursor(t, db)
+		checkAdminSearch(t, db)
+		var upload bytes.Buffer
+		writer := multipart.NewWriter(&upload)
+		part, err := writer.CreateFormFile("file", "synthetic.csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte("art_id,art_name,type_id\n1,校验导入,10\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest("POST", "/admin/arts/import", &upload)
+		request.Header.Set("x-token", super)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		if recorder.Code != 200 || !strings.Contains(recorder.Body.String(), `"updated":1`) {
+			t.Fatal("article import did not update")
+		}
+		if err := db.Table("art_i18n").Where("art_id=1 AND lang='en' AND name='Sample'").Count(&count).Error; err != nil || count != 1 {
+			t.Fatal("import changed translation")
+		}
+		export := bizDo(router, "GET", "/admin/arts/export", super)
+		if export.Code != 200 || !strings.Contains(export.Body.String(), "校验导入") {
+			t.Fatal("export mismatch")
+		}
+		if err := db.Table("admin_audit").Where("action='art/export' AND admin_id=?", admin).Count(&count).Error; err != nil || count != 1 {
+			t.Fatal("export audit missing")
+		}
+		if err := db.Exec("INSERT INTO danmaku (id,status,text) VALUES (1,1,'synthetic')").Error; err != nil {
+			t.Fatal(err)
+		}
+		post("danmaku/block", `{"ids":[1]}`, 200)
+		if err := db.Table("danmaku").Where("id=1 AND status=0").Count(&count).Error; err != nil || count != 1 {
+			t.Fatal("danmaku block not persisted")
+		}
+
 		for action := range mounted {
 			if action.Method == "GET" && strings.HasPrefix(action.Path, "/admin/") && !strings.Contains(action.Path, ":") {
 				if status := bizDo(router, action.Method, action.Path, super).Code; status != 200 {

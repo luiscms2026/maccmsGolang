@@ -55,3 +55,8 @@ func NewProductionMangasApi(db *gorm.DB, resolver ActorResolver, invalidator wri
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))
 	return NewMangasApi(svc, recycle, resolver)
 }
+
+func (api *MangasApi) CreateFromSheet(ctx context.Context, row content.SheetRow) error {
+	_, err := api.manga.Create(ctx, mangasvc.MangaInput{Name: &row.Name, TypeID: &row.TypeID})
+	return err
+}

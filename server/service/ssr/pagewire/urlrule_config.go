@@ -18,6 +18,10 @@ type urlRuleConfigRow struct {
 // loadURLRuleConfig reads the v11 url_rule scope from the `config` table and
 // builds a urlrule.Config, falling back to the factory defaults for any missing
 // or malformed value (v11 ConfigService::SCOPES['url_rule'] defaults).
+func ConfiguredURLRules(db *gorm.DB) *urlrule.Service {
+	return urlrule.New(loadURLRuleConfig(context.Background(), db), newGormAliasStore(db))
+}
+
 func loadURLRuleConfig(ctx context.Context, db *gorm.DB) urlrule.Config {
 	cfg := urlrule.DefaultConfig()
 	if db == nil {

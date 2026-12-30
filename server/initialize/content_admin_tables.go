@@ -1,5 +1,14 @@
 package initialize
 
+const pointsLogDDL = `CREATE TABLE IF NOT EXISTS points_log (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL DEFAULT 0,
+  peer_uid INT UNSIGNED NOT NULL DEFAULT 0, type TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  points INT NOT NULL DEFAULT 0, biz_type VARCHAR(50) NOT NULL DEFAULT '', biz_id VARCHAR(64) NOT NULL DEFAULT '',
+  idempotency_key VARCHAR(191) NULL, remarks VARCHAR(100) NOT NULL DEFAULT '', balance_after INT NOT NULL DEFAULT 0,
+  created_at DATETIME NULL, KEY idx_user_time(user_id,created_at), KEY idx_type(type),
+  UNIQUE KEY uk_idempotency_key(idempotency_key), KEY idx_biz_type_time(biz_type,created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`
+
 const shareLogDDL = `CREATE TABLE IF NOT EXISTS share_log (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, user_id INT UNSIGNED NOT NULL DEFAULT 0,
   mid TINYINT UNSIGNED NOT NULL DEFAULT 1, rid INT UNSIGNED NOT NULL DEFAULT 0,

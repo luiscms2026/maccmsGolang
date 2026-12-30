@@ -71,6 +71,7 @@
             查询
           </el-button>
           <el-button icon="refresh" @click="onReset"> 重置 </el-button>
+          <ContentSheet resource="vods" @saved="load" />
         </el-form-item>
       </el-form>
     </div>
@@ -146,6 +147,9 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
+        <el-table-column label="剧情" width="100" fixed="right">
+          <template #default="{ row }"><PlotEditor v-if="!row.recycled_at" :id="row.id" @saved="load" /></template>
+        </el-table-column>
 
         <template #empty>
           <el-empty
@@ -173,6 +177,8 @@
 <script setup>
   import { computed, onMounted, reactive, ref } from 'vue'
   import { fetchVodList } from './api.js'
+  import PlotEditor from './PlotEditor.vue'
+  import ContentSheet from '@/components/cmsadmin/ContentSheet.vue'
   import {
     createListModel,
     ORDER_OPTIONS,

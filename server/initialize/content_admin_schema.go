@@ -3,9 +3,13 @@ package initialize
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/art_i18n"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/card"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/comment"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_batch_task"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_relation"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/coupon"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/coupon_user"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/danmaku"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/domain"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/live_category"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/live_i18n"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/live_url"
@@ -13,6 +17,9 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/manga_chapter"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/manga_i18n"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/topic_i18n"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/type_clean_backup"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/type_i18n"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_oauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_record"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_audit_rule"
@@ -63,6 +70,14 @@ func contentAdminMigrations() []versionledger.Migration {
 		{Version: 20261224000031, Name: "create_notify_read", Up: []string{notifyReadDDL}, Down: []string{"DROP TABLE IF EXISTS notify_read"}},
 		{Version: 20261224000032, Name: "create_push_queue", Up: []string{pushQueueDDL}, Down: []string{"DROP TABLE IF EXISTS push_queue"}},
 		{Version: 20261224000033, Name: "create_share_log", Up: []string{shareLogDDL}, Down: []string{"DROP TABLE IF EXISTS share_log"}},
+		adminMigration(20261225000001, comment.Migrations()),
+		adminMigration(20261225000002, danmaku.Migrations()),
+		adminMigration(20261225000003, type_i18n.Migrations()),
+		adminMigration(20261225000004, type_clean_backup.Migrations()),
+		adminMigration(20261225000005, user_oauth.Migrations()),
+		adminMigration(20261225000006, content_batch_task.Migrations()),
+		adminMigration(20261225000007, domain.Migrations()),
+		{Version: 20261225000008, Name: "create_points_log", Up: []string{pointsLogDDL}, Down: []string{"DROP TABLE IF EXISTS points_log"}},
 	}
 }
 

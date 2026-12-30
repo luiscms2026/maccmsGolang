@@ -501,6 +501,31 @@ func writeDownSourceSet(tx *gorm.DB, vodID uint32, list []sources.Source) error 
 	return nil
 }
 
+func (service *VodService) ReplacePlots(ctx context.Context, id uint32, raw json.RawMessage) error {
+	plots, err := plot.NormalizePlotList(raw)
+	if err != nil {
+		return err
+	}
+	err = service.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var row Vod
+		read := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id=? AND recycled_at IS NULL", id).Take(&row)
+		if errors.Is(read.Error, gorm.ErrRecordNotFound) {
+			return &codeError{Code: CodeNotFound}
+		}
+		if read.Error != nil {
+			return read.Error
+		}
+		if err := service.writePlots(tx, id, plots); err != nil {
+			return err
+		}
+		return tx.Model(&row).Updates(map[string]any{"has_plot": plot.HasPlot(plots), "updated_at": time.Now()}).Error
+	})
+	if err == nil && service.post.SyncIndex != nil {
+		service.post.SyncIndex(ctx, "vod", id)
+	}
+	return err
+}
+
 // writePlots delete-then-inserts vod_plot rows.
 func (s *VodService) writePlots(tx *gorm.DB, vodID uint32, plots []plot.Plot) error {
 	if err := tx.Where("vod_id = ?", vodID).Delete(&VodPlot{}).Error; err != nil {

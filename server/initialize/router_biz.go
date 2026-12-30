@@ -186,12 +186,16 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 		global.GVA_LOG.Error("biz router: open-app routes not mounted", zap.Error(err))
 	}
 
+	mountContentAdmin(bizGroup.Group("admin", buildBizIdentityGate(db)), db, newContentInvalidator(db))
+}
+
+func newContentInvalidator(db *gorm.DB) actorWriteInvalidator {
 	inv := actorWriteInvalidator{meili: newMeiliSyncer(db)}
 	if global.GVA_REDIS != nil {
 		inv.cache = cachegate.NewInvalidator(cachestore.NewRedis(global.GVA_REDIS, cachestore.Config{Enabled: true}))
 		inv.valkey = global.GVA_REDIS
 	}
-	mountContentAdmin(bizGroup.Group("admin", buildBizIdentityGate(db)), db, inv)
+	return inv
 }
 
 // mountOpenAppRouter 用真实 credentials 服务（GORM Store + AES-GCM 受保护存储 +

@@ -12,40 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
+	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/update"
-	accesslog "github.com/flipped-aurora/gin-vue-admin/server/service/schema/access_log"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/actor"
-	actori18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/actor_i18n"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/adminbootstrap"
-	airesponsefeedback "github.com/flipped-aurora/gin-vue-admin/server/service/schema/ai_response_feedback"
-	aithread "github.com/flipped-aurora/gin-vue-admin/server/service/schema/ai_thread"
-	alertevent "github.com/flipped-aurora/gin-vue-admin/server/service/schema/alert_event"
-	alertrule "github.com/flipped-aurora/gin-vue-admin/server/service/schema/alert_rule"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex"
-	annextoolexecution "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_execution"
-	annextooltask "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task"
-	annextooltaskrow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/annex_tool_task_row"
-	classschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/class"
-	configschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/config"
-	contentclass "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_class"
-	contenttag "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_tag"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/contentseo"
-	imagesyncfailure "github.com/flipped-aurora/gin-vue-admin/server/service/schema/image_sync_failure"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/openapp"
-	roleschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role"
-	rolei18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/role_i18n"
-	signschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/sign"
-	tagschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/tag"
-	typeschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/type"
-	userschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user"
-	usergroupschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group"
-	usergroupmapschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_group_map"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
-	vodschema "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod"
-	vodi18n "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_i18n"
-	vodperson "github.com/flipped-aurora/gin-vue-admin/server/service/schema/vod_person"
 )
 
 // serverRoot returns the absolute path of the server module root (the directory
@@ -190,47 +159,8 @@ func DDLTableNames() []string {
 	return names
 }
 
-// businessMigrationPackages concatenates the seventeen migration slices exactly as
-// initialize/schema_migration.go's businessMigrations does (actor → openapp →
-// adminbootstrap → alert_event → access_log → schedule → bufferflush → sign →
-// update → annex → actor_i18n → annex_tool_* → alert_rule → ai_thread →
-// ai_response_feedback).
 func businessMigrationPackages() []versionledger.Migration {
-	ms := make([]versionledger.Migration, 0, 20)
-	ms = append(ms, actor.Migrations()...)
-	ms = append(ms, openapp.Migrations()...)
-	ms = append(ms, adminbootstrap.Migrations()...)
-	ms = append(ms, alertevent.Migrations()...)
-	ms = append(ms, accesslog.Migrations()...)
-	ms = append(ms, schedule.Migrations()...)
-	ms = append(ms, bufferflush.Migrations()...)
-	ms = append(ms, signschema.Migrations()...)
-	ms = append(ms, update.Migrations()...)
-	ms = append(ms, annex.Migrations()...)
-	ms = append(ms, actori18n.Migrations()...)
-	ms = append(ms, annextooltask.Migrations()...)
-	ms = append(ms, annextooltaskrow.Migrations()...)
-	ms = append(ms, annextoolexecution.Migrations()...)
-	ms = append(ms, classschema.Migrations()...)
-	ms = append(ms, configschema.Migrations()...)
-	ms = append(ms, contenttag.Migrations()...)
-	ms = append(ms, typeschema.Migrations()...)
-	ms = append(ms, tagschema.Migrations()...)
-	ms = append(ms, contentclass.Migrations()...)
-	ms = append(ms, alertrule.Migrations()...)
-	ms = append(ms, aithread.Migrations()...)
-	ms = append(ms, airesponsefeedback.Migrations()...)
-	ms = append(ms, usergroupschema.Migrations()...)
-	ms = append(ms, vodschema.Migrations()...)
-	ms = append(ms, vodi18n.Migrations()...)
-	ms = append(ms, roleschema.Migrations()...)
-	ms = append(ms, rolei18n.Migrations()...)
-	ms = append(ms, vodperson.Migrations()...)
-	ms = append(ms, userschema.Migrations()...)
-	ms = append(ms, usergroupmapschema.Migrations()...)
-	ms = append(ms, imagesyncfailure.Migrations()...)
-	ms = append(ms, contentseo.Migrations()...)
-	return ms
+	return initialize.BusinessMigrations()
 }
 
 // createTableRe matches "CREATE TABLE [IF NOT EXISTS] <name>" and captures the

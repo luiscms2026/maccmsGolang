@@ -7,6 +7,7 @@ import (
 	memberadmin "github.com/flipped-aurora/gin-vue-admin/server/service/member/admin"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/points/couponadmin"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/points/milestone"
+	"strings"
 )
 
 func AdminCatalog() *permissions.Catalog {
@@ -21,12 +22,22 @@ func AdminCatalog() *permissions.Catalog {
 	points = append(points, milestone.PermissionPoints()...)
 	for index := range points {
 		points[index].Menu = "cmsadmin"
+		switch points[index].Name {
+		case "user.read":
+			points[index].Actions = append(points[index].Actions, permissions.Action{Method: "GET", Path: "/admin/users/invites"}, permissions.Action{Method: "GET", Path: "/admin/users/:id/reward"}, permissions.Action{Method: "GET", Path: "/admin/users/oauth-bindings"})
+		case "user.manage":
+			points[index].Actions = append(points[index].Actions, permissions.Action{Method: "POST", Path: "/admin/users/invite-codes"})
+		}
 	}
 	add := func(group, name string, actions ...permissions.Action) {
 		points = append(points, permissions.Point{Group: group, Name: name, Menu: "cmsadmin", Actions: actions})
 	}
 	action := func(method, path string) permissions.Action {
 		return permissions.Action{Path: "/admin/" + path, Method: method}
+	}
+	for _, resource := range []string{"vod", "art", "manga"} {
+		add("content", resource+".export", action("GET", resource+"s/export"))
+		add("content", resource+".import", action("POST", resource+"s/import"))
 	}
 	for _, entity := range []string{"art", "role", "topic", "website", "manga"} {
 		path := entity + "s"
@@ -41,7 +52,7 @@ func AdminCatalog() *permissions.Catalog {
 	}
 	add("content", "vod.read", action("GET", "vods"), action("GET", "vods/:id"), action("GET", "vods/posters"))
 	add("content", "vod.create", action("POST", "vods"))
-	add("content", "vod.update", action("PUT", "vods/:id"), action("POST", "vods/recycle"), action("POST", "vods/restore"), permissions.ContentBatchAction("vods"), action("POST", "vods/replace-flag"))
+	add("content", "vod.update", action("PUT", "vods/:id"), action("PUT", "vods/:id/plots"), action("POST", "vods/recycle"), action("POST", "vods/restore"), permissions.ContentBatchAction("vods"), action("POST", "vods/replace-flag"))
 	add("content", "vod.delete", action("DELETE", "vods"), action("POST", "vods/dedupe"))
 	add("social", "share.read", action("GET", "share-logs"))
 	add("social", "share.delete", action("DELETE", "share-logs"))
@@ -68,6 +79,34 @@ func AdminCatalog() *permissions.Catalog {
 	add("trade", "mall.delete", action("DELETE", "mall/goods"), action("DELETE", "mall/goods/:id"))
 	add("trade", "mall.order.read", action("GET", "mall/orders"))
 	add("trade", "mall.order.manage", action("POST", "mall/orders/:id/complete"))
+	add("content", "type.read", action("GET", "types"), action("GET", "types/:id"), action("GET", "types/:id/extend"), action("GET", "types/duplicates"))
+	add("content", "type.create", action("POST", "types"))
+	add("content", "type.update", action("PUT", "types/:id"), action("PATCH", "types/batch"), action("PATCH", "types/status"), action("POST", "types/move"), action("PUT", "types/:id/i18n/:lang"))
+	add("content", "type.delete", action("DELETE", "types"), action("POST", "types/duplicates/clean"))
+	add("content", "class.read", action("GET", "classes"))
+	add("content", "class.create", action("POST", "classes"))
+	add("content", "class.update", action("PUT", "classes/:id"))
+	add("content", "class.delete", action("DELETE", "classes"))
+	add("social", "comment.read", action("GET", "comments"), action("GET", "comments/:id"))
+	add("social", "comment.update", action("POST", "comments/audit"), action("POST", "comments/block"), action("PUT", "comments/:id"))
+	add("social", "comment.delete", action("DELETE", "comments"))
+	add("social", "danmaku.read", action("GET", "danmaku"))
+	add("social", "danmaku.update", action("POST", "danmaku/audit"), action("POST", "danmaku/block"))
+	add("social", "danmaku.delete", action("DELETE", "danmaku"))
+	add("content", "sitemap.read", action("GET", "sitemaps"))
+	add("content", "sitemap.update", action("POST", "sitemaps/build"))
+	add("template", "template.read", action("GET", "templates"))
+	add("template", "template.ads.read", action("GET", "templates/:dir/ads"))
+	add("template", "template.ads.write", action("PUT", "templates/:dir/ads/:name"), action("DELETE", "templates/:dir/ads/:name"))
+	add("template", "template.file.read", action("GET", "templates/:dir/files"), action("GET", "templates/:dir/files/*"), action("GET", "templates/:dir/file-history"))
+	add("template", "template.file.write", action("PUT", "templates/:dir/files/*"), action("DELETE", "templates/:dir/files/*"), action("POST", "templates/:dir/file-history/rollback"))
+	for index := range points {
+		switch points[index].Name {
+		case "art.update", "manga.update", "website.update", "vod.update":
+			path := "/admin/" + strings.TrimSuffix(points[index].Name, ".update") + "s/batch-tasks/:id"
+			points[index].Actions = append(points[index].Actions, permissions.Action{Path: path, Method: "GET"})
+		}
+	}
 	catalog, err := base.WithPoints(points...)
 	if err != nil {
 		panic(err)

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/contentbatch"
 	vodapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/vod/admin"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/batchapply"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/dedupe"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/dedupestore"
@@ -27,7 +29,14 @@ func mountVodAdmin(group *gin.RouterGroup, db *gorm.DB, actor bizClaimsActor, in
 	})
 	api := vodapi.NewVodAdminApi(writer, batchapply.New(db), query.New(querystore.NewGormStore(db)),
 		replaceflag.New(db, replaceflag.PostCommit{}), dedupe.New(dedupestore.NewGormStore(db)), actor)
-	vodapi.InitAdminVodRouter(group.Group("", inv.afterWrite("vod")), api)
+	video := group.Group("", inv.afterWrite("vod"))
+	vodapi.InitAdminVodRouter(video, api)
+	api.RegisterPlots(video, writer)
+	contentbatch.RegisterSheet(video, "vod", db, actor, inv, func(ctx context.Context, row content.SheetRow) error {
+		typeID := uint16(row.TypeID)
+		_, err := writer.Create(ctx, entity.VodInput{Name: &row.Name, TypeID: &typeID})
+		return err
+	})
 }
 
 func (inv actorWriteInvalidator) afterWrite(domain string) gin.HandlerFunc {

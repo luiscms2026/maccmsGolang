@@ -108,6 +108,7 @@
       <div class="mb-3">
         <el-button type="primary" icon="plus" @click="openCreate">新建漫画</el-button>
         <ContentBatch resource="mangas" :selection="selection" @saved="load" />
+        <ContentSheet resource="mangas" @saved="load" />
         <el-button type="success" icon="refresh-left" :disabled="selection.length === 0" @click="onRestore()">恢复</el-button>
         <el-button type="warning" icon="delete" :disabled="selection.length === 0" @click="onRecycle()">放入回收站</el-button>
         <el-button type="danger" icon="delete" :disabled="selection.length === 0" @click="onDelete()">物理删除</el-button>
@@ -322,6 +323,7 @@
 <script setup>
   import { computed, onMounted, reactive, ref } from 'vue'
   import ContentBatch from '@/components/cmsadmin/ContentBatch.vue'
+  import ContentSheet from '@/components/cmsadmin/ContentSheet.vue'
   import ContentI18nPane from '@/components/cmsadmin/ContentI18nPane.vue'
   import { useContentTranslations } from '@/components/cmsadmin/useContentTranslations.js'
   import { ElMessage, ElMessageBox } from 'element-plus'

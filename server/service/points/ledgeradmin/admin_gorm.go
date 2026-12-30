@@ -103,6 +103,12 @@ func NewGormStore(db *gorm.DB) *GormStore {
 var _ Store = (*GormStore)(nil)
 
 // ListLedger implements Store: the points_log rows matching f, ordered id desc
+func CommissionLevel(query *gorm.DB, level int) *gorm.DB {
+	return query.Where("biz_type = ?", ledger.BizInviteCommission).
+		Where("(biz_id LIKE ? AND type = ?) OR (biz_id NOT LIKE ? AND remarks LIKE ?)",
+			v10PlogBizIDPrefix+"%", 3+level, v10PlogBizIDPrefix+"%", remarkLevelPrefix(level)+"%")
+}
+
 // and paginated, plus the total matching count.
 func (s *GormStore) ListLedger(ctx context.Context, f Filter) ([]AdminLedgerItem, int64, error) {
 	base := s.db.WithContext(ctx).Table("points_log")
@@ -114,10 +120,7 @@ func (s *GormStore) ListLedger(ctx context.Context, f Filter) ([]AdminLedgerItem
 		base = base.Where("biz_type = ?", f.BizType)
 	}
 	if f.CommissionLevel != nil {
-		level := *f.CommissionLevel
-		base = base.Where("biz_type = ?", ledger.BizInviteCommission).
-			Where("(biz_id LIKE ? AND type = ?) OR (biz_id NOT LIKE ? AND remarks LIKE ?)",
-				v10PlogBizIDPrefix+"%", 3+level, v10PlogBizIDPrefix+"%", remarkLevelPrefix(level)+"%")
+		base = CommissionLevel(base, *f.CommissionLevel)
 	}
 	if f.StartDate != "" {
 		base = base.Where("created_at >= ?", f.StartDate+" 00:00:00").

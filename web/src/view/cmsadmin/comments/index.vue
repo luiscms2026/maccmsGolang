@@ -117,6 +117,16 @@
         element-loading-text="加载中..."
       >
         <el-table-column align="left" label="ID" prop="id" width="80" />
+        <el-table-column label="操作" fixed="right" width="210">
+          <template #default="{ row }">
+            <ModerateRecord resource="comments" :row="row" @changed="load" />
+            <el-popconfirm title="确定删除评论？" @confirm="removeComment(row.id)">
+              <template #reference>
+                <el-button type="danger" link>删除</el-button>
+              </template>
+            </el-popconfirm>
+          </template>
+        </el-table-column>
         <el-table-column align="left" label="内容" prop="content" min-width="240" show-overflow-tooltip />
         <el-table-column align="left" label="模块" width="90">
           <template #default="scope">
@@ -184,6 +194,9 @@
 
 <script setup>
   import { computed, onMounted, reactive } from 'vue'
+  import { ElMessage } from 'element-plus'
+  import ModerateRecord from '@/components/cmsadmin/ModerateRecord.vue'
+  import { adminRequest } from '@/components/cmsadmin/operations.js'
   import { fetchCommentList } from './api.js'
   import {
     createListModel,
@@ -222,6 +235,14 @@
   const model = createListModel({ fetchPage: fetchCommentList, state })
 
   const load = () => model.load()
+  const removeComment = async (id) => {
+    try {
+      await adminRequest('comments', 'delete', { ids: [id] })
+      await load()
+    } catch {
+      ElMessage.error('删除失败')
+    }
+  }
 
   const handleCurrentChange = (page) => {
     model.setQuery({ page })

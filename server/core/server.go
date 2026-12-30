@@ -8,15 +8,12 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/objectstore"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
 	mcpTool "github.com/flipped-aurora/gin-vue-admin/server/mcp"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/system"
-	"github.com/minio/minio-go/v7"
-	"github.com/minio/minio-go/v7/pkg/credentials"
 	"go.uber.org/zap"
 )
 
@@ -65,6 +62,8 @@ func RunServer() {
 	// run 推进终态并复位 schedule_lock。缺 DB/Valkey 时 fail-closed（记日志不启动），
 	// 与 enqueuer 的 fail-closed 对称，绝不出现"触发 201 却永无消费者"的假成功。
 	initialize.StartScheduleWorker()
+	stopContentWorker := initialize.StartContentWorker()
+	defer stopContentWorker()
 
 	Router := initialize.Routers()
 	address := fmt.Sprintf(":%d", global.GVA_CONFIG.System.Addr)
@@ -90,17 +89,5 @@ func RunServer() {
 // never a panic: the internal page listener must still serve pages without the
 // published theme-design chrome.
 func rustfsObjectStore() storage.ObjectStore {
-	cfg := global.GVA_CONFIG.RustFS
-	if !cfg.Enabled() {
-		return nil
-	}
-	client, err := minio.New(cfg.Endpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(cfg.AccessKeyID, cfg.AccessKeySecret, ""),
-		Secure: cfg.UseSSL,
-	})
-	if err != nil {
-		zap.L().Warn("rustfs object store init failed; channel nav falls back to preset seed", zap.Error(err))
-		return nil
-	}
-	return objectstore.NewStore(client, cfg.Bucket)
+	return initialize.RustFSObjectStore()
 }

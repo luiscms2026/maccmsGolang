@@ -126,6 +126,10 @@ func (i *initMenu) InitializeData(ctx context.Context) (next context.Context, er
 		{"users", "会员列表"}, {"user-manage", "会员管理"}, {"user-groups", "会员组"}, {"user-records", "会员记录"},
 		{"cards", "卡券管理"}, {"coupons", "优惠券"}, {"orders", "交易订单"}, {"mall", "积分商城"},
 		{"searchlogs", "搜索日志"}, {"notifications", "站内通知"},
+		{"types", "分类管理"}, {"classes", "扩展分类"},
+		{"comments", "评论管理"}, {"danmaku", "弹幕管理"}, {"sign-milestones", "签到里程碑"}, {"share-logs", "分享记录"}, {"play-fails", "播放失败"},
+		{"templates", "主题包与广告"}, {"sitemaps", "站点地图"},
+		{"invites", "会员邀请与绑定"},
 		{"permissions", "权限目录"},
 	} {
 		childMenus = append(childMenus, SysBaseMenu{

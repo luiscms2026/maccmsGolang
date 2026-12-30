@@ -18,6 +18,14 @@ var contentTableByMid = map[int8]string{
 	12: "manga",
 }
 
+func ContentTables() map[int8]string {
+	result := make(map[int8]string, len(contentTableByMid))
+	for mid, table := range contentTableByMid {
+		result[mid] = table
+	}
+	return result
+}
+
 // contentRow is the in-memory stand-in for a content-table row (vod/art/actor/
 // website/manga) touched by the delete slice: its table name, owning type
 // (typeID) and derived parent (typeID1). MemoryStore uses it to model

@@ -26,6 +26,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/schedule"
 	searchhotrefresh "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/search-hot-refresh"
 	securityprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/security-prune"
+	sitemapjob "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/sitemap-build"
 	statprune "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-prune"
 	statretention "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-retention"
 	statrollupday "github.com/flipped-aurora/gin-vue-admin/server/service/jobs/stat-rollup-day"
@@ -72,6 +73,12 @@ func scheduleCommandRunner(db *gorm.DB, rdb redis.Cmdable) schedule.Runner {
 
 	return func(ctx context.Context, entry schedule.Entry) (string, error) {
 		switch entry.Key {
+		case "sitemap_build":
+			store := RustFSObjectStore()
+			if db == nil || store == nil {
+				return "", fmt.Errorf("sitemap:build: database or object store unavailable")
+			}
+			return sitemapjob.New(newAdminSitemap(db, store)).Run(ctx)
 		case "buffer_flush":
 			res, err := flusher.FlushAll(ctx)
 			if err != nil {
