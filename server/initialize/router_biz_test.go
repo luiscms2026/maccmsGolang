@@ -3,8 +3,10 @@ package initialize
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +19,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"github.com/songzhibin97/gkit/cache/local_cache"
 	"go.uber.org/zap"
+	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -207,6 +211,106 @@ func newBizAssembly(t *testing.T, db *gorm.DB) *gin.Engine {
 	privateGroup.Use(middleware.JWTAuth()).Use(middleware.CasbinHandler())
 	initBizRouter(privateGroup, r.Group("/"), r)
 	return r
+}
+
+func batchTestDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	if os.Getenv("ADMIN01_TEST_STACK") != "loopback" {
+		db := openBizTestDB(t)
+		if err := db.Exec("CREATE TABLE actor (id INTEGER PRIMARY KEY, type_id INTEGER, status INTEGER)").Error; err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	db, err := gorm.Open(mysql.Open("root@tcp(127.0.0.1:3306)/admin01_synthetic?parseTime=true"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { connection.Close() })
+	syntax := strings.NewReplacer("AUTOINCREMENT", "AUTO_INCREMENT", "username TEXT", "username VARCHAR(191)")
+	for _, ddl := range bizSchemaDDL[:2] {
+		if err := db.Exec(syntax.Replace(ddl)).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := runSchemaMigrations(db, businessMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	previous := global.GVA_REDIS
+	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:6379"})
+	global.GVA_REDIS = client
+	t.Cleanup(func() { global.GVA_REDIS = previous; client.Close() })
+	return db
+}
+
+func TestActorBatchPermission(t *testing.T) {
+	db := batchTestDB(t)
+	setupBizGlobals(t, db)
+	id := bizSeedUser(t, db, "editor", 1, bizNoAccessAuthority)
+	router := newBizAssembly(t, db)
+	const path = "/admin/actors/batch"
+	token := bizIssueToken(t, id, bizNoAccessAuthority, "editor")
+	if bizDo(router, http.MethodPost, path, "").Code != 401 || bizDo(router, http.MethodPost, path, token).Code != 403 {
+		t.Fatal("unauthenticated or unprivileged batch reached input validation")
+	}
+	catalog, err := permissions.DefaultCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := catalog.Resolve([]string{"actor.update"})
+	if err != nil || grant.Allows(permissions.ContentBatchAction("roles")) {
+		t.Fatalf("actor.update must only grant actor actions: %v", err)
+	}
+	bizSeedRules(t, db, grant.ToCasbinRules(strconv.Itoa(int(bizNoAccessAuthority))))
+	if got := bizDo(router, http.MethodPost, path, token).Code; got != 422 {
+		t.Fatalf("actor.update empty batch status = %d, want 422", got)
+	}
+	if err := db.Exec("INSERT INTO actor (id,type_id,status) VALUES (1,1,0)").Error; err != nil {
+		t.Fatal(err)
+	}
+	submit := func(method, url, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, url, strings.NewReader(body))
+		request.Header.Set("x-token", token)
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		router.ServeHTTP(recorder, request)
+		return recorder
+	}
+	body := `{"ids":[1],"set":{"status":1}}`
+	if db.Dialector.Name() == "mysql" {
+		if err := db.Exec("INSERT INTO type (id,mid,pid) VALUES (1,8,0),(2,8,1)").Error; err != nil {
+			t.Fatal(err)
+		}
+		updated := submit(http.MethodPut, "/admin/actors/1", `{"name":"张三","i18n":{"en":{"name":"Demo","content":"<b>ok</b><script>bad</script>"}}}`)
+		var row struct{ En, Content string }
+		err := db.Raw("SELECT a.en, i.content FROM actor a JOIN actor_i18n i ON a.id=i.actor_id WHERE a.id=1 AND i.lang='en'").Scan(&row).Error
+		if updated.Code != 200 || err != nil || row.En != "zhangsan" || row.Content != "<b>ok</b>" {
+			t.Fatalf("actor edit: HTTP %d row=%+v error=%v", updated.Code, row, err)
+		}
+		body = `{"ids":[1],"set":{"status":1,"type_id":2}}`
+	}
+	recorder := submit(http.MethodPost, path, body)
+	var status int
+	if err := db.Table("actor").Select("status").Where("id = 1").Scan(&status).Error; err != nil || status != 1 || recorder.Code != 200 {
+		t.Fatalf("batch write failed: status=%d HTTP=%d error=%v", status, recorder.Code, err)
+	}
+	if db.Dialector.Name() == "mysql" {
+		var parent int
+		if err := db.Table("actor").Select("type_id_1").Where("id = 1 AND type_id = 2").Scan(&parent).Error; err != nil || parent != 1 {
+			t.Fatalf("batch parent: %d error=%v", parent, err)
+		}
+		version, err := global.GVA_REDIS.Get(t.Context(), "cachever:page").Int()
+		if err != nil || version != 3 {
+			t.Fatalf("batch version = %d: %v", version, err)
+		}
+	}
+	if err := db.Exec("DELETE FROM casbin_rule WHERE v1 = ?", path).Error; err != nil || bizDo(router, http.MethodPost, path, token).Code != 403 {
+		t.Fatalf("revoked batch must fail before parsing: %v", err)
+	}
 }
 
 // TestInitBizRouterAssembly 是 H04 装配路径的集成测试：验证 initBizRouter 真实

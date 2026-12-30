@@ -70,6 +70,70 @@ func (r *recordingSink) SyncMeili(_ context.Context, mid int, ids []int32) {
 	r.syncs++
 }
 
+func TestActorTranslationsAndBatch(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "actors.db")), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wireSchema(t, db)
+	sink := &recordingSink{}
+	router := gin.New()
+	InitActorsRouter(router.Group("/admin"), NewProductionActorsApi(db, fakeActor{id: 1, set: allSet}, sink))
+	write := func(method, path, body string) map[string]any {
+		recorder, result := do(t, router, method, "/admin/actors"+path, body)
+		if recorder.Code != http.StatusOK || result.Code != 0 {
+			t.Fatalf("%s %s: %d %+v", method, path, recorder.Code, result)
+		}
+		return result.Data
+	}
+	created := write("POST", "", `{"name":"张三","type_id":10,"i18n":{"en":{"name":"Test","content":"<p onclick='bad'>ok</p><script>bad</script>"},"fr":{"name":"Essai"}}}`)
+	if created["en"] != "zhangsan" || created["letter"] != "Z" || created["i18n"].(map[string]any)["en"].(map[string]any)["content"] != "<p>ok</p>" {
+		t.Fatalf("create: %+v", created)
+	}
+	write("PUT", "/1", `{"i18n":{"en":{"name":""}}}`)
+	cleared := write("GET", "/1", "")["i18n"].(map[string]any)
+	if cleared["en"].(map[string]any)["content"] != "" || cleared["fr"].(map[string]any)["name"] != "Essai" {
+		t.Fatalf("clear changed wrong fields: %+v", cleared)
+	}
+	write("PUT", "/1", `{"i18n":{"en":null}}`)
+	remaining := write("GET", "/1", "")["i18n"].(map[string]any)
+	if len(remaining) != 1 || remaining["fr"] == nil {
+		t.Fatalf("delete: %+v", remaining)
+	}
+	write("POST", "", `{"name":"second","type_id":10}`)
+	*sink = recordingSink{}
+	for _, body := range []string{
+		`{"ids":[],"set":{"level":2}}`, `{"ids":[1,0],"set":{"status":1}}`,
+		`{"ids":[1],"set":{"status":1,"name":"x"}}`, `{"ids":[1],"set":{"level":10}}`,
+		`{"ids":[1],"set":{"type_id":7}}`, `{"ids":[1],"set":{"hits_random":{"min":2,"max":1}}}`,
+		`{"ids":[1],"set":{"level":2}} {}`, `{"ids":[1],"set":{"status":null}}`,
+	} {
+		if recorder, result := do(t, router, "POST", "/admin/actors/batch", body); recorder.Code != 422 {
+			t.Fatalf("invalid body accepted: %s %+v", body, result)
+		}
+	}
+	if err := db.Exec(`CREATE TRIGGER stop_second BEFORE UPDATE ON actor WHEN OLD.id=2 AND NEW.level=8 BEGIN SELECT RAISE(ABORT,'synthetic'); END`).Error; err != nil {
+		t.Fatal(err)
+	}
+	recorder, result := do(t, router, "POST", "/admin/actors/batch", `{"ids":[2,1],"set":{"level":8}}`)
+	if recorder.Code != 500 || errData(result) != "internal_error" || write("GET", "/1", "")["level"] != float64(0) || len(sink.bumps)+sink.syncs+sink.contents != 0 {
+		t.Fatalf("failed batch leaked updates: %+v %+v", result, sink)
+	}
+	if err := db.Exec(`INSERT INTO type (id,mid,pid) VALUES (11,8,10)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	batch := write("POST", "/batch", `{"ids":[2,1,99,1],"set":{"level":5,"is_locked":1,"type_id":11,"status":1,"hits_random":{"min":4294967295,"max":4294967295}}}`)
+	if batch["matched"] != float64(3) || batch["updated"] != float64(2) || batch["skipped"] != float64(1) || batch["skipped_ids"].([]any)[0] != float64(99) || len(sink.bumps) != 1 || sink.syncs != 1 || sink.contents != 4 {
+		t.Fatalf("batch: %+v sink: %+v", batch, sink)
+	}
+	for _, path := range []string{"/1", "/2"} {
+		row := write("GET", path, "")
+		if row["level"] != float64(5) || row["type_id"] != float64(11) || row["type_id_1"] != float64(10) || row["hits"] != float64(4294967295) || row["is_locked"] != float64(1) || row["status"] != float64(1) {
+			t.Fatalf("batch readback: %+v", row)
+		}
+	}
+}
+
 func TestProductionFactoryUsesGormStores(t *testing.T) {
 	dsn := filepath.Join(t.TempDir(), "wire.db") + "?_txlock=immediate&_pragma=busy_timeout(10000)"
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})

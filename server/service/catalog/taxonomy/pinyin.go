@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -42,6 +43,19 @@ func parsePinyin(data string) map[rune]string {
 		}
 	}
 	return table
+}
+
+func Initial(en string) string {
+	first, _ := utf8.DecodeRuneInString(en)
+	upper := unicode.ToUpper(first)
+	if (upper >= 'A' && upper <= 'Z') || (upper >= '0' && upper <= '9') {
+		return string(upper)
+	}
+	return ""
+}
+
+func DefaultPinyin(name string, maxLen int) string {
+	return Pinyin(name, PinyinTable(), maxLen)
 }
 
 // Pinyin mirrors v10 Pinyin::get(text, maxLen) with retFormat "all"

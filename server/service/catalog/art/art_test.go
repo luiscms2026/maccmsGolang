@@ -54,6 +54,21 @@ func TestD03(t *testing.T) {
 	})
 }
 
+func TestPageHTMLAndAlias(t *testing.T) {
+	store := NewMemoryStore()
+	seedTypes(store)
+	article := mustCreate(t, newTestService(store), Input{
+		TypeID: i32Ptr(1), Name: strPtr("张三"),
+		Pages: []PageInput{{Content: "<p>甲</p><script>bad</script>"}, {Content: "乙"}},
+	})
+	if article.En != "zhangsan" || article.Blurb != "甲 乙" || article.Content != "<p>甲</p>$$$乙" {
+		t.Fatalf("article: %+v", article)
+	}
+	if _, err := normalizePages([]PageInput{{Content: "$$&#36;"}}); err == nil {
+		t.Fatal("cleaned page introduced a separator")
+	}
+}
+
 func TestCreateDerivesTypeID1FromTypePid(t *testing.T) {
 	m := NewMemoryStore()
 	seedTypes(m)

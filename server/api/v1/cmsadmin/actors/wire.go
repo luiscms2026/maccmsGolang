@@ -39,14 +39,11 @@ type writeInvalidator interface {
 // write-after cache/index invalidation sink (Valkey bumpDomain + page-cache
 // invalidator + Meili mid=8 sync); nil is a no-op (待联调) and never downgrades
 // the write path.
-//
-// The en pinyin fallback uses the taxonomy ASCII-preserving transliteration
-// (no full pinyin table yet). Preserve safe inline images for Page API resolution.
 func NewProductionActorsApi(db *gorm.DB, resolver ActorResolver, invalidator writeInvalidator) *ActorsApi {
 	manager := actorsvc.NewManager(
 		actorsvc.NewGormStore(db),
 		actorsvc.WithTypes(actorsvc.NewTypeLookup(db)),
-		actorsvc.WithPinyin(func(name string, maxLen int) string { return taxonomy.Pinyin(name, taxonomy.PinyinTable(), maxLen) }),
+		actorsvc.WithPinyin(taxonomy.DefaultPinyin),
 		actorsvc.WithPurify(imageurl.Purify),
 		actorsvc.WithTaxonomy(actorsvc.NewGormTaxonomyWriter(db)),
 		actorsvc.WithTxDB(db),

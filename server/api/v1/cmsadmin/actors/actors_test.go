@@ -33,6 +33,10 @@ func (f fakeActor) Resolve(*gin.Context) (uint, *permissions.Set, error) {
 // store-level sentinel or a storage failure for the error-mapping tests.
 type failingActorService struct{ err error }
 
+func (fake failingActorService) Batch(context.Context, []int32, map[string]any) (content.BatchResult, error) {
+	return content.BatchResult{}, fake.err
+}
+
 func (f failingActorService) List(context.Context, actorsvc.Filter, actorsvc.Query) ([]actorsvc.ListItem, int64, error) {
 	return nil, 0, f.err
 }
@@ -51,7 +55,7 @@ func (f failingActorService) Update(context.Context, int32, actorsvc.Input) (*ac
 var (
 	readSet   = permissions.NewSet(actorListAction, actorDetailAction)
 	createSet = permissions.NewSet(actorCreateAction)
-	updateSet = permissions.NewSet(actorUpdateAction, actorRecycleAction, actorRestoreAction)
+	updateSet = permissions.NewSet(actorUpdateAction, actorRecycleAction, actorRestoreAction, permissions.ContentBatchAction("actors"))
 	deleteSet = permissions.NewSet(actorDeleteAction)
 	allSet    = permissions.NewSet(permissions.Wildcard)
 )

@@ -33,12 +33,9 @@ package website
 //   - tags/classes name lists are accepted but their resolveIds/attachIds
 //     write-back (TagService/KlassService, mid=11) is not wired; Detail
 //     returns no tags/classes;
-//   - the en pinyin fallback (Pinyin::get) is not modelled — en is kept as
-//     submitted (trimmed + guarded), and letter is derived from en's first
-//     character when empty;
 //   - repeat/delete and batch are blocked for this slice;
 //   - the cache/Meili/page-cache invalidation that v11 fires after a
-//     successful save, the content HtmlSanitizer/ContentProtocol rewrite, and
+//     successful save, the ContentProtocol rewrite, and
 //     the wd simplified/traditional variant expansion (ChineseVariants) are
 //     left to the integrator.
 import (
@@ -51,8 +48,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 )
 
 // Column/behaviour bounds mirrored from v11 WebsiteService constants. The
@@ -479,10 +478,12 @@ func (m *Manager) resolve(ctx context.Context, in Input, existing *Website, isNe
 	}
 	w.Name = name
 
-	// en (≤255; the pinyin fallback is not modelled, see the package doc).
 	en, err := mergeStringField(in, existing, "en", enMaxLen)
 	if err != nil {
 		return nil, err
+	}
+	if en == "" {
+		en = taxonomy.DefaultPinyin(name, enMaxLen)
 	}
 	w.En = en
 
@@ -492,7 +493,7 @@ func (m *Manager) resolve(ctx context.Context, in Input, existing *Website, isNe
 		return nil, err
 	}
 	if letter == "" {
-		letter = deriveLetter(en)
+		letter = taxonomy.Initial(en)
 	}
 	w.Letter = letter
 
@@ -672,6 +673,10 @@ func mergeContent(in Input, existing *Website) (string, error) {
 	if len(s) > contentMaxBytes {
 		return "", ErrValidationFailed
 	}
+	s = imageurl.Purify(s)
+	if len(s) > contentMaxBytes {
+		return "", ErrValidationFailed
+	}
 	return s, nil
 }
 
@@ -733,20 +738,6 @@ func normalizeOrder(order string) (string, error) {
 	default:
 		return "", ErrValidationFailed
 	}
-}
-
-// deriveLetter mirrors v11 WebsiteService::resolveLetter's fallback: the
-// uppercased first character of en when it is [A-Z0-9], else empty.
-func deriveLetter(en string) string {
-	if en == "" {
-		return ""
-	}
-	r, _ := utf8.DecodeRuneInString(en)
-	upper := unicode.ToUpper(r)
-	if (upper >= 'A' && upper <= 'Z') || (upper >= '0' && upper <= '9') {
-		return string(upper)
-	}
-	return ""
 }
 
 // getUintField reads one uint field's current value for the merge (0 when the

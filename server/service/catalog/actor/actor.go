@@ -276,7 +276,7 @@ type Actor struct {
 	MadeAt    *time.Time
 	Status    int8
 	// read-only
-	Hits       int32
+	Hits       uint32
 	HitsDay    int32
 	HitsWeek   int32
 	HitsMonth  int32
@@ -310,7 +310,7 @@ type ListItem struct {
 	Level      int8
 	IsLocked   int8
 	Pic        string
-	Hits       int32
+	Hits       uint32
 	HitsDay    int32
 	HitsWeek   int32
 	HitsMonth  int32
@@ -892,6 +892,9 @@ func (m *Manager) normalizeI18n(raw map[string]any) ([]I18nRow, error) {
 				}
 				if m.purify != nil {
 					s = m.purify(s)
+					if len(s) > actorContentMaxBytes {
+						return nil, ErrValidationFailed
+					}
 				}
 			} else {
 				s = strings.Trim(s, phpTrimChars)
@@ -1051,6 +1054,9 @@ func mergeContent(opt Opt[string], existing string, hasExisting bool, purify Pur
 	}
 	if purify != nil {
 		v = purify(v)
+		if len(v) > ContentMaxBytes {
+			return "", ErrValidationFailed
+		}
 	}
 	return v, nil
 }

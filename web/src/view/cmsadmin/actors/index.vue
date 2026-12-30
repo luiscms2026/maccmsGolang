@@ -66,6 +66,9 @@
         <el-button type="primary" icon="plus" @click="openCreate">
           新建演员
         </el-button>
+        <el-button :disabled="!selection.length" @click="openBatch">
+          批量编辑
+        </el-button>
         <el-button
           type="success"
           icon="refresh-left"
@@ -343,8 +346,8 @@
             </el-form-item>
           </el-col>
           <el-col :span="24">
-            <el-form-item label="译文 (i18n)" prop="i18n">
-              <el-input v-model="i18nText" type="textarea" :rows="4" placeholder='{"en": {"name": "Actor", "blurb": "..."}}' />
+            <el-form-item label="多语言" prop="i18n">
+              <ContentI18nPane v-model="form.i18n" type="actor" :original="originalI18n" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -354,6 +357,30 @@
         <el-button type="primary" :loading="saving" @click="onSubmitForm">保存</el-button>
       </template>
     </el-dialog>
+    <el-dialog v-model="batchVisible" :title="`批量编辑 ${batchIds.length} 个演员`" width="460px">
+      <el-form label-width="110px" @submit.prevent="submitBatch">
+        <el-form-item label="修改字段">
+          <el-select v-model="batchField" @change="batchValue = batchField === 'type_id' ? 1 : 0">
+            <el-option label="状态" value="status" />
+            <el-option label="锁定" value="is_locked" />
+            <el-option label="级别" value="level" />
+            <el-option label="分类 ID" value="type_id" />
+            <el-option label="随机点击量" value="hits_random" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="batchField === 'hits_random' ? '点击量下限' : '新值'">
+          <el-switch v-if="batchField === 'status' || batchField === 'is_locked'" v-model="batchValue" :active-value="1" :inactive-value="0" :active-text="batchField === 'status' ? '启用' : '锁定'" />
+          <el-input-number v-else v-model="batchValue" :min="batchField === 'type_id' ? 1 : 0" :max="batchLimits[batchField]" :precision="0" />
+        </el-form-item>
+        <el-form-item v-if="batchField === 'hits_random'" label="点击量上限">
+          <el-input-number v-model="batchMax" :min="0" :max="batchLimits.hits_random" :precision="0" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="batchVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="submitBatch">确认批量修改</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -361,10 +388,12 @@
   import { computed, onMounted, reactive, ref } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { formatDate } from '@/utils/format'
+  import ContentI18nPane from '@/components/cmsadmin/ContentI18nPane.vue'
   import {
     fetchActorList,
     fetchActorDetail,
     saveActor,
+    batchActors,
     recycleActors,
     restoreActors,
     deleteActors,
@@ -443,7 +472,7 @@
   const editingId = ref(null)
   const form = reactive(emptyForm())
   const formRef = ref(null)
-  const i18nText = ref('')
+  const originalI18n = ref({})
 
   const formRules = {
     name: [{ required: true, message: '姓名不能为空', trigger: 'blur' }],
@@ -453,7 +482,7 @@
   const openCreate = () => {
     editingId.value = null
     Object.assign(form, emptyForm())
-    i18nText.value = '{}'
+    originalI18n.value = {}
     dialogVisible.value = true
   }
 
@@ -462,8 +491,9 @@
     Object.assign(form, emptyForm())
     try {
       const detail = await fetchActorDetail(row.id)
+      if (editingId.value !== row.id) return
       Object.assign(form, fromDetail(detail))
-      i18nText.value = JSON.stringify(form.i18n || {}, null, 2)
+      originalI18n.value = form.i18n
       dialogVisible.value = true
     } catch (err) {
       const e = classifyError(err)
@@ -474,30 +504,12 @@
   const onDialogClosed = () => {
     editingId.value = null
     Object.assign(form, emptyForm())
-    i18nText.value = '{}'
+    originalI18n.value = {}
     formRef.value?.clearValidate()
   }
 
   const onSubmitForm = async () => {
     const isCreate = !editingId.value
-    // Parse the i18n JSON textarea into the form's i18n map before validation.
-    let i18n = {}
-    const rawI18n = i18nText.value.trim()
-    if (rawI18n !== '' && rawI18n !== '{}') {
-      try {
-        const parsed = JSON.parse(rawI18n)
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          i18n = parsed
-        } else {
-          ElMessage.error('译文 (i18n) 必须是 JSON 对象')
-          return
-        }
-      } catch {
-        ElMessage.error('译文 (i18n) 不是合法 JSON')
-        return
-      }
-    }
-    form.i18n = i18n
     const check = validateForm(form, { isCreate })
     if (!check.ok) {
       ElMessage.error(check.errors[0].message)
@@ -505,7 +517,7 @@
     }
     saving.value = true
     try {
-      const payload = buildPayload(form, { isCreate })
+      const payload = buildPayload(form, { originalI18n: originalI18n.value })
       await saveActor(editingId.value, payload)
       ElMessage.success('保存成功')
       dialogVisible.value = false
@@ -523,6 +535,43 @@
   const collectIds = (idsArg) => {
     if (idsArg && Array.isArray(idsArg)) return idsArg
     return selection.value.map((r) => r.id)
+  }
+
+  const batchVisible = ref(false)
+  const batchIds = ref([])
+  const batchField = ref('status')
+  const batchValue = ref(0)
+  const batchMax = ref(0)
+  const batchLimits = { type_id: 65535, level: 9, hits_random: 4294967295 }
+  const openBatch = () => {
+    batchIds.value = collectIds()
+    batchField.value = 'status'
+    batchValue.value = 0
+    batchMax.value = 0
+    batchVisible.value = true
+  }
+
+  const submitBatch = async () => {
+    if (saving.value || !batchIds.value.length) return
+    const random = batchField.value === 'hits_random'
+    if (!Number.isInteger(batchValue.value) || (random && (!Number.isInteger(batchMax.value) || batchValue.value > batchMax.value))) {
+      ElMessage.error('请输入有效的整数或范围')
+      return
+    }
+    saving.value = true
+    try {
+      const value = random ? { min: batchValue.value, max: batchMax.value } : batchValue.value
+      const result = await batchActors(batchIds.value, { [batchField.value]: value })
+      const message = `已更新 ${result.updated} 个，跳过 ${result.skipped} 个`
+      if (result.skipped) ElMessage.warning(message)
+      else ElMessage.success(message)
+      batchVisible.value = false
+      load()
+    } catch (err) {
+      ElMessage.error(classifyError(err).message)
+    } finally {
+      saving.value = false
+    }
   }
 
   const onRecycle = (ids) => {

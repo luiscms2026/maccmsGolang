@@ -3,10 +3,15 @@ package permissions
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 )
 
 // Sentinel errors for catalog resolution.
+func ContentBatchAction(module string) Action {
+	return Action{Path: "/admin/" + module + "/batch", Method: http.MethodPost}
+}
+
 var (
 	ErrUnknownPoint   = errors.New("permissions: unknown point")
 	ErrDuplicatePoint = errors.New("permissions: duplicate point")
@@ -290,6 +295,7 @@ func DefaultCatalog() (*Catalog, error) {
 				{Path: "/admin/actors/:id", Method: "PUT"},
 				{Path: "/admin/actors/recycle", Method: "POST"},
 				{Path: "/admin/actors/restore", Method: "POST"},
+				ContentBatchAction("actors"),
 			},
 		},
 		Point{

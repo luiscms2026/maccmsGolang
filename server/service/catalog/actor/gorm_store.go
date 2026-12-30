@@ -42,7 +42,7 @@ type actorRow struct {
 	School     string     `gorm:"column:school"`
 	Works      string     `gorm:"column:works"`
 	Level      int8       `gorm:"column:level"`
-	Hits       int32      `gorm:"column:hits"`
+	Hits       uint32     `gorm:"column:hits"`
 	HitsDay    int32      `gorm:"column:hits_day"`
 	HitsWeek   int32      `gorm:"column:hits_week"`
 	HitsMonth  int32      `gorm:"column:hits_month"`

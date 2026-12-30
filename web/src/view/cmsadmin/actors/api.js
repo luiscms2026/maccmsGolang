@@ -24,10 +24,10 @@ export async function fetchActorList(query) {
 
 // readDetailData pulls the detail payload out of a GVA success envelope.
 function readData(res) {
-  if (res && typeof res === 'object' && typeof res.code === 'number') {
-    return res.code === 0 ? res.data : null
+  if (res?.code !== 0 || !res.data) {
+    throw new Error(res?.msg || '请求失败')
   }
-  return res && typeof res === 'object' ? res.data : null
+  return res.data
 }
 
 // fetchActorDetail(id) → Promise<detail object>, throwing a normalized error on
@@ -62,6 +62,15 @@ async function bulk(method, url, ids) {
     donNotShowLoading: true
   })
   return readData(res)
+}
+
+export async function batchActors(ids, set) {
+  return readData(await service({
+    url: `${ACTOR_LIST_ENDPOINT}/batch`,
+    method: 'post',
+    data: { ids, set },
+    donNotShowLoading: true
+  }))
 }
 
 export function recycleActors(ids) {

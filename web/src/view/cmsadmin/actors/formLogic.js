@@ -1,8 +1,7 @@
 // CMS admin actors create/update form logic (pure, no requests, no Vue, no
 // DOM). It mirrors the v11 ActorWriteRequest scalar fields
 // (docs/contracts/openapi.yaml + app/common/service/ActorService.php STRING_FIELDS
-// / UINT_FIELDS / URL_OR_EMPTY / mergeContent / mergeNullableDatetime) minus the
-// cross-service keys the actor slice does not accept (tags/classes/i18n/uptag).
+// / UINT_FIELDS / URL_OR_EMPTY / mergeContent / mergeNullableDatetime).
 //
 // Responsibilities:
 //   1. emptyForm()        — the blank create form (typed defaults).
@@ -16,6 +15,8 @@
 //
 // Everything is pure data and injectable so it can be tested without a network
 // or a real store. No actor data is fabricated.
+
+import { changedI18n } from '../../../components/cmsadmin/contentI18n.js'
 
 // Column widths / ranges (ActorService). `CONTENT_MAX_BYTES` is byte length
 // (actor.content is TEXT, 65535 bytes), unlike the rune-counted string fields.
@@ -213,9 +214,7 @@ export function validateForm(form, { isCreate = false } = {}) {
 // buildPayload assembles the POST/PUT body from a form. Scalar strings are
 // trimmed; int fields are numbers; `made_at` is omitted when empty; `type_id`
 // is omitted when empty (the backend keeps the current value on update).
-// tags/classes are submitted as arrays of trimmed names; i18n is submitted as
-// the lang map verbatim (empty entries are omitted).
-export function buildPayload(form, { isCreate = false } = {}) {
+export function buildPayload(form, { originalI18n = {} } = {}) {
   const payload = {}
   for (const key of ['name', 'en', 'alias', 'sex', 'color', 'pic', 'blurb', 'remarks', 'area', 'height', 'weight', 'birthday', 'birth_area', 'blood', 'starsign', 'school', 'works', 'letter', 'tpl', 'jump_url', 'content']) {
     payload[key] = String(form[key] ?? '').trim()
@@ -231,9 +230,8 @@ export function buildPayload(form, { isCreate = false } = {}) {
   const classes = Array.isArray(form.classes) ? form.classes.map((s) => String(s ?? '').trim()).filter((s) => s !== '') : []
   payload.tags = tags
   payload.classes = classes
-  if (form.i18n && typeof form.i18n === 'object' && !Array.isArray(form.i18n) && Object.keys(form.i18n).length > 0) {
-    payload.i18n = form.i18n
-  }
+  const changes = changedI18n('actor', originalI18n, form.i18n || {})
+  if (Object.keys(changes).length) payload.i18n = changes
   const madeAt = String(form.made_at ?? '')
   if (madeAt !== '') {
     payload.made_at = madeAt.replace('T', ' ').slice(0, 19)

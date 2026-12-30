@@ -195,6 +195,17 @@ func TestCreateJumpURLValidation(t *testing.T) {
 	}
 }
 
+func TestDefaultContentHooks(t *testing.T) {
+	manager, _ := newCRUDManager()
+	input := validInput()
+	input.Name = Some("张三")
+	input.Content = Some("<p>test</p><script>bad</script>")
+	role, err := manager.Create(ctx(), input)
+	if err != nil || role.En != "zhangsan" || role.Content != "<p>test</p>" {
+		t.Fatalf("role=%+v err=%v", role, err)
+	}
+}
+
 func TestCreateEnFallbackPinyin(t *testing.T) {
 	store := NewMemoryStore()
 	svc := New(vodOK(1), actorOK(1))

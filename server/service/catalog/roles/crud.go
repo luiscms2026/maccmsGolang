@@ -33,6 +33,9 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 )
 
 // Column widths of the writable `role` fields, mirroring the v11 migration
@@ -260,7 +263,7 @@ func NewManager(resolve *Service, store RoleStore, opts ...Option) *Manager {
 	if resolve == nil {
 		resolve = New(nil, nil)
 	}
-	m := &Manager{resolve: resolve, store: store, now: time.Now}
+	m := &Manager{resolve: resolve, store: store, now: time.Now, pinyin: taxonomy.DefaultPinyin, purify: imageurl.Purify}
 	for _, o := range opts {
 		o(m)
 	}
@@ -595,6 +598,9 @@ func mergeContent(opt Opt[string], existing string, hasExisting bool, purify Pur
 	}
 	if purify != nil {
 		v = purify(v)
+		if len(v) > ContentMaxBytes {
+			return "", ErrValidationFailed
+		}
 	}
 	return v, nil
 }

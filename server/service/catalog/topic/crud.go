@@ -36,8 +36,7 @@
 //   - the tag name list is accepted but the content_tag write-back
 //     (TagService::resolveIds/attachIds) is not wired — deferred to the tags
 //     slice; Detail returns no tags for now;
-//   - the en pinyin fallback and letter derivation from en, the FormatCharGuard
-//     control-character check, the content HtmlSanitizer/ContentProtocol
+//   - the FormatCharGuard control-character check, the ContentProtocol
 //     rewrite, the pic UrlSchemeGuard check, and the cache/Meili/page-cache
 //     invalidation that v11 fires after a successful save are left to the
 //     integrator;
@@ -57,6 +56,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 )
 
 // Field width limits mirrored from v11 TopicService (the `topic` table column
@@ -437,8 +439,6 @@ func (m *Manager) resolveTopic(in Input, existing *Topic, isNew bool, now time.T
 	}
 	t.Name = name
 
-	// Plain string fields (trim + rune-length guard; the en pinyin fallback and
-	// letter derivation are not modelled).
 	for _, f := range []struct {
 		key string
 		max int
@@ -454,6 +454,12 @@ func (m *Manager) resolveTopic(in Input, existing *Topic, isNew bool, now time.T
 		}
 		setStringField(t, f.key, v)
 	}
+	if t.En == "" {
+		t.En = taxonomy.DefaultPinyin(t.Name, enMaxLen)
+	}
+	if t.Letter == "" {
+		t.Letter = taxonomy.Initial(t.En)
+	}
 
 	// mid_scope: string (or integer coerced to decimal string), ≤255.
 	midScope, err := resolveMidScope(in, existing)
@@ -462,7 +468,6 @@ func (m *Manager) resolveTopic(in Input, existing *Topic, isNew bool, now time.T
 	}
 	t.MidScope = midScope
 
-	// content: string ≤65535 bytes (HtmlSanitizer/ContentProtocol deferred).
 	content, err := mergeContent(in, existing)
 	if err != nil {
 		return nil, err
@@ -471,7 +476,7 @@ func (m *Manager) resolveTopic(in Input, existing *Topic, isNew bool, now time.T
 
 	// blurb: when empty, fall back to the first 100 chars of stripped content.
 	if strings.Trim(t.Blurb, phpTrimChars) == "" {
-		t.Blurb = truncateRunes(strings.TrimSpace(stripTags(t.Content)), 100)
+		t.Blurb = truncateRunes(strings.TrimSpace(imageurl.Text(t.Content)), 100)
 	}
 
 	// extend: full-replace — absent yields the 8 empty defaults.
@@ -693,6 +698,10 @@ func mergeContent(in Input, existing *Topic) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if len(s) > contentMaxBytes {
+		return "", ErrValidationFailed
+	}
+	s = imageurl.Purify(s)
 	if len(s) > contentMaxBytes {
 		return "", ErrValidationFailed
 	}
@@ -1012,26 +1021,6 @@ func contains(list []string, s string) bool {
 		}
 	}
 	return false
-}
-
-// stripTags removes `<...>` sequences from s — the minimal analogue of PHP
-// strip_tags for the blurb fallback (v11 mb_substr(trim(strip_tags(content)),
-// 0, 100)). Full HTML handling is deferred.
-func stripTags(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	in := false
-	for _, r := range s {
-		switch {
-		case r == '<':
-			in = true
-		case r == '>':
-			in = false
-		case !in:
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
 }
 
 // truncateRunes truncates s to at most n runes (PHP mb_substr semantics).

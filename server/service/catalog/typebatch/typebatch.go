@@ -213,16 +213,8 @@ func WithPinyin(p PinyinFunc) Option {
 	return func(s *Service) { s.pinyin = p }
 }
 
-// New returns a Service backed by the given store, applying any options. A nil
-// pinyin defaults to the ASCII-only fallback (taxonomy.Pinyin with an empty
-// table), which keeps ASCII letters/digits and drops everything else.
 func New(store Store, opts ...Option) *Service {
-	s := &Service{
-		store: store,
-		pinyin: func(name string, maxLen int) string {
-			return taxonomy.Pinyin(name, nil, maxLen)
-		},
-	}
+	s := &Service{store: store, pinyin: taxonomy.DefaultPinyin}
 	for _, opt := range opts {
 		opt(s)
 	}

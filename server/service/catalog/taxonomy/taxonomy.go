@@ -166,12 +166,9 @@ type Service struct {
 	pinyin PinyinFunc
 }
 
-// New returns a Service backed by the given store. A nil pinyin defaults to the
-// ASCII-only fallback (Pinyin with an empty table), which keeps ASCII letters
-// and digits and drops everything else.
 func New(store Store, pinyin PinyinFunc) *Service {
 	if pinyin == nil {
-		pinyin = func(name string, maxLen int) string { return Pinyin(name, nil, maxLen) }
+		pinyin = DefaultPinyin
 	}
 	return &Service{store: store, pinyin: pinyin}
 }

@@ -42,6 +42,7 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/article"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 )
 
 // MID is the article module id shared by the type / content_tag / content_class
@@ -95,7 +96,7 @@ type TypeLookup func(ctx context.Context, id int32) (*TypeRef, error)
 
 // PinyinFunc generates a URL alias from a name (v10 Pinyin::get). It is the
 // pluggable boundary for the empty-en fallback; a nil hook defaults to the
-// ASCII-only fallback (taxonomy.Pinyin with an empty table).
+// embedded taxonomy table.
 type PinyinFunc func(name string, maxLen int) string
 
 // Screenshot is one entry of the pic_screenshot JSON column: either a bare URL
@@ -310,10 +311,10 @@ type Service struct {
 
 // New returns a Service backed by store. typeLookup may be nil to skip the type
 // existence check until the DB adapter is wired; a nil pinyin defaults to the
-// ASCII-only fallback. The clock defaults to time.Now.
+// embedded taxonomy table. The clock defaults to time.Now.
 func New(store Store, typeLookup TypeLookup, pinyin PinyinFunc) *Service {
 	if pinyin == nil {
-		pinyin = func(name string, maxLen int) string { return taxonomy.Pinyin(name, nil, maxLen) }
+		pinyin = taxonomy.DefaultPinyin
 	}
 	return &Service{store: store, typeLookup: typeLookup, pinyin: pinyin, now: time.Now}
 }
@@ -520,8 +521,7 @@ func resolveLetter(letter, en string) string {
 }
 
 // resolveBlurb mirrors ArtService::resolveBlurb: an empty blurb falls back to
-// the whitespace-collapsed page contents truncated to 100 runes. HTML tags are
-// not stripped here (that is the integrator's sanitizer concern).
+// the whitespace-collapsed page contents truncated to 100 runes.
 func resolveBlurb(blurb string, pages []PageInput) string {
 	if strings.TrimSpace(blurb) != "" {
 		return blurb
@@ -531,7 +531,7 @@ func resolveBlurb(blurb string, pages []PageInput) string {
 		if i > 0 {
 			sb.WriteByte(' ')
 		}
-		sb.WriteString(p.Content)
+		sb.WriteString(imageurl.Text(p.Content))
 	}
 	plain := strings.Join(strings.Fields(sb.String()), " ")
 	return truncateRunes(plain, 100)
@@ -540,7 +540,7 @@ func resolveBlurb(blurb string, pages []PageInput) string {
 // normalizePages validates the submitted pages (at least one page; no page
 // field may contain the $$$ separator) and returns a defensive copy.
 func normalizePages(pages []PageInput) ([]PageInput, error) {
-	if len(pages) < 1 {
+	if len(pages) < 1 || len(pages) > 500 {
 		return nil, ErrValidationFailed
 	}
 	out := make([]PageInput, len(pages))
@@ -548,6 +548,10 @@ func normalizePages(pages []PageInput) ([]PageInput, error) {
 		if strings.Contains(p.Title, article.Separator) ||
 			strings.Contains(p.Note, article.Separator) ||
 			strings.Contains(p.Content, article.Separator) {
+			return nil, ErrValidationFailed
+		}
+		p.Content = imageurl.Purify(p.Content)
+		if strings.Contains(p.Content, article.Separator) {
 			return nil, ErrValidationFailed
 		}
 		out[i] = p

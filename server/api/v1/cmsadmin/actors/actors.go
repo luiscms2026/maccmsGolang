@@ -11,6 +11,7 @@
 //	DELETE /admin/actors         Delete   (actor.delete, physical, recycle-bin only)
 //	POST   /admin/actors/recycle Recycle  (actor.update)
 //	POST   /admin/actors/restore Restore  (actor.update)
+//	POST   /admin/actors/batch   Batch    (actor.update)
 //
 // Permission points follow v11 route.php:369-381 — actor.read/create/update/
 // delete. The canonical Casbin (path, method) actions for those points are
@@ -33,17 +34,6 @@
 // This file does not register routes into the global router (shared wiring stays
 // with the integrator); InitActorsRouter exposes the route group for mounting
 // and tests.
-//
-// Out of scope for this slice and deliberately not accepted by this adapter:
-//   - POST /admin/actors/batch (v11 Actor::batch) is D16, not this slice;
-//   - the `tags`/`classes`/`i18n` write keys (TagService/KlassService mid=8 /
-//     ContentI18nRepository) and the cloud `uptag` overwrite are cross-service
-//     and rejected as unknown keys (422) rather than silently dropped;
-//   - the `pic=external|sync_failed` list filters (disk image cleaner /
-//     image_sync_failure) are cross-domain and rejected with 422; `pic=empty`
-//     is honored;
-//   - the cache bumpDomain('actor') / Meili sync / page-cache invalidation after
-//     writes are cross-domain and left to the integrator.
 package actors
 
 import (
@@ -54,6 +44,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/contentbatch"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	actorsvc "github.com/flipped-aurora/gin-vue-admin/server/service/catalog/actor"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
@@ -95,9 +86,6 @@ const (
 	maxFlag    = 1             // is_locked / status 0..1.
 )
 
-// writeKeys are the create/update body keys the actor service Input models
-// (v11 ActorWriteRequest minus tags/classes/i18n/uptag, which are cross-service
-// and out of scope here; plus the v11 `uptime` issue #798 switch).
 var writeKeys = map[string]bool{
 	"uptime": true, "type_id": true, "name": true, "en": true, "alias": true,
 	"sex": true, "color": true, "pic": true, "blurb": true, "remarks": true,
@@ -124,6 +112,7 @@ type ActorService interface {
 	Detail(ctx context.Context, id int32) (*actorsvc.Actor, error)
 	Create(ctx context.Context, in actorsvc.Input) (*actorsvc.Actor, error)
 	Update(ctx context.Context, id int32, in actorsvc.Input) (*actorsvc.Actor, error)
+	Batch(context.Context, []int32, map[string]any) (content.BatchResult, error)
 }
 
 // RecycleBinService is the minimal slice of content.Service this adapter needs
@@ -158,8 +147,7 @@ func NewActorsApi(actors ActorService, recycle RecycleBinService, actor ActorRes
 
 // InitActorsRouter mounts the /admin/actors route family (reference/raw/
 // routes.tsv 131-137) onto the given router group. The caller owns the group
-// prefix (/admin) and the JWT + permission middleware upstream. batch is not
-// mounted (D16).
+// prefix (/admin) and the JWT + permission middleware upstream.
 func InitActorsRouter(group *gin.RouterGroup, api *ActorsApi) {
 	group.GET("actors", api.List)
 	group.POST("actors", api.Create)
@@ -168,6 +156,7 @@ func InitActorsRouter(group *gin.RouterGroup, api *ActorsApi) {
 	group.DELETE("actors", api.Delete)
 	group.POST("actors/recycle", api.Recycle)
 	group.POST("actors/restore", api.Restore)
+	contentbatch.Register(group, "actors", api.authorized, contentbatch.IDsAndSet(api.actors.Batch, api.invalid, api.writeServiceError))
 }
 
 // actorListItemDTO is the wire shape of one admin actor list row (v11
@@ -182,7 +171,7 @@ type actorListItemDTO struct {
 	Level      int8    `json:"level"`
 	IsLocked   int8    `json:"is_locked"`
 	Pic        string  `json:"pic"`
-	Hits       int32   `json:"hits"`
+	Hits       uint32  `json:"hits"`
 	HitsDay    int32   `json:"hits_day"`
 	HitsWeek   int32   `json:"hits_week"`
 	HitsMonth  int32   `json:"hits_month"`
@@ -210,9 +199,6 @@ func toListItemDTO(it actorsvc.ListItem) actorListItemDTO {
 	}
 }
 
-// actorDetailDTO is the full actor detail view (v11 ActorService::detail /
-// Actor schema). tags/classes/i18n are left out: they need cross-table/cross-
-// service wiring not present in this slice.
 type actorDetailDTO struct {
 	ID         int32                        `json:"id"`
 	TypeID     int32                        `json:"type_id"`
@@ -238,7 +224,7 @@ type actorDetailDTO struct {
 	School     string                       `json:"school"`
 	Works      string                       `json:"works"`
 	Level      int8                         `json:"level"`
-	Hits       int32                        `json:"hits"`
+	Hits       uint32                       `json:"hits"`
 	HitsDay    int32                        `json:"hits_day"`
 	HitsWeek   int32                        `json:"hits_week"`
 	HitsMonth  int32                        `json:"hits_month"`
@@ -643,8 +629,7 @@ func (a *ActorsApi) parseListQuery(c *gin.Context) (actorsvc.Filter, actorsvc.Qu
 }
 
 // parseWriteInput parses and validates the POST/PUT body into an actorsvc.Input.
-// Only the keys the actor service models are accepted; unknown keys (including
-// v11's tags/classes/i18n/uptag, which are out of scope here) are 422. Type
+// Only the keys the actor service models are accepted; unknown keys are 422. Type
 // coercion is strict (JSON integers for int fields, strings for string fields,
 // a datetime string for made_at); the service enforces the business rules
 // (type_id required+existing, name required, field widths, status 0/1, URL
