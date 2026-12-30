@@ -1,10 +1,12 @@
 package initialize
 
 import (
+	chatmessage "github.com/flipped-aurora/gin-vue-admin/server/service/schema/chat_message"
 	contentunlock "github.com/flipped-aurora/gin-vue-admin/server/service/schema/content_unlock"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/downloader"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/gbook"
 	history "github.com/flipped-aurora/gin-vue-admin/server/service/schema/url_rule_history"
+	userfollow "github.com/flipped-aurora/gin-vue-admin/server/service/schema/user_follow"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 )
 
@@ -41,5 +43,15 @@ func frontendMigrations() []versionledger.Migration {
  UNIQUE KEY uk_code(code),KEY idx_status_sort(status,sort)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`}, Down: []string{"DROP TABLE IF EXISTS play_server"}},
 		adminMigration(20261226000007, contentunlock.Migrations()),
+		adminMigration(20261227000001, userfollow.Migrations()),
+		adminMigration(20261227000002, chatmessage.Migrations()),
+		{Version: 20261227000003, Name: "create_dynamic_table", Up: []string{`CREATE TABLE IF NOT EXISTS dynamic (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id INT UNSIGNED NOT NULL DEFAULT 0, type VARCHAR(20) NOT NULL DEFAULT '',
+ mid TINYINT UNSIGNED NOT NULL DEFAULT 0,rid INT UNSIGNED NOT NULL DEFAULT 0,
+ pid BIGINT UNSIGNED NOT NULL DEFAULT 0,text VARCHAR(500) NOT NULL DEFAULT '',
+ extra JSON NULL,created_at DATETIME NULL,
+ KEY idx_user_time(user_id,created_at),KEY idx_obj(mid,rid),KEY idx_type_time(type,created_at)
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`}, Down: []string{"DROP TABLE IF EXISTS dynamic"}},
 	}
 }

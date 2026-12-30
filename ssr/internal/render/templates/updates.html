@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><title>{{.Title}} - {{.Data.SiteName}}</title><link rel="canonical" href="{{.Canonical}}"></head>
+<body class="kanju"><header>{{.Data.ChannelNav}}</header><main><h1>{{.Title}}</h1>
+<nav>{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>
+<ul>{{range .Data.Items}}<li><a href="{{.URL}}">{{if .Pic}}<img src="{{.Pic}}" alt="">{{end}}{{.Title}}</a></li>{{else}}<li>{{t "social_empty" .Language.Lang "暂无内容"}}</li>{{end}}</ul>
+</main></body></html>

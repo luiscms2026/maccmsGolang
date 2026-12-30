@@ -55,6 +55,8 @@ const (
 
 // Request mirrors ssr/internal/pageapi.ResolveRequest.
 type Request struct {
+	ContentGrant       string              `json:"content_grant,omitempty"`
+	MidnightConsent    bool                `json:"midnight_consent,omitempty"`
 	IfNoneMatch        string              `json:"if_none_match,omitempty"`
 	PublishEntered     bool                `json:"publish_entered,omitempty"`
 	Method             string              `json:"method"`
@@ -81,17 +83,19 @@ type Request struct {
 
 // Response mirrors ssr/internal/pageapi.ResolveResponse.
 type Response struct {
-	ETag          string `json:"etag,omitempty"`
-	CacheControl  string `json:"cache_control,omitempty"`
-	ServiceWorker bool   `json:"service_worker,omitempty"`
-	PublishEnter  bool   `json:"publish_enter,omitempty"`
-	SwitchLang    string `json:"switch_lang,omitempty"`
-	Kind          string `json:"kind"`
-	Status        int    `json:"status,omitempty"`
-	Location      string `json:"location,omitempty"`
-	ContentType   string `json:"content_type,omitempty"`
-	Body          []byte `json:"body,omitempty"`
-	Page          *Page  `json:"page,omitempty"`
+	Logout         bool   `json:"logout,omitempty"`
+	PasswordAction string `json:"password_action,omitempty"`
+	ETag           string `json:"etag,omitempty"`
+	CacheControl   string `json:"cache_control,omitempty"`
+	ServiceWorker  bool   `json:"service_worker,omitempty"`
+	PublishEnter   bool   `json:"publish_enter,omitempty"`
+	SwitchLang     string `json:"switch_lang,omitempty"`
+	Kind           string `json:"kind"`
+	Status         int    `json:"status,omitempty"`
+	Location       string `json:"location,omitempty"`
+	ContentType    string `json:"content_type,omitempty"`
+	Body           []byte `json:"body,omitempty"`
+	Page           *Page  `json:"page,omitempty"`
 	// License is the optional short-lived cache licence granted with a miss
 	// (F00 不发放缓存许可；production 授权后随 miss 回传)。The SSR echoes it
 	// verbatim to POST /internal/v1/pages/cache; the cachewrite service then
@@ -163,36 +167,60 @@ type Roles struct {
 	ActorURL  string `json:"actor_url,omitempty"`
 }
 
+type PluginPage struct {
+	Owner      bool       `json:"owner,omitempty"`
+	SignedIn   bool       `json:"signed_in,omitempty"`
+	Visibility int        `json:"visibility,omitempty"`
+	Favorites  int        `json:"favorites,omitempty"`
+	Android    string     `json:"android,omitempty"`
+	IOS        string     `json:"ios,omitempty"`
+	Newest     []PageItem `json:"newest,omitempty"`
+	Cases      []Showcase `json:"cases,omitempty"`
+}
+
+type Showcase struct {
+	Title    string `json:"title"`
+	Prompt   string `json:"prompt"`
+	Original string `json:"original"`
+	Result   string `json:"result"`
+	Thumb    string `json:"thumb"`
+}
+
 type PageData struct {
-	MediaHref  string           `json:"media_href,omitempty"`
-	MediaKind  string           `json:"media_kind,omitempty"`
-	MediaURL   string           `json:"media_url,omitempty"`
-	Arts       *Arts            `json:"arts,omitempty"`
-	Roles      *Roles           `json:"roles,omitempty"`
-	Alternates []ActorAlternate `json:"alternates,omitempty"`
-	GateState  string           `json:"gate_state,omitempty"`
-	GateReason string           `json:"gate_reason,omitempty"`
-	GatePoints int              `json:"gate_points,omitempty"`
-	Member     *Member          `json:"member,omitempty"`
-	Discussion *Discussion      `json:"discussion,omitempty"`
-	Chat       *Chat            `json:"chat,omitempty"`
-	ID         int64            `json:"id,omitempty"`
-	SID        int              `json:"sid,omitempty"`
-	NID        int              `json:"nid,omitempty"`
-	Total      int64            `json:"total,omitempty"`
-	Blurb      string           `json:"blurb,omitempty"`
-	Name       string           `json:"name,omitempty"`
-	SiteName   string           `json:"site_name,omitempty"`
-	Page       int              `json:"page,omitempty"`
-	TotalPages int              `json:"total_pages,omitempty"`
-	Query      string           `json:"query,omitempty"`
-	Links      []PageItem       `json:"links,omitempty"`
-	Cover      string           `json:"cover,omitempty"`
-	BodyHTML   string           `json:"body_html,omitempty"`
-	Actors     *ActorData       `json:"actors,omitempty"`
-	Items      []PageItem       `json:"items,omitempty"`
-	Prev       string           `json:"prev,omitempty"`
-	Next       string           `json:"next,omitempty"`
+	TrialSeconds      int              `json:"trial_seconds,omitempty"`
+	PlayerFrame       bool             `json:"player_frame,omitempty"`
+	PurchaseDimension string           `json:"purchase_dimension,omitempty"`
+	MemberAction      string           `json:"member_action,omitempty"`
+	Plugin            *PluginPage      `json:"plugin,omitempty"`
+	MediaHref         string           `json:"media_href,omitempty"`
+	MediaKind         string           `json:"media_kind,omitempty"`
+	MediaURL          string           `json:"media_url,omitempty"`
+	Arts              *Arts            `json:"arts,omitempty"`
+	Roles             *Roles           `json:"roles,omitempty"`
+	Alternates        []ActorAlternate `json:"alternates,omitempty"`
+	GateState         string           `json:"gate_state,omitempty"`
+	GateReason        string           `json:"gate_reason,omitempty"`
+	GatePoints        int              `json:"gate_points,omitempty"`
+	Member            *Member          `json:"member,omitempty"`
+	Discussion        *Discussion      `json:"discussion,omitempty"`
+	Chat              *Chat            `json:"chat,omitempty"`
+	ID                int64            `json:"id,omitempty"`
+	SID               int              `json:"sid,omitempty"`
+	NID               int              `json:"nid,omitempty"`
+	Total             int64            `json:"total,omitempty"`
+	Blurb             string           `json:"blurb,omitempty"`
+	Name              string           `json:"name,omitempty"`
+	SiteName          string           `json:"site_name,omitempty"`
+	Page              int              `json:"page,omitempty"`
+	TotalPages        int              `json:"total_pages,omitempty"`
+	Query             string           `json:"query,omitempty"`
+	Links             []PageItem       `json:"links,omitempty"`
+	Cover             string           `json:"cover,omitempty"`
+	BodyHTML          string           `json:"body_html,omitempty"`
+	Actors            *ActorData       `json:"actors,omitempty"`
+	Items             []PageItem       `json:"items,omitempty"`
+	Prev              string           `json:"prev,omitempty"`
+	Next              string           `json:"next,omitempty"`
 	// Verify is the verification-wall page model (v11 VerifyWall::page). It
 	// is non-nil only for the content-list verify wall miss.
 	Verify *VerifyData `json:"verify,omitempty"`
@@ -255,6 +283,8 @@ type SiteResolver interface {
 // Result is the content-level verdict returned by ContentResolver after the
 // service's site/publish/language/route gates have all passed.
 type Result struct {
+	Logout             bool
+	PasswordAction     string
 	ETag, CacheControl string
 	ServiceWorker      bool
 	PublishEnter       bool
@@ -460,7 +490,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 
 	switch res.Kind {
 	case KindRedirect:
-		return Response{Kind: KindRedirect, Status: statusOr(res.Status, http.StatusFound), Location: res.Location, PublishEnter: res.PublishEnter, SwitchLang: res.SwitchLang}, nil
+		return Response{Kind: KindRedirect, Status: statusOr(res.Status, http.StatusFound), Location: res.Location, Logout: res.Logout, PublishEnter: res.PublishEnter, SwitchLang: res.SwitchLang}, nil
 	case KindHit:
 		return Response{
 			Kind:        KindHit,
@@ -469,7 +499,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 			Body: res.Body,
 		}, nil
 	case KindReject:
-		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil
+		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound), PasswordAction: res.PasswordAction}, nil
 	case KindMiss:
 		resp, err := s.missOrSynthetic(ctx, site, r, req, res.Page, lang)
 		if err != nil {
@@ -482,7 +512,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 				return Response{}, err
 			}
 		}
-		if resp.Page != nil && (res.NoStore || private || req.HtmxRequest || req.AjaxTemplate || req.ThemeDesignPreview) {
+		if resp.Page != nil && (req.ContentGrant != "" || res.NoStore || private || req.HtmxRequest || req.AjaxTemplate || req.ThemeDesignPreview) {
 			resp.Page.NoStore = true
 		}
 		// A licence is granted only for a real content miss (res.Page != nil),

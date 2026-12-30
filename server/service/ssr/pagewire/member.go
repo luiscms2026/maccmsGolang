@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/invitecode"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/social/feed"
 	"net/url"
 	"strconv"
 	"strings"
@@ -24,10 +26,35 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/usergrouppage"
 )
 
+func oauthRedirect(route resolve.Route, request resolve.Request) (resolve.Result, error) {
+	if request.Path != route.ID {
+		return reject(404)
+	}
+	query := url.Values(request.Query)
+	provider := query.Get("type")
+	if suffix, found := strings.CutPrefix(route.ID, "/user/logincallback/type/"); found {
+		provider = suffix
+	}
+	switch provider {
+	case "github", "gitee", "qq", "weixin":
+	default:
+		return reject(404)
+	}
+	destination := "/api/oauth/" + provider + "/authorize?mode=page"
+	if route.ID != "/user/oauth" {
+		if query.Get("state") == "" || query.Get("code") == "" {
+			return reject(422)
+		}
+		destination = "/api/oauth/" + provider + "/callback?" + url.Values{"state": {query.Get("state")}, "code": {query.Get("code")}}.Encode()
+	}
+	return resolve.Result{Kind: resolve.KindRedirect, Location: destination}, nil
+}
+
 var memberPages = map[string]string{
+	"/user/logout": "退出登录", "/user/upgrade": "会员套餐", "/user/bind": "绑定账户", "/user/unbind": "解除绑定", "/user/portrait": "头像", "/user/reward": "邀请奖励", "/user/ulog": "访问记录", "/user/dynamics": "我的动态",
 	"/user/checkin": "签到", "/user/mall-orders": "兑换记录", "/user/comment": "我的评论", "/user/gbook": "我的留言", "/user/plog": "积分记录",
 	"/user/reg": "注册", "/user/findpass": "找回密码", "/user/findpass-msg": "密码找回结果",
-	"/user/favs": "我的收藏", "/user/plays": "播放记录", "/user/downs": "下载记录", "/user/orders": "我的订单", "/user/order-info": "订单详情", "/user/order_info": "订单详情",
+	"/user/favs": "我的收藏", "/user/plays": "播放记录", "/user/downs": "下载记录", "/user/pay": "订单支付", "/user/orders": "我的订单", "/user/order-info": "订单详情", "/user/order_info": "订单详情",
 	"/user/notify": "我的消息", "/user/cards": "我的卡密", "/user/mall": "积分商城", "/user/invite": "我的邀请", "/user/popedom": "我的权限", "/user/benefits": "会员权益", "/user/cash": "提现", "/user/buy": "充值",
 }
 
@@ -41,6 +68,13 @@ func (resolver *contentResolver) member(ctx context.Context, site *resolve.Site,
 	page := &resolve.Page{Template: "member.html", Title: memberPages[route.ID], Robots: "noindex,nofollow", NoStore: true, Data: resolve.PageData{SiteName: resolver.siteName, Page: number}}
 	result := resolve.Result{Kind: resolve.KindMiss, NoStore: true, Page: page}
 	switch route.ID {
+	case "/user/logout":
+		if request.MemberToken != "" && resolver.memberAuth != nil {
+			if err := resolver.memberAuth.Logout(ctx, request.MemberToken); err != nil {
+				return resolve.Result{}, err
+			}
+		}
+		return resolve.Result{Kind: resolve.KindRedirect, Location: "/user/login", Logout: true}, nil
 	case "/user/reg", "/user/findpass", "/user/findpass-msg":
 		if uid != 0 && route.ID == "/user/reg" {
 			return resolve.Result{Kind: resolve.KindRedirect, Location: "/user"}, nil
@@ -48,7 +82,11 @@ func (resolver *contentResolver) member(ctx context.Context, site *resolve.Site,
 		page.Template = site.Template + "/" + strings.ReplaceAll(strings.TrimPrefix(route.ID, "/"), "/", "_")
 		return result, nil
 	}
-	if uid == 0 && route.ID != "/user/mall" {
+	if route.ID == "/user/buy" && uid == 0 {
+		page.Data.Links = []resolve.PageItem{{Title: "登录后充值", URL: "/user/login"}}
+		return result, nil
+	}
+	if uid == 0 && route.ID != "/user/mall" && route.ID != "/user/upgrade" {
 		return resolve.Result{Kind: resolve.KindRedirect, Location: "/user/login"}, nil
 	}
 	query := url.Values(request.Query)
@@ -57,6 +95,104 @@ func (resolver *contentResolver) member(ctx context.Context, site *resolve.Site,
 	size := resolver.pageSize
 	add := func(title, link string) { data.Items = append(data.Items, resolve.PageItem{Title: title, URL: link}) }
 	switch route.ID {
+	case "/user/upgrade":
+		var offers []struct {
+			ID                                             int64
+			Name                                           string
+			PointsDay, PointsWeek, PointsMonth, PointsYear int64
+		}
+		if err := resolver.db.WithContext(ctx).Table("user_group").Select("id,name,points_day,points_week,points_month,points_year").Where("id>2 AND status=1").Order("id").Find(&offers).Error; err != nil {
+			return resolve.Result{}, err
+		}
+		for _, offer := range offers {
+			add(fmt.Sprintf("%s · 日 %d / 周 %d / 月 %d / 年 %d 积分", offer.Name, offer.PointsDay, offer.PointsWeek, offer.PointsMonth, offer.PointsYear), "")
+		}
+	case "/user/bind", "/user/unbind", "/user/portrait":
+		var profile struct{ Phone, Email, Portrait, Name string }
+		if err := resolver.db.WithContext(ctx).Table("user").Select("phone,email,portrait,name").Where("id=? AND status=1", uid).Take(&profile).Error; err != nil {
+			return resolve.Result{}, err
+		}
+		if route.ID == "/user/portrait" {
+			data.Items = []resolve.PageItem{{Title: profile.Name, Pic: profile.Portrait}}
+			break
+		}
+		channel := "email"
+		value := profile.Email
+		if query.Get("ac") == "phone" {
+			channel = "phone"
+			value = profile.Phone
+		}
+		data.Query = channel
+		data.Name = value
+		if value != "" {
+			add(value, "")
+		}
+		if route.ID == "/user/bind" {
+			page.Template = site.Template + "/user_bind"
+		}
+	case "/user/reward":
+		level, _ := strconv.Atoi(query.Get("level"))
+		if level < 1 || level > 3 {
+			level = 1
+		}
+		invites := invitecode.New(invitecode.NewGormStore(resolver.db), invitecode.Deps{})
+		list, err := invites.ListInvitees(ctx, scope.UserID, invitecode.ListQuery{Level: level, Page: number, PerPage: size})
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		for _, invite := range list.Items {
+			add(invite.NickName+" · "+invite.CreatedAt.Format("2006-01-02"), "")
+		}
+		data.TotalPages = (int(list.Total) + size - 1) / size
+		route.ID += "?level=" + strconv.Itoa(level)
+	case "/user/dynamics":
+		var cursor *int64
+		if raw := query.Get("cursor"); raw != "" {
+			number, err := strconv.ParseInt(raw, 10, 64)
+			if err != nil || number < 1 {
+				return reject(422)
+			}
+			cursor = &number
+		}
+		repository := feed.NewStore(resolver.db)
+		stream, err := feed.NewFeed(repository, feed.NewDynamic(repository)).MyTimeline(ctx, uid, cursor, &size)
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		for _, event := range stream.Items {
+			add(string(event.Type)+" · "+event.Text, "")
+		}
+		if stream.NextCursor != nil {
+			data.Next = route.ID + "?cursor=" + strconv.FormatInt(*stream.NextCursor, 10)
+		}
+	case "/user/ulog":
+		records := resolver.db.WithContext(ctx).Table("user_record").Where("user_id=?", uid)
+		filters := url.Values{}
+		if kind, err := strconv.Atoi(query.Get("type")); err == nil && kind >= 1 && kind <= 5 {
+			records = records.Where("type=?", kind)
+			filters.Set("type", strconv.Itoa(kind))
+		}
+		if module, err := strconv.Atoi(query.Get("mid")); err == nil && module > 0 && module <= 255 {
+			records = records.Where("mid=?", module)
+			filters.Set("mid", strconv.Itoa(module))
+		}
+		if len(filters) > 0 {
+			route.ID += "?" + filters.Encode()
+		}
+		var rows []struct {
+			Mid, Type, Rid int
+			CreatedAt      string
+		}
+		if err := records.Select("mid,type,rid,created_at").Order("id DESC").Limit(size + 1).Offset((number - 1) * size).Find(&rows).Error; err != nil {
+			return resolve.Result{}, err
+		}
+		if len(rows) > size {
+			data.TotalPages = number + 1
+			rows = rows[:size]
+		}
+		for _, row := range rows {
+			add(fmt.Sprintf("%s · %d / %d · #%d", row.CreatedAt, row.Mid, row.Type, row.Rid), "")
+		}
 	case "/user/checkin":
 		service := checkinpage.New(sign.NewService(sign.NewGormStore(resolver.db)), checkinpage.Config{SiteName: resolver.siteName, DefaultLang: site.DefaultLang})
 		status, err := service.Status(ctx, lang, checkinpage.Identity{UserID: uid, Authenticated: true})
@@ -103,7 +239,7 @@ func (resolver *contentResolver) member(ctx context.Context, site *resolve.Site,
 				add(row.Text, "")
 			}
 		}
-	case "/user/orders", "/user/order-info", "/user/order_info":
+	case "/user/pay", "/user/orders", "/user/order-info", "/user/order_info":
 		orders := orderpage.New(resolver.db, orderpage.Config{SiteName: resolver.siteName, DefaultLang: site.DefaultLang})
 		owner := orderpage.Identity{UserID: uid, Authenticated: true}
 		if route.ID == "/user/order_info" {
@@ -230,6 +366,9 @@ func (resolver *contentResolver) member(ctx context.Context, site *resolve.Site,
 			}
 		}
 	case "/user/cash", "/user/buy":
+		if route.ID == "/user/buy" {
+			data.MemberAction = "order"
+		}
 		balance, err := tradepage.New(resolver.db, tradepage.Config{SiteName: resolver.siteName, DefaultLang: site.DefaultLang}).Balance(ctx, lang, tradepage.Identity{UserID: uid, Authenticated: true})
 		if err != nil {
 			return resolve.Result{}, err

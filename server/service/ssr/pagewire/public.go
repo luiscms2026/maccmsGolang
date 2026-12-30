@@ -67,8 +67,8 @@ func (resolver *contentResolver) initPages(snapshot config.Snapshot, cfg actorwi
 	db, urls := resolver.db, resolver.urls
 	name, lang, langs := snapshot.SiteName, snapshot.DefaultLang, snapshot.Langs
 	resolver.videos = vodpage.New(db, urls, vodpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(vod.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids))
-	resolver.articles = artpage.New(db, urls, artpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(art.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(artPurchase{resolver})
-	resolver.comics = mangapage.New(db, urls, mangapage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(manga.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(mangaPurchase{resolver})
+	resolver.articles = artpage.New(db, urls, artpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(art.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(artPurchase{resolver}).WithPasswordUnlock(artPurchase{resolver})
+	resolver.comics = mangapage.New(db, urls, mangapage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(manga.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(mangaPurchase{resolver}).WithPasswordUnlock(mangaPurchase{resolver})
 	resolver.roles = rolepage.New(db, urls, rolepage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithShowGate(role.NewShowGate(challenge, cfg)).WithGuestHiddenTypeIDs(func(ctx context.Context) ([]int32, error) { return visibility.From(ctx).PublicIDs(), nil })
 	resolver.topics = topicpage.New(db, urls, topicpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs})
 	resolver.websites = websitepage.New(db, urls, websitepage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithShowGate(website.NewShowGate(challenge, cfg)).WithAccessPolicy(website.NewAccessPolicy(resolver.access, cfg.MemberSystemEnabled))
@@ -381,7 +381,10 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			if err != nil {
 				return failure(err, artpage.Code(err))
 			}
-			if article.Password != nil && article.Password.Pending || article.ReadPage != nil && article.ReadPage.Restricted {
+			if article.Password != nil && article.Password.Pending {
+				return passwordWall("art", "view", article.Art.ID)
+			}
+			if article.ReadPage != nil && article.ReadPage.Restricted {
 				return reject(403)
 			}
 			card := article.Art
@@ -434,7 +437,10 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			if err != nil {
 				return failure(err, mangapage.Code(err))
 			}
-			if comics.Password != nil && comics.Password.Pending || comics.Chapter != nil && comics.Chapter.Restricted {
+			if comics.Password != nil && comics.Password.Pending {
+				return passwordWall("manga", "view", comics.Manga.ID)
+			}
+			if comics.Chapter != nil && comics.Chapter.Restricted {
 				return reject(403)
 			}
 			card := comics.Manga

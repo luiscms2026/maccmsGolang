@@ -2,5 +2,7 @@
 <html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="{{.Robots}}"><title>{{.Title}} - {{.Data.SiteName}}</title></head>
 <body class="{{.Language.Theme}}"><header><a href="/">{{.Data.SiteName}}</a><a href="/user">会员中心</a></header>
-<main><h1>{{.Title}}</h1><ul>{{range .Data.Items}}<li>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</li>{{else}}<li>{{t "social_empty" .Language.Lang "暂无内容"}}</li>{{end}}</ul>
+<main><h1>{{.Title}}</h1><ul>{{range .Data.Items}}<li>{{if .Pic}}<img src="{{.Pic}}" alt="">{{end}}{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</li>{{else}}<li>{{t "social_empty" .Language.Lang "暂无内容"}}</li>{{end}}</ul>
+{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}
+{{if eq .Data.MemberAction "order"}}<form data-member-action="order" method="post" action="/api/trade/orders"><label>充值金额<input required type="number" name="amount" min="0.01" step="0.01"></label><button>创建订单</button><output></output></form>{{template "member-actions" .}}{{end}}
 <nav>{{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}{{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">下一页</a>{{end}}</nav></main></body></html>

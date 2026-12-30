@@ -439,6 +439,7 @@ func (a *Api) Register(c *gin.Context) {
 		a.writeDependencyError(c)
 		return
 	}
+	setPageSession(c, token, expiresIn)
 	a.writeOK(c, gin.H{"token": token, "expires_in": expiresIn})
 }
 
@@ -526,6 +527,7 @@ func (a *Api) Login(c *gin.Context) {
 	if out.User != nil {
 		user = &loginView{ID: out.User.ID, Name: out.User.Name, Email: out.User.Email}
 	}
+	setPageSession(c, out.Token, out.ExpiresIn)
 	a.writeOK(c, gin.H{"token": out.Token, "expires_in": out.ExpiresIn, "user": user})
 }
 
@@ -545,12 +547,16 @@ func (a *Api) loginCode(err error) string {
 
 // Logout handles POST /api/auth/logout. It resolves the bearer token (401 when
 // absent), delegates to auth.Logout, and maps a token-store failure to 503.
+func setPageSession(request *gin.Context, token string, ttl int) {
+	http.SetCookie(request.Writer, &http.Cookie{Name: "cmsai_user_token", Value: token, Path: "/", HttpOnly: true, Secure: request.Request.TLS != nil, SameSite: http.SameSiteLaxMode, MaxAge: ttl})
+}
 func (a *Api) Logout(c *gin.Context) {
 	token, ok := a.tokens.BearerToken(c)
 	if !ok || token == "" {
 		a.writeError(c, http.StatusUnauthorized, codeUnauthenticated)
 		return
 	}
+	setPageSession(c, "", -1)
 	if err := a.logout.Logout(c.Request.Context(), token); err != nil {
 		a.writeDependencyError(c)
 		return

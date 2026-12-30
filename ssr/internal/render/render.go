@@ -88,6 +88,10 @@ func Render(w io.Writer, m page.Model) error {
 var homeDefault = template.Must(i18n.New("index", "default").ParseFS(templatesFS, "templates/default/home.html"))
 var homeKanju = template.Must(i18n.New("index", "kanju").ParseFS(templatesFS, "templates/kanju/home.html"))
 
+func PasswordWall(out io.Writer, lang, action string) error {
+	return templates.ExecuteTemplate(out, "password.html", struct{ Lang, Action string }{lang, action})
+}
+
 func renderPage(w io.Writer, m page.Model) error {
 	switch m.Template {
 	case "default/index":
@@ -122,7 +126,7 @@ func renderPage(w io.Writer, m page.Model) error {
 	if theme, name, ok := strings.Cut(m.Template, "/"); ok {
 		return renderPublic(w, theme, name, m)
 	}
-	if m.Template != "page.html" && m.Template != "verify.html" && m.Template != "publish.html" && m.Template != "member.html" && m.Template != "media.html" {
+	if m.Template != "page.html" && m.Template != "verify.html" && m.Template != "publish.html" && m.Template != "member.html" && m.Template != "media.html" && m.Template != "updates.html" && m.Template != "midnight.html" {
 		return ErrUnknownTemplate
 	}
 	t := templates.Lookup(m.Template)

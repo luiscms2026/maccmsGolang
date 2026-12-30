@@ -99,7 +99,7 @@ func (s *Service) Explore(ctx context.Context, lang, sort string, page, perPage 
 	if sort != "new" {
 		sort = "hot"
 	}
-	q := s.db.WithContext(ctx).Table("plugin_kanjutheme_playlist").Where("visibility = ?", 1)
+	q := s.db.WithContext(ctx).Table("plugin_kanjutheme_playlist").Where("visibility = ? AND kind = ? AND is_system = 0", 1, "movies")
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return PlaylistData{}, err
@@ -119,7 +119,7 @@ func (s *Service) Explore(ctx context.Context, lang, sort string, page, perPage 
 		IsSystem   int       `gorm:"column:is_system"`
 		CreatedAt  time.Time `gorm:"column:created_at"`
 	}
-	if err := q.Select("id", "user_id", "name", "kind", "visibility", "fav_count", "is_system", "created_at").
+	if err := q.Select("id", "user_id", "title AS name", "kind", "visibility", "fav_count", "is_system", "created_at").
 		Offset((page - 1) * perPage).Limit(perPage).Find(&rows).Error; err != nil {
 		return PlaylistData{}, err
 	}

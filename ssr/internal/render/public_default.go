@@ -4,6 +4,7 @@ import (
 	findpassview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-user-findpass-twig"
 	findpassmsgview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-user-findpass_msg-twig"
 	regview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-user-reg-twig"
+	bindview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/user_bind"
 
 	ai_chatview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/ai_chat"
 	commentview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/comment"
@@ -51,6 +52,14 @@ func renderDefault(out io.Writer, name string, model page.Model) error {
 		return findpassview.Render(out, findpassview.FindPassPage{SiteName: data.SiteName, Lang: model.Language.Lang})
 	case "user_findpass-msg":
 		return findpassmsgview.Render(out, findpassmsgview.Page{SiteName: data.SiteName, Lang: model.Language.Lang})
+	case "user_bind":
+		phone, email := "", ""
+		if data.Query == "phone" {
+			phone = data.Name
+		} else {
+			email = data.Name
+		}
+		return bindview.Render(out, bindview.Page{SiteName: data.SiteName, Robots: model.Robots, Lang: model.Language.Lang, AC: data.Query, Readonly: data.Name != "", Phone: phone, Email: email})
 	case "user_login":
 		return userview.RenderLogin(out, userview.LoginPage{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang})
 	case "user_index", "user_info":

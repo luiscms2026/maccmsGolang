@@ -77,31 +77,55 @@ type Roles struct {
 	ActorURL  string `json:"actor_url,omitempty"`
 }
 
+type PluginPage struct {
+	Owner      bool       `json:"owner,omitempty"`
+	SignedIn   bool       `json:"signed_in,omitempty"`
+	Visibility int        `json:"visibility,omitempty"`
+	Favorites  int        `json:"favorites,omitempty"`
+	Android    string     `json:"android,omitempty"`
+	IOS        string     `json:"ios,omitempty"`
+	Newest     []Item     `json:"newest,omitempty"`
+	Cases      []Showcase `json:"cases,omitempty"`
+}
+
+type Showcase struct {
+	Title    string `json:"title"`
+	Prompt   string `json:"prompt"`
+	Original string `json:"original"`
+	Result   string `json:"result"`
+	Thumb    string `json:"thumb"`
+}
+
 type Data struct {
-	MediaHref  string           `json:"media_href,omitempty"`
-	MediaKind  string           `json:"media_kind,omitempty"`
-	MediaURL   string           `json:"media_url,omitempty"`
-	Arts       *Arts            `json:"arts,omitempty"`
-	Roles      *Roles           `json:"roles,omitempty"`
-	Alternates []ActorAlternate `json:"alternates,omitempty"`
-	GateState  string           `json:"gate_state,omitempty"`
-	GateReason string           `json:"gate_reason,omitempty"`
-	GatePoints int              `json:"gate_points,omitempty"`
-	Member     *Member          `json:"member,omitempty"`
-	Discussion *Discussion      `json:"discussion,omitempty"`
-	Chat       *Chat            `json:"chat,omitempty"`
-	ID         int64            `json:"id,omitempty"`
-	SID        int              `json:"sid,omitempty"`
-	NID        int              `json:"nid,omitempty"`
-	Total      int64            `json:"total,omitempty"`
-	Blurb      string           `json:"blurb,omitempty"`
-	Name       string           `json:"name,omitempty"`
-	SiteName   string           `json:"site_name,omitempty"`
-	Page       int              `json:"page,omitempty"`
-	TotalPages int              `json:"total_pages,omitempty"`
-	Query      string           `json:"query,omitempty"`
-	Links      []Item           `json:"links,omitempty"`
-	Cover      string           `json:"cover,omitempty"`
+	TrialSeconds      int              `json:"trial_seconds,omitempty"`
+	PlayerFrame       bool             `json:"player_frame,omitempty"`
+	PurchaseDimension string           `json:"purchase_dimension,omitempty"`
+	MemberAction      string           `json:"member_action,omitempty"`
+	Plugin            *PluginPage      `json:"plugin,omitempty"`
+	MediaHref         string           `json:"media_href,omitempty"`
+	MediaKind         string           `json:"media_kind,omitempty"`
+	MediaURL          string           `json:"media_url,omitempty"`
+	Arts              *Arts            `json:"arts,omitempty"`
+	Roles             *Roles           `json:"roles,omitempty"`
+	Alternates        []ActorAlternate `json:"alternates,omitempty"`
+	GateState         string           `json:"gate_state,omitempty"`
+	GateReason        string           `json:"gate_reason,omitempty"`
+	GatePoints        int              `json:"gate_points,omitempty"`
+	Member            *Member          `json:"member,omitempty"`
+	Discussion        *Discussion      `json:"discussion,omitempty"`
+	Chat              *Chat            `json:"chat,omitempty"`
+	ID                int64            `json:"id,omitempty"`
+	SID               int              `json:"sid,omitempty"`
+	NID               int              `json:"nid,omitempty"`
+	Total             int64            `json:"total,omitempty"`
+	Blurb             string           `json:"blurb,omitempty"`
+	Name              string           `json:"name,omitempty"`
+	SiteName          string           `json:"site_name,omitempty"`
+	Page              int              `json:"page,omitempty"`
+	TotalPages        int              `json:"total_pages,omitempty"`
+	Query             string           `json:"query,omitempty"`
+	Links             []Item           `json:"links,omitempty"`
+	Cover             string           `json:"cover,omitempty"`
 	// Rebuilt from the server's restricted rich-text allowlist, never raw CMS content.
 	BodyHTML template.HTML `json:"body_html,omitempty"`
 	Actors   *ActorData    `json:"actors,omitempty"`

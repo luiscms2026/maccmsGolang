@@ -278,7 +278,7 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 	}
 	db := global.GVA_DB
 
-	const expectedMigrations = 90
+	const expectedMigrations = 93
 	t.Run("first_admin_and_migrations", func(t *testing.T) {
 		// 受控首管：启用超管（authority 888, enable 1）+ 一行系统审计。
 		if _, username := superAdminRow(t, db); username == "" {
@@ -338,6 +338,49 @@ func TestH04CrossGroupAssembly(t *testing.T) {
 
 	// ---- Phase 3: real router assembly ----
 	engine := initialize.Routers()
+	t.Run("MemberPageActions", func(test *testing.T) {
+		call := func(method, path, body, token string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(method, path, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, req)
+			return recorder
+		}
+		const input = `{"name":"fixtureuser","password":"SampleTest8274"}`
+		var token string
+		for _, action := range []string{"register", "login"} {
+			recorder := call("POST", "/api/auth/"+action, input, "")
+			var response struct {
+				Data  struct{ Token string }
+				Error string
+			}
+			if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil || recorder.Code != 200 || len(response.Data.Token) != 64 {
+				test.Fatalf("%s: status=%d error=%s", action, recorder.Code, response.Error)
+			}
+			token = response.Data.Token
+			found := false
+			for _, cookie := range recorder.Result().Cookies() {
+				if cookie.Name == "cmsai_user_token" && cookie.HttpOnly && cookie.Value == token {
+					found = true
+				}
+			}
+			if !found {
+				test.Fatal("missing page cookie")
+			}
+		}
+		if recorder := call("GET", "/api/auth/me", "", token); recorder.Code != 200 || !strings.Contains(recorder.Body.String(), "fixtureuser") {
+			test.Fatalf("profile: %d", recorder.Code)
+		}
+		if recorder := call("POST", "/api/auth/logout", "{}", token); recorder.Code != 200 {
+			test.Fatalf("logout: %d", recorder.Code)
+		}
+		if recorder := call("GET", "/api/auth/me", "", token); recorder.Code != 401 {
+			test.Fatalf("expired member: %d", recorder.Code)
+		}
+	})
 	adminID, username := superAdminRow(t, db)
 	tok := issueToken(t, adminID, superAuthorityID, username)
 	ctx := context.Background()

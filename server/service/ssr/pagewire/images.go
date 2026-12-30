@@ -44,6 +44,14 @@ func projectImages(r imageurl.Resolver, data *resolve.PageData, t *metadata.Them
 			data.Arts.Hot[index].Pic = r.Image(data.Arts.Hot[index].Pic)
 		}
 	}
+	if plugin := data.Plugin; plugin != nil {
+		for index := range plugin.Cases {
+			example := &plugin.Cases[index]
+			example.Original = r.Image(example.Original)
+			example.Result = r.Image(example.Result)
+			example.Thumb = r.Image(example.Thumb)
+		}
+	}
 	for i := range data.Items {
 		data.Items[i].Pic = r.Image(data.Items[i].Pic)
 	}

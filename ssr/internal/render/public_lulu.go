@@ -1,9 +1,12 @@
 package render
 
 import (
+	ai "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/ai"
 	findpassview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-user-findpass-twig"
 	findpassmsgview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-user-findpass_msg-twig"
 	regview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-user-reg-twig"
+	recommended "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/label_recommended"
+	bindview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/user_bind"
 
 	seriesindex "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/series_index"
 	seriesshow "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/series_show"
@@ -59,6 +62,30 @@ func renderLulu(out io.Writer, name string, model page.Model) error {
 		return findpassview.Render(out, findpassview.Page{SiteName: data.SiteName, Lang: model.Language.Lang})
 	case "user_findpass-msg":
 		return findpassmsgview.Render(out, findpassmsgview.Page{SiteName: data.SiteName, Lang: model.Language.Lang})
+	case "recommended":
+		view := recommended.RecommendedPage{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang, Canonical: model.Canonical, Pagination: recommended.Pagination{Page: data.Page, Total: int(data.Total), TotalPages: data.TotalPages, PerPage: 20}}
+		for _, item := range data.Items {
+			view.Items = append(view.Items, recommended.Card{ID: item.ID, Name: item.Title, Pic: item.Pic, Href: item.URL})
+		}
+		return recommended.RenderRecommended(out, view)
+	case "ai":
+		if data.Plugin == nil {
+			return ErrUnknownTemplate
+		}
+		online := data.Name == "43"
+		view := ai.Page{SiteName: data.SiteName, Lang: model.Language.Lang, Title: model.Title, ToolID: data.Name, ToolOnline: &online, View: data.Query, Canonical: model.Canonical}
+		for _, entry := range data.Plugin.Cases {
+			view.Cases = append(view.Cases, ai.Case{Title: entry.Title, Prompt: entry.Prompt, Original: entry.Original, Result: entry.Result, Thumb: entry.Thumb, CreateHref: "/ai/create/43"})
+		}
+		return ai.Render(out, view)
+	case "user_bind":
+		phone, email := "", ""
+		if data.Query == "phone" {
+			phone = data.Name
+		} else {
+			email = data.Name
+		}
+		return bindview.Render(out, bindview.Page{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang, Ac: data.Query, BindReadonly: data.Name != "", Phone: phone, Email: email})
 	case "user_login":
 		return userview.RenderLogin(out, userview.LoginPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
 	case "user_index", "user_info":

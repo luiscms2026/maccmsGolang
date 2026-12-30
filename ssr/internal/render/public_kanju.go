@@ -1,6 +1,8 @@
 package render
 
 import (
+	download "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/download"
+	playlists "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/playlists"
 	shortdramaindex "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/short_drama_index"
 	shortdramashow "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/short_drama_show"
 	subview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/user_sub"
@@ -54,6 +56,45 @@ func renderKanju(out io.Writer, name string, model page.Model) error {
 		return subview.RenderFindpass(out, subview.FindpassPage{Envelope: subview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
 	case "user_findpass-msg":
 		return subview.RenderFindpassMsg(out, subview.FindpassMsgPage{Envelope: subview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
+	case "download", "playlist_mine", "playlist_code", "playlist_detail", "playlist_explore":
+		plugin := data.Plugin
+		if plugin == nil {
+			return ErrUnknownTemplate
+		}
+		switch name {
+		case "download":
+			return download.Render(out, download.Page{Title: model.Title, Lang: model.Language.Lang, SiteName: data.SiteName, AndroidURL: plugin.Android, IOSURL: plugin.IOS})
+		case "playlist_mine":
+			view := playlists.MinePage{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang, LoggedIn: plugin.SignedIn}
+			for _, item := range data.Items {
+				view.Created = append(view.Created, playlists.MineCard{ID: item.ID, Title: item.Title, Pic: item.Pic})
+			}
+			return playlists.RenderMine(out, view)
+		case "playlist_code":
+			return playlists.RenderShareCode(out, playlists.ShareCodePage{Title: model.Title, SiteName: data.SiteName, Lang: model.Language.Lang})
+		case "playlist_detail":
+			view := playlists.DetailPage{SiteName: data.SiteName, Lang: model.Language.Lang, Title: model.Title, PlaylistID: strconv.FormatInt(data.ID, 10), PlaylistName: model.Title, PlaylistSummary: data.Blurb, PlaylistCount: len(data.Items), PlaylistIsOwner: plugin.Owner, PlaylistVisibility: plugin.Visibility, PlaylistFavs: plugin.Favorites}
+			for _, item := range data.Items {
+				view.Items = append(view.Items, playlists.DetailItem{ID: item.ID, Title: item.Title, Name: item.Title, Pic: item.Pic, Href: item.URL})
+			}
+			return playlists.RenderDetail(out, view)
+		}
+		view := playlists.ExplorePage{SiteName: data.SiteName, Lang: model.Language.Lang, Canonical: model.Canonical, Sort: data.Query}
+		for _, item := range data.Items {
+			view.ItemsHot = append(view.ItemsHot, playlists.PlaylistCard{ID: strconv.FormatInt(item.ID, 10), Title: item.Title})
+		}
+		for _, item := range plugin.Newest {
+			view.ItemsNew = append(view.ItemsNew, playlists.PlaylistCard{ID: strconv.FormatInt(item.ID, 10), Title: item.Title})
+		}
+		return playlists.RenderExplore(out, view)
+	case "user_bind":
+		phone, email := "", ""
+		if data.Query == "phone" {
+			phone = data.Name
+		} else {
+			email = data.Name
+		}
+		return userview.RenderBind(out, userview.BindPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}, AC: data.Query, Readonly: data.Name != "", Phone: phone, Email: email})
 	case "user_login":
 		return userview.RenderLogin(out, userview.LoginPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
 	case "user_index", "user_info":

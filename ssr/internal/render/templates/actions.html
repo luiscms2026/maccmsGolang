@@ -1,0 +1,39 @@
+{{define "member-actions"}}<script>
+document.addEventListener('submit', async event => {
+ const form = event.target;
+ if (!(form instanceof HTMLFormElement)) return;
+ const target = new URL(form.action);
+ if (target.origin !== location.origin) return;
+ const fields = new FormData(form);
+ const path = target.pathname;
+ let payload;
+ if (path === '/api/auth/login' || path === '/api/auth/register') {
+  payload = {name:fields.get('name') || fields.get('user_name'), password:fields.get('password') || fields.get('user_pwd')};
+  for(const key of ['captcha_id','captcha_code','phone','email','sms_code','mail_code']) if(fields.get(key)) payload[key]=fields.get(key);
+ } else if (form.dataset.memberAction === 'unlock' && path === '/api/trade/content/unlock') {
+  payload = {mid:'vod', dimension:form.dataset.dimension, id:Number(form.dataset.id), sid:Number(form.dataset.sid), nid:Number(form.dataset.nid)};
+ } else if (form.dataset.memberAction === 'order' && path === '/api/trade/orders') {
+  payload = {amount:fields.get('amount')};
+ } else return;
+ event.preventDefault();
+ if (form.dataset.busy) return;
+ const output = form.querySelector('output') || form.appendChild(document.createElement('output'));
+ const headers = {'Content-Type':'application/json'};
+ if (form.dataset.memberAction) {
+  const token = sessionStorage.getItem('member-token');
+  if(!token){location.assign('/user/login');return}
+  headers.Authorization='Bearer '+token;
+ }
+ form.dataset.busy='1';
+ try {
+  const response = await fetch(path,{method:'POST',headers,body:JSON.stringify(payload),redirect:'error'});
+  const result = await response.json();
+  if(!response.ok || !result.data){output.textContent=result.message || '操作失败';return}
+  if(result.data.pending){output.textContent='等待账号审核';return}
+  if(result.data.token){sessionStorage.setItem('member-token',result.data.token);location.assign('/user');return}
+  if(result.data.unlocked){location.reload();return}
+  if(result.data.code){location.assign('/user/order-info?code='+encodeURIComponent(result.data.code));return}
+  output.textContent='未能确认操作结果';
+ } catch {output.textContent='请求失败，请稍后重试'} finally {delete form.dataset.busy}
+});
+</script>{{end}}

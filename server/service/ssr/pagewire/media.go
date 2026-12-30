@@ -13,6 +13,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/trade/unlock"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/copyright"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/entity"
 	"gorm.io/gorm"
@@ -51,7 +52,7 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 	}
 	scope := visibility.From(ctx)
 	var video entity.Vod
-	err = scope.ExcludeDisabled(resolver.db.WithContext(ctx).Table("vod"), "type_id").Select("id,type_id,name,pic,blurb,group_id,points,points_play,points_down,pwd,pwd_play,pwd_down,copyright").Where("id=? AND status=1 AND recycled_at IS NULL", id).Take(&video).Error
+	err = scope.ExcludeDisabled(resolver.db.WithContext(ctx).Table("vod"), "type_id").Select("id,type_id,name,pic,blurb,group_id,points,points_play,points_down,pwd,pwd_play,pwd_down,copyright,try_see").Where("id=? AND status=1 AND recycled_at IS NULL", id).Take(&video).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return reject(404)
 	}
@@ -69,9 +70,31 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 			return resolve.Result{}, err
 		}
 	}
-	allowed = allowed && video.GroupID == 0
+	trialMinutes := 0
+	if !allowed && route.Kind == "play" && video.GroupID == 0 {
+		preview, err := resolver.access.IsAllowed(ctx, scope.UserID, int(video.TypeID), access.ActionTrysee)
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		if preview {
+			trialMinutes = int(video.TrySee)
+			if trialMinutes == 0 {
+				var setting struct{ Value string }
+				if err := resolver.db.WithContext(ctx).Table("config").Select("value").Where("scope='user' AND name='trysee'").Limit(1).Find(&setting).Error; err != nil {
+					return resolve.Result{}, err
+				}
+				trialMinutes, _ = intValue(setting.Value)
+			}
+		}
+	}
+	trial := trialMinutes > 0 && trialMinutes <= 1440
+	allowed = (allowed || trial) && video.GroupID == 0
 	viewLocked := video.Points != 0
-	actionLocked := route.Kind == "play" && video.PointsPlay != 0 || route.Kind == "down" && video.PointsDown != 0
+	whole, err := unlock.Pricing(ctx, resolver.db, "vod")
+	if err != nil {
+		return resolve.Result{}, err
+	}
+	actionLocked := !whole && (route.Kind == "play" && video.PointsPlay != 0 || route.Kind == "down" && video.PointsDown != 0)
 	if allowed && viewLocked {
 		purchased, err := resolver.purchased(ctx, int64(scope.UserID), "vod", "view", id, 0, 0)
 		if err != nil {
@@ -90,14 +113,25 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 	if !status.Valid() {
 		return reject(503)
 	}
+	for _, check := range []struct{ dimension, password string }{{"view", video.Pwd}, {"play", video.PwdPlay}, {"down", video.PwdDown}} {
+		if check.password == "" || (check.dimension != "view" && check.dimension != route.Kind) {
+			continue
+		}
+		unlocked, err := resolver.passwords.allowed(ctx, "vod", check.dimension, id)
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		if !unlocked {
+			return passwordWall("vod", check.dimension, id)
+		}
+	}
 	var gate copyright.Gate
 	if route.Kind == "play" {
 		gate = copyright.PlayPageGate(copyright.PlayInput{
-			Copyrighted: video.Copyright != 0, CopyrightStatus: status, PlayAllowedByGroup: allowed,
+			Copyrighted: video.Copyright != 0, CopyrightStatus: status, PlayAllowedByGroup: allowed, PlayTrysee: trial, TryseeMinutes: trialMinutes,
 			Blocked:               !allowed || viewLocked || actionLocked,
 			ViewPointsStillLocked: viewLocked, ViewPointsPrice: int(video.Points),
 			PlayPointsStillLocked: actionLocked, PlayPointsPrice: int(video.PointsPlay),
-			DetailPasswordLocked: video.Pwd != "", PlayPasswordLocked: video.PwdPlay != "",
 		})
 	} else {
 		gate = copyright.DownPageGate(copyright.DownInput{
@@ -105,10 +139,9 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 			Blocked:               !allowed || viewLocked || actionLocked,
 			ViewPointsStillLocked: viewLocked, ViewPointsPrice: int(video.Points),
 			DownPointsStillLocked: actionLocked, DownPointsPrice: int(video.PointsDown),
-			DetailPasswordLocked: video.Pwd != "", DownPasswordLocked: video.PwdDown != "",
 		})
 	}
-	if gate.State == copyright.StateEmbed || gate.State == copyright.StateClosed || gate.State != copyright.StateOK && route.Kind == "down" {
+	if gate.State == copyright.StateEmbed && !trial || gate.State == copyright.StateClosed || gate.State != copyright.StateOK && route.Kind == "down" && gate.Reason != copyright.ReasonPoints {
 		return reject(403)
 	}
 	prefix := langPrefix(site, route)
@@ -123,20 +156,34 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 	for _, link := range page.Data.Links {
 		if link.URL == page.Canonical {
 			page.Title += " - " + link.Title
-			if route.Standalone && gate.State != copyright.StateOK {
+			if gate.Reason == copyright.ReasonPoints {
+				page.Data.PurchaseDimension = route.Kind
+				if viewLocked {
+					page.Data.PurchaseDimension = "view"
+				}
+			}
+			playable := gate.State == copyright.StateOK || gate.Reason == copyright.ReasonTrysee
+			if gate.Reason == copyright.ReasonTrysee {
+				page.Data.TrialSeconds = 60 * trialMinutes
+			}
+			if route.Standalone && !playable {
 				return reject(403)
 			}
-			if gate.State == copyright.StateOK {
+			if playable {
 				page.Data.MediaHref = fmt.Sprintf("%s/vod/%ser/%d/%d/%d", prefix, route.Kind, id, route.SID, route.NID)
 				page.Data.MediaKind = route.Kind
 				if route.Standalone {
-					address, err := resolver.directMedia(ctx, route, id)
+					address, frame, err := resolver.directMedia(ctx, route, id)
 					if err != nil {
 						return resolve.Result{}, err
 					}
 					if address == "" {
 						return reject(404)
 					}
+					if frame && trial {
+						return reject(403)
+					}
+					page.Data.PlayerFrame = frame
 					page.Data.MediaURL = address
 					page.Template = "media.html"
 					page.Robots = "noindex,nofollow"
@@ -149,23 +196,40 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 	return reject(404)
 }
 
-func (resolver *contentResolver) directMedia(ctx context.Context, route resolve.Route, id int64) (string, error) {
+func (resolver *contentResolver) directMedia(ctx context.Context, route resolve.Route, id int64) (string, bool, error) {
 	query := resolver.db.WithContext(ctx)
+	fields := "u.url"
 	if route.Kind == "play" {
-		query = query.Table("vod_play_url u").Joins("JOIN vod_play_source s ON s.id=u.source_id AND s.vod_id=u.vod_id AND s.sid=u.sid").Joins("JOIN player p ON p.code=s.flag AND p.status=1 AND p.is_parse=0").Where("s.server='' OR EXISTS (SELECT 1 FROM play_server WHERE code=s.server AND status=1)")
+		fields = "u.url,p.is_parse,p.parse_url"
+		query = query.Table("vod_play_url u").Joins("JOIN vod_play_source s ON s.id=u.source_id AND s.vod_id=u.vod_id AND s.sid=u.sid").Joins("JOIN player p ON p.code=s.flag AND p.status=1").Where("s.server='' OR EXISTS (SELECT 1 FROM play_server WHERE code=s.server AND status=1)")
 	} else {
 		query = query.Table("vod_down_url u").Joins("JOIN vod_down_source s ON s.id=u.source_id AND s.vod_id=u.vod_id AND s.sid=u.sid").Joins("JOIN downloader d ON d.code=s.flag AND d.status=1")
 	}
-	var address string
-	if err := query.Select("u.url").Where("u.vod_id=? AND u.sid=? AND u.nid=?", id, route.SID, route.NID).Scan(&address).Error; err != nil {
-		return "", err
+	var source struct {
+		URL      string
+		IsParse  int
+		ParseURL string
+	}
+	if err := query.Select(fields).Where("u.vod_id=? AND u.sid=? AND u.nid=?", id, route.SID, route.NID).Scan(&source).Error; err != nil {
+		return "", false, err
+	}
+	address := strings.TrimSpace(source.URL)
+	if strings.HasPrefix(address, "upload/") {
+		address = "/" + address
 	}
 	parsed, err := url.Parse(address)
 	if err != nil || parsed.User != nil || strings.ContainsAny(address, "\\\r\n") || strings.HasPrefix(address, "//") {
-		return "", nil
+		return "", false, nil
 	}
-	if parsed.Scheme == "https" && parsed.Hostname() != "" || strings.HasPrefix(address, "/upload/") {
-		return address, nil
+	if !(parsed.Scheme == "https" && parsed.Hostname() != "" || strings.HasPrefix(address, "/upload/")) {
+		return "", false, nil
 	}
-	return "", nil
+	if source.IsParse == 0 {
+		return address, false, nil
+	}
+	endpoint, err := url.Parse(source.ParseURL)
+	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.Fragment != "" || source.IsParse != 1 {
+		return "", false, nil
+	}
+	return endpoint.String() + url.QueryEscape(address), true, nil
 }

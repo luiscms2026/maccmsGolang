@@ -240,6 +240,10 @@ func (a *Api) Authorize(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
+	if isBrowserNavigation(c) && c.Query("mode") == "page" {
+		c.Redirect(http.StatusFound, out.AuthorizeURL)
+		return
+	}
 	a.writeOK(c, gin.H{"authorize_url": out.AuthorizeURL, "state": out.State})
 }
 

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><title>{{.Title}} - {{.Data.SiteName}}</title><meta name="robots" content="noindex"></head>
+<body class="kanju"><main><h1>{{.Title}}</h1><p>请登录并确认已满 18 周岁。</p>
+<a href="{{(index .Data.Links 0).URL}}">登录</a>
+<button type="button" id="confirm">确认已满 18 周岁，进入片库</button><ul id="catalog"></ul>
+<script>document.getElementById('confirm').onclick=async()=>{
+ document.cookie='k_midnight_ok=1; Path=/; SameSite=Lax';
+ const result=await fetch({{(index .Data.Links 1).URL}},{credentials:'same-origin'});
+ if(!result.ok){location.assign({{(index .Data.Links 0).URL}});return}
+ const list=document.getElementById('catalog');list.replaceChildren();
+ for(const item of (await result.json()).data.items){const link=document.createElement('a');link.textContent=item.name;link.href='/vod/'+item.id;list.appendChild(document.createElement('li')).appendChild(link)}
+}</script></main></body></html>

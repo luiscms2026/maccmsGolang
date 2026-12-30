@@ -27,10 +27,18 @@ func TestPublicThemes(t *testing.T) {
 		`INSERT INTO plugin VALUES ('kanjutheme',2),('lulutheme',2)`,
 		`CREATE TABLE config(scope TEXT,name TEXT,value JSON,updated_at DATETIME)`,
 		`INSERT INTO config(scope,name,value) VALUES ('site','name','"合成站点"'),('user','status','false'),('url_rule','vod','"/movie/{id}.html"')`,
-		`CREATE TABLE theme_display_config(id INTEGER,seos_json JSON)`,
+		`CREATE TABLE theme_display_config(id INTEGER,seos_json JSON,site_card_json JSON)`,
+		`INSERT INTO theme_display_config VALUES(1,NULL,'{"apk_android_url":"/upload/sample.apk"}')`,
+		`INSERT INTO config(scope,name,value) VALUES('plugin.lulutheme','ai_cases','[{"text":"合成案例","note":"合成提示","image":"/upload/image.jpg"}]')`,
+		`CREATE TABLE plugin_kanjutheme_playlist(id INTEGER PRIMARY KEY,title TEXT,user_id INTEGER,visibility INTEGER,kind TEXT,is_system INTEGER,summary TEXT,cover TEXT,fav_count INTEGER,created_at DATETIME)`,
+		`INSERT INTO plugin_kanjutheme_playlist VALUES (1,'公开片单',7,1,'movies',0,'概要','',3,NULL),(2,'private-source',7,0,'movies',0,'','',0,NULL)`,
+		`CREATE TABLE plugin_kanjutheme_playlist_item(id INTEGER,playlist_id INTEGER,vod_id INTEGER,sort INTEGER)`,
+		`INSERT INTO plugin_kanjutheme_playlist_item VALUES (1,1,42,1),(2,1,43,2)`,
+		`CREATE TABLE plugin_kanjutheme_watch_calendar_item(id INTEGER,bucket_date TEXT,vod_id INTEGER,heat_score REAL,year INTEGER)`,
+		`INSERT INTO plugin_kanjutheme_watch_calendar_item VALUES(1,'2026-01-05',42,1,2026)`,
 		`CREATE TABLE type(id INTEGER PRIMARY KEY,pid INTEGER,mid INTEGER,status INTEGER,name TEXT,en TEXT,sort INTEGER,seo_des TEXT,seo_key TEXT)`,
 		`INSERT INTO type VALUES(1,0,1,1,'频道甲','film',0,'',''),(2,0,1,0,'隐藏频道','hidden',0,'','')`,
-		`CREATE TABLE vod(id INTEGER PRIMARY KEY,type_id INTEGER,type_id_1 INTEGER,name TEXT,sub TEXT,en TEXT,pic TEXT,pic_thumb TEXT,remarks TEXT,year INTEGER,area TEXT,lang TEXT,state TEXT,version TEXT,score REAL,hits INTEGER,hits_day INTEGER,hits_week INTEGER,hits_month INTEGER,is_end INTEGER,updated_at DATETIME,status INTEGER,recycled_at DATETIME,blurb TEXT,content TEXT,seo_title TEXT,seo_des TEXT,points INTEGER,points_play INTEGER,points_down INTEGER,pwd TEXT,pwd_play TEXT,pwd_down TEXT,group_id INTEGER,copyright INTEGER)`,
+		`CREATE TABLE vod(id INTEGER PRIMARY KEY,type_id INTEGER,type_id_1 INTEGER,name TEXT,sub TEXT,en TEXT,pic TEXT,pic_thumb TEXT,remarks TEXT,year INTEGER,area TEXT,lang TEXT,state TEXT,version TEXT,score REAL,hits INTEGER,hits_day INTEGER,hits_week INTEGER,hits_month INTEGER,is_end INTEGER,updated_at DATETIME,status INTEGER,recycled_at DATETIME,blurb TEXT,content TEXT,seo_title TEXT,seo_des TEXT,points INTEGER,points_play INTEGER,points_down INTEGER,try_see INTEGER,pwd TEXT,pwd_play TEXT,pwd_down TEXT,group_id INTEGER,copyright INTEGER)`,
 		`INSERT INTO vod(id,type_id,name,status,blurb,content) VALUES (42,1,'合成影片',1,'影片概要','<p>合成正文</p>'),(43,2,'隐藏影片',1,'','')`,
 		`CREATE TABLE gbook(id INTEGER,rid INTEGER,user_id INTEGER,name TEXT,content TEXT,reply TEXT,status INTEGER,created_at DATETIME)`,
 		`INSERT INTO gbook VALUES (1,0,0,'作者','留言内容','回复',1,NULL),(2,0,0,'作者','private-source','',0,NULL)`,
@@ -38,8 +46,8 @@ func TestPublicThemes(t *testing.T) {
 		`INSERT INTO comment VALUES (1,1,42,0,0,'作者','评论内容',1,0,0,1,NULL)`,
 		`CREATE TABLE content_tag(mid INTEGER,rid INTEGER,tag_id INTEGER,sort INTEGER)`,
 		`CREATE TABLE tag(id INTEGER,name TEXT)`,
-		`CREATE TABLE player(code TEXT,status INTEGER,is_parse INTEGER)`,
-		`INSERT INTO player VALUES ('direct',1,0)`,
+		`CREATE TABLE player(code TEXT,status INTEGER,is_parse INTEGER,parse_url TEXT)`,
+		`INSERT INTO player VALUES ('direct',1,0,'')`,
 		`CREATE TABLE play_server(code TEXT,status INTEGER)`,
 		`CREATE TABLE vod_play_source(id INTEGER,vod_id INTEGER,sid INTEGER,flag TEXT,server TEXT)`,
 		`INSERT INTO vod_play_source VALUES (3,42,1,'direct','')`,
@@ -110,7 +118,35 @@ func TestPublicThemes(t *testing.T) {
 			if err := db.Exec(`UPDATE player SET status=1`).Error; err != nil {
 				t.Fatal(err)
 			}
+			if err := db.Exec(`UPDATE player SET is_parse=1,parse_url='https://parser.example.invalid/?url='`).Error; err != nil {
+				t.Fatal(err)
+			}
+			parsed, html := get(t, "http://"+process.addr+"/vod/player/42/1/3", false)
+			if parsed.StatusCode != 200 || !strings.Contains(html, "<iframe") || !strings.Contains(html, "parser.example.invalid") {
+				t.Fatal("missing authorized parser")
+			}
+			if err := db.Exec(`UPDATE player SET is_parse=0`).Error; err != nil {
+				t.Fatal(err)
+			}
 			browserFirstScreen(t, process.addr)
+			if theme == "kanju" || theme == "lulu" {
+				paths := map[string]string{"/ai": "AI", "/ai/cases/43": "合成案例", "/ai/create/43": "AI", "/recommended": "合成影片"}
+				if theme == "kanju" {
+					paths = map[string]string{"/playlists/explore": "公开片单", "/playlists/1": "合成影片", "/updates?date=2026-01-05": "合成影片", "/download": "/upload/sample.apk", "/midnight-theater": "午夜剧场"}
+					for route, status := range map[string]int{"/playlists/2": 404, "/midnight-theater/catalog": 403} {
+						response, body := get(t, "http://"+process.addr+route, false)
+						if response.StatusCode != status || strings.Contains(body, "private-source") {
+							t.Fatalf("%s: %d", route, response.StatusCode)
+						}
+					}
+				}
+				for route, want := range paths {
+					response, body := get(t, "http://"+process.addr+route, false)
+					if response.StatusCode != 200 || !strings.Contains(body, want) || strings.Contains(body, "private-source") || strings.Contains(body, "隐藏影片") {
+						t.Errorf("%s: %d missing %s or exposed hidden record", route, response.StatusCode, want)
+					}
+				}
+			}
 			if theme != "default" {
 				links := []string{"/short-drama", "/short-drama/42"}
 				if theme == "lulu" {

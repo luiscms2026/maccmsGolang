@@ -156,7 +156,7 @@ var businessMigrationTables = []string{
 	"comment", "danmaku", "type_i18n", "type_clean_backup", "user_oauth", "content_batch_task",
 	"domain",
 	"points_log",
-	"site", "gbook", "url_rule_history", "plugin", "downloader", "player", "play_server", "content_unlock",
+	"site", "gbook", "url_rule_history", "plugin", "downloader", "player", "play_server", "content_unlock", "user_follow", "chat_message", "dynamic",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -260,6 +260,9 @@ func expectedLedger() []ledgerRow {
 		{Version: 20261226000005, Name: "create_player_table"},
 		{Version: 20261226000006, Name: "create_play_server_table"},
 		{Version: 20261226000007, Name: "create_content_unlock_table"},
+		{Version: 20261227000001, Name: "create_user_follow_table"},
+		{Version: 20261227000002, Name: "create_chat_message_table"},
+		{Version: 20261227000003, Name: "create_dynamic_table"},
 	}
 }
 

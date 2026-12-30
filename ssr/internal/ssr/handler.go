@@ -29,10 +29,19 @@ const variantHeader = "X-SSR-Variant"
 func memberBearerToken(r *http.Request) string {
 	const prefix = "Bearer "
 	h := r.Header.Get("Authorization")
-	if len(h) <= len(prefix) || !strings.EqualFold(h[:len(prefix)], prefix) {
-		return ""
+	if len(h) > len(prefix) && strings.EqualFold(h[:len(prefix)], prefix) {
+		return strings.TrimSpace(h[len(prefix):])
 	}
-	return strings.TrimSpace(h[len(prefix):])
+	for _, name := range []string{"cmsai_user_token", "mac_user_token"} {
+		cookie, err := r.Cookie(name)
+		if err != nil || len(cookie.Value) != 64 {
+			continue
+		}
+		if strings.Trim(cookie.Value, "0123456789abcdef") == "" {
+			return cookie.Value
+		}
+	}
+	return ""
 }
 
 // verifyCookieValue returns the content-list verification cookie value (v11
@@ -93,21 +102,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	entered, _ := r.Cookie("mac_publish_entered")
+	consent, _ := r.Cookie("k_midnight_ok")
+	grant, _ := r.Cookie("cmsai_content_grant")
 	req := pageapi.ResolveRequest{
-		IfNoneMatch:    r.Header.Get("If-None-Match"),
-		PublishEntered: entered != nil && entered.Value == "1",
-		Method:         r.Method,
-		Host:           r.Host,
-		Path:           r.URL.Path,
-		Query:          r.URL.Query(),
-		Variant:        r.Header.Get(variantHeader),
-		HtmxRequest:    strings.EqualFold(r.Header.Get("HX-Request"), "true"),
-		AjaxTemplate:   legacyAjaxPath(r.URL.Path),
-		MemberToken:    memberBearerToken(r),
-		VerifyToken:    r.Header.Get("X-Verify-Token"),
-		VerifyCookie:   verifyCookieValue(r),
+		MidnightConsent: consent != nil && consent.Value == "1",
+		IfNoneMatch:     r.Header.Get("If-None-Match"),
+		PublishEntered:  entered != nil && entered.Value == "1",
+		Method:          r.Method,
+		Host:            r.Host,
+		Path:            r.URL.Path,
+		Query:           r.URL.Query(),
+		Variant:         r.Header.Get(variantHeader),
+		HtmxRequest:     strings.EqualFold(r.Header.Get("HX-Request"), "true"),
+		AjaxTemplate:    legacyAjaxPath(r.URL.Path),
+		MemberToken:     memberBearerToken(r),
+		VerifyToken:     r.Header.Get("X-Verify-Token"),
+		VerifyCookie:    verifyCookieValue(r),
 	}
 
+	if grant != nil {
+		req.ContentGrant = grant.Value
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), h.apiTimeout)
 	defer cancel()
 
@@ -135,6 +150,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !validErrorStatus(status) {
 			status = http.StatusNotFound
 		}
+		w.Header().Set("Cache-Control", "private, no-store")
+		if status == http.StatusForbidden && resp.PasswordAction != "" {
+			var wall bytes.Buffer
+			if err := render.PasswordWall(&wall, lang, resp.PasswordAction); err != nil {
+				h.controlledError(w, 502, lang, "页面暂时无法加载")
+				return
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(status)
+			_, _ = w.Write(wall.Bytes())
+			return
+		}
 		http.Error(w, i18n.T("default", "请求被拒绝", lang), status)
 	default:
 		h.controlledError(w, http.StatusBadGateway, lang, "页面暂时无法加载，请稍后重试")
@@ -150,6 +177,12 @@ func (h *Handler) redirect(w http.ResponseWriter, r *http.Request, resp *pageapi
 		h.controlledError(w, http.StatusBadGateway, lang, "页面跳转信息不完整")
 		return
 	}
+	if resp.Logout {
+		for _, name := range []string{"cmsai_user_token", "mac_user_token", "cmsai_content_grant"} {
+			http.SetCookie(w, &http.Cookie{Name: name, Path: "/", MaxAge: -1, Secure: r.TLS != nil, HttpOnly: true})
+		}
+		w.Header().Set("Clear-Site-Data", `"storage"`)
+	}
 	if resp.PublishEnter || resp.SwitchLang != "" {
 		w.Header().Set("Cache-Control", "no-store")
 		if resp.PublishEnter {
@@ -158,6 +191,10 @@ func (h *Handler) redirect(w http.ResponseWriter, r *http.Request, resp *pageapi
 		if i18n.Supported(resp.SwitchLang) {
 			http.SetCookie(w, &http.Cookie{Name: "content_lang", Value: resp.SwitchLang, Path: "/", MaxAge: 30 * 86400, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
 		}
+	}
+	if status != http.StatusMovedPermanently {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 	}
 	http.Redirect(w, r, resp.Location, status)
 }

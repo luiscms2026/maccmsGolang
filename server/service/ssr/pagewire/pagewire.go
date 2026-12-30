@@ -136,7 +136,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	}
 	actorPolicy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
 	actorResolver, urls := newActorResolver(db, valkey, prefix, snapshot, cfg, actorPolicy)
-	content := &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc, urls: urls, actor: actorResolver}
+	content := &contentResolver{memberAuth: memberAuth, passwords: PasswordAccess{DB: db, Client: valkey, Prefix: prefix}, db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc, urls: urls, actor: actorResolver}
 	content.initPages(snapshot, cfg, groupsSvc, defs, valkey, prefix)
 
 	policy := cachepolicy.New(snapshot.PageCache)
@@ -267,6 +267,8 @@ func (s snapshotSource) SiteURL(context.Context) (string, error) {
 // detail whose row is absent (or not published) is a miss with no page, which
 // the resolve service turns into a 404.
 type contentResolver struct {
+	memberAuth *auth.Service
+	passwords  PasswordAccess
 	publicPages
 	urls     *urlrule.Service
 	actor    resolve.ContentResolver
@@ -277,10 +279,17 @@ type contentResolver struct {
 }
 
 func (c *contentResolver) Resolve(ctx context.Context, site *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
+	if req.ContentGrant != "" {
+		ctx = context.WithValue(ctx, grantKey{}, req.ContentGrant)
+	}
 	if r.Historical {
 		return c.previous(ctx, site, r, req)
 	}
 	switch r.Kind {
+	case "oauth":
+		return oauthRedirect(r, req)
+	case "plugin":
+		return c.pluginPage(ctx, site, r, req)
 	case "resource":
 		return c.resource(ctx, site, r, req)
 	case "publish":
@@ -402,7 +411,16 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 			return reject(403)
 		}
 	}
-	if v.GroupID != 0 || v.Pwd != "" {
+	if v.Pwd != "" && v.GroupID == 0 {
+		allowed, err := c.passwords.allowed(ctx, "vod", "view", int64(id))
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		if !allowed {
+			return passwordWall("vod", "view", int64(id))
+		}
+	}
+	if v.GroupID != 0 {
 		return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
 	}
 	item := metadata.Item{Kind: "vod", ID: int64(id), Name: v.Name, Content: v.Content, Blurb: v.Blurb, Pic: v.Pic, SEO: metadata.Fields{Title: v.SEOTitle, Description: v.SEODes}}
@@ -425,7 +443,7 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 		Kind:     resolve.KindMiss,
 		Page:     p,
 		SEO:      &metadata.Theme{Item: item, Type: typ, Canonical: "/vod/" + strconv.FormatUint(id, 10) + ".html"},
-		PageType: cachepolicy.PageDetail, NoStore: v.Points != 0,
+		PageType: cachepolicy.PageDetail, NoStore: v.Points != 0 || v.Pwd != "",
 		Tags: []string{"content:vod:" + strconv.FormatUint(id, 10)},
 	}, nil
 }

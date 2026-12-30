@@ -2,8 +2,15 @@ package f00
 
 import (
 	"context"
+	"errors"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsplugin/lifecycle"
+	pluginstore "github.com/flipped-aurora/gin-vue-admin/server/service/cmsplugin/store"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/oauth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/trade/unlock"
 	"github.com/redis/go-redis/v9"
+	"io"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -13,6 +20,28 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
 )
+
+type syntheticExchange struct{}
+
+func (syntheticExchange) RoundTrip(request *http.Request) (*http.Response, error) {
+	var body string
+	switch request.URL.Path {
+	case "/login/oauth/access_token":
+		body = `{"access_token":"synthetic"}`
+	case "/user":
+		body = `{"id":27,"name":"Example","email":"member@example.invalid"}`
+	default:
+		return nil, errors.New("unexpected synthetic endpoint")
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+}
+
+type integrationIssuer struct{ tokens tokens.Store }
+
+func (issuer integrationIssuer) IssueOAuthLoginToken(ctx context.Context, uid uint32, ip string) (string, int, error) {
+	token := strings.Repeat("ae", 32)
+	return token, 7200, issuer.tokens.Set(ctx, token, uid)
+}
 
 func TestMemberPlayback(t *testing.T) {
 	if os.Getenv("F00_TEST_VALKEY_ADDR") == "" {
@@ -44,6 +73,36 @@ func TestMemberPlayback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings := func() oauth.Config { return oauth.Config{GithubClientID: "synthetic", GithubClientSecret: "synthetic"} }
+	login := oauth.New(oauth.MemberStore{DB: db}, oauth.Deps{StateStore: oauth.States{Client: store}, Drivers: oauth.Drivers(settings, syntheticExchange{}), OAuthConfig: settings, RedirectURI: func(string) string { return "https://member.example/api/oauth/github/callback" }, Tokens: integrationIssuer{tokens.NewValkeyStoreFromRedis(store, prefix)}})
+	start, err := login.Authorize(t.Context(), "github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callback, err := login.Callback(t.Context(), "github", "synthetic", start.State, "127.0.0.1")
+	if err != nil || !callback.Created {
+		t.Fatalf("first callback: %v", err)
+	}
+	if _, err := login.Callback(t.Context(), "github", "synthetic", start.State, "127.0.0.1"); !errors.Is(err, oauth.ErrStateInvalid) {
+		t.Fatal("state was not consumed")
+	}
+	if err := db.Exec(`UPDATE vod SET pwd='fixture' WHERE id=42`).Error; err != nil {
+		t.Fatal(err)
+	}
+	passwords := pagewire.PasswordAccess{DB: db, Client: store, Prefix: prefix}
+	grant, status, err := passwords.Verify(t.Context(), "vod", "view", 42, "fixture", "192.0.2.17", "")
+	if err != nil || status != 200 {
+		t.Fatalf("verify: %d %v", status, err)
+	}
+	for _, proof := range []string{"", grant} {
+		result, err := service.Resolve.Resolve(t.Context(), resolve.Request{Host: "member.example", Method: "GET", Path: "/vod/42", ContentGrant: proof, MemberToken: strings.Repeat("ab", 32)})
+		if err != nil || result.License != nil || proof == "" && (result.Page != nil || result.PasswordAction != "/api/vods/42/password") || proof != "" && (result.Page == nil || !result.Page.NoStore) {
+			t.Fatalf("password gate: status=%d err=%v", result.Status, err)
+		}
+	}
+	if err := db.Exec(`UPDATE vod SET pwd='' WHERE id=42`).Error; err != nil {
+		t.Fatal(err)
+	}
 	for _, owner := range []bool{true, false} {
 		uid := uint32(18)
 		key := strings.Repeat("ef", 32)
@@ -64,6 +123,80 @@ func TestMemberPlayback(t *testing.T) {
 				t.Errorf("%s owner=%t kind=%s status=%d", path, owner, result.Kind, result.Status)
 			}
 		}
+	}
+}
+
+func TestPurchaseTransaction(test *testing.T) {
+	database := openDedicatedDB(test, mustServerDSN(test), "f00_purchase")
+	setupRegisterGlobals(test, database, false)
+	initialize.RegisterTables()
+	execute := func(statement string) {
+		test.Helper()
+		if err := database.Exec(statement).Error; err != nil {
+			test.Fatal(err)
+		}
+	}
+	execute(`INSERT INTO config(scope,name,value) VALUES ('user','vod_points_type','false')`)
+	execute(`INSERT INTO user(id,name,status,points) VALUES(11,'first',1,19)`)
+	execute(`INSERT INTO vod(id,name,status,points_play) VALUES(42,'sample',1,5)`)
+	execute(`INSERT INTO vod_play_url(vod_id,source_id,sid,nid,name,url) VALUES(42,1,1,1,'a','/upload/a'),(42,1,1,2,'b','/upload/b')`)
+	purchase := unlock.Purchases{DB: database}
+	for attempt := 0; attempt < 2; attempt++ {
+		receipt, err := purchase.Unlock(test.Context(), 11, "vod", "play", 42, 1, 1)
+		if err != nil || receipt.Already != (attempt == 1) {
+			test.Fatalf("purchase %d: %+v %v", attempt, receipt, err)
+		}
+	}
+	execute(`CREATE TRIGGER reject_second BEFORE INSERT ON content_unlock FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic rejection'`)
+	if _, err := purchase.Unlock(test.Context(), 11, "vod", "play", 42, 1, 2); err == nil {
+		test.Fatal("missing insert failure")
+	}
+	var result struct{ Points, Entries, Receipts int }
+	if err := database.Raw(`SELECT points,(SELECT COUNT(*) FROM points_log WHERE user_id=11) AS entries,(SELECT COUNT(*) FROM content_unlock WHERE user_id=11) AS receipts FROM user WHERE id=11`).Scan(&result).Error; err != nil {
+		test.Fatal(err)
+	}
+	if result.Points != 14 || result.Entries != 1 || result.Receipts != 1 {
+		test.Fatalf("non-atomic purchase: %+v", result)
+	}
+}
+
+func TestPluginPageStore(test *testing.T) {
+	database := openDedicatedDB(test, mustServerDSN(test), "f00_theme")
+	setupRegisterGlobals(test, database, false)
+	initialize.RegisterTables()
+	migrator := pluginstore.NewMigrator(database)
+	if err := migrator.MigrateUp(test.Context(), &lifecycle.Plugin{Slug: "kanjutheme"}); err != nil {
+		test.Fatal(err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO config(scope,name,value) VALUES('template','active','"kanju"')`,
+		`INSERT INTO plugin(slug,status,hooks_snapshot) VALUES('kanjutheme',2,'[]')`,
+		`INSERT INTO plugin_kanjutheme_playlist(user_id,title,visibility,kind,created_at,updated_at) VALUES(7,'公开',1,'movies',NOW(),NOW()),(7,'私有',0,'movies',NOW(),NOW())`,
+	} {
+		if err := database.Exec(statement).Error; err != nil {
+			test.Fatal(err)
+		}
+	}
+	wiring, err := pagewire.New(database, nil, "", nil)
+	if err != nil {
+		test.Fatal(err)
+	}
+	get := func() resolve.Response {
+		result, err := wiring.Resolve.Resolve(test.Context(), resolve.Request{Method: "GET", Path: "/playlists/explore"})
+		if err != nil {
+			test.Fatal(err)
+		}
+		return result
+	}
+	first := get()
+	if first.Page == nil || len(first.Page.Data.Items) != 1 || first.Page.Data.Items[0].Title != "公开" {
+		test.Fatal("missing public playlist")
+	}
+	if err := database.Exec(`UPDATE plugin SET status=1`).Error; err != nil {
+		test.Fatal(err)
+	}
+	if disabled := get(); disabled.Status != 404 || disabled.Page != nil {
+		test.Fatal("disabled plugin responded")
 	}
 }
 

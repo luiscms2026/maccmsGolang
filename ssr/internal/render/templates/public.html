@@ -22,6 +22,11 @@
 {{if .Data.Links}}<nav>{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>{{end}}
 {{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">{{t "string_prev" $.Language.Lang "上一页"}}</a>{{end}}
 {{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">{{t "string_next" $.Language.Lang "下一页"}}</a>{{end}}
+{{if .Data.PurchaseDimension}}
+<form data-member-action="unlock" data-id="{{.Data.ID}}" data-dimension="{{.Data.PurchaseDimension}}" data-sid="{{.Data.SID}}" data-nid="{{.Data.NID}}" method="post" action="/api/trade/content/unlock">
+<button type="submit">确认使用 {{.Data.GatePoints}} 积分解锁</button><output></output></form>
+{{end}}
+{{if or .Data.PurchaseDimension (eq .Template (print .Language.Theme "/user_login")) (eq .Template (print .Language.Theme "/user_reg"))}}{{template "member-actions" .}}{{end}}
 </header>
 {{if .Data.BodyHTML}}<div class="content_body">{{.Data.BodyHTML}}</div>{{end}}
 {{end}}

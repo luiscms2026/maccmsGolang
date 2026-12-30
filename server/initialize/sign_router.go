@@ -70,4 +70,5 @@ func mountSignRouter(publicGroup *gin.RouterGroup, db *gorm.DB) {
 	claim := milestone.NewService(milestone.NewGormClaimStore(db, ledger.NewGormStore(db)))
 	api := signapi.NewApi(checkin, claim, memberResolver{authSvc: authSvc})
 	signapi.InitSignRouter(publicGroup, api)
+	mountPageActions(publicGroup.Group("/api"), db)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 )
 
+var pluginDetail = regexp.MustCompile(`^/(playlists|ai/create|ai/cases)/([1-9][0-9]{0,17})$`)
 var detailRoute = regexp.MustCompile(`^/(vod|art|manga|actor|role|topic|website|live|plot|short-drama|series)/([0-9]+)$`)
 var typeRoute = regexp.MustCompile(`^/type/([A-Za-z0-9_-]+)$`)
 var rolesRoute = regexp.MustCompile(`^/vod/role/([0-9]+)$`)
@@ -32,7 +33,15 @@ func publicRoute(db *gorm.DB, urls *urlrule.Service) func(context.Context, strin
 		if path == "/rss" || strings.HasPrefix(path, "/rss/") || path == "/api/robots" || path == "/pwa/manifest.json" || path == "/pwa/sw.js" || path == "/pwa/offline" {
 			return resolve.Route{Kind: "resource", ID: path}, true, nil
 		}
+		if match := pluginDetail.FindStringSubmatch(path); match != nil {
+			return resolve.Route{Kind: "plugin", ID: match[2]}, true, nil
+		}
+		if path == "/user/oauth" || path == "/user/logincallback" || strings.HasPrefix(path, "/user/logincallback/type/") {
+			return resolve.Route{Kind: "oauth", ID: path}, true, nil
+		}
 		switch path {
+		case "/playlists", "/playlists/explore", "/playlists/share-code", "/updates", "/midnight-theater", "/midnight-theater/catalog", "/download", "/s", "/collections/today", "/ai-search", "/ai", "/recommended":
+			return resolve.Route{Kind: "plugin"}, true, nil
 		case "/short-drama", "/series", "/user", "/user/login", "/user/index", "/user/info", "/ai-chat", "/gbook", "/comment", "/actor", "/vod", "/art", "/role", "/topic", "/website", "/manga", "/live", "/plot", "/map", "/search", "/search/hub", "/plot/search", "/vod/show", "/art/show", "/manga/show", "/vod/last", "/label/rank":
 			return resolve.Route{Kind: strings.TrimPrefix(path, "/")}, true, nil
 		}

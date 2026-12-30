@@ -2,6 +2,8 @@
 <html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}}</title><meta name="robots" content="{{.Robots}}"><meta name="referrer" content="no-referrer"><link rel="canonical" href="{{.Canonical}}"></head>
 <body class="{{.Language.Theme}}"><main><h1>{{.Title}}</h1>
-{{if eq .Data.MediaKind "play"}}<video controls playsinline preload="none" src="{{.Data.MediaURL}}"></video>
+{{if .Data.PlayerFrame}}<iframe sandbox="allow-scripts allow-presentation" referrerpolicy="no-referrer" title="{{.Title}}" src="{{.Data.MediaURL}}"></iframe>
+{{else if eq .Data.MediaKind "play"}}<video controls playsinline preload="none" src="{{.Data.MediaURL}}"></video>
+{{if .Data.TrialSeconds}}<p>试看 {{.Data.TrialSeconds}} 秒</p><script>const video=document.querySelector('video');const stop=()=>{if(video.currentTime >= {{.Data.TrialSeconds}}){video.pause();video.removeAttribute('src');video.load()}};video.ontimeupdate=stop;video.onseeking=stop;</script>{{end}}
 {{else}}<a download href="{{.Data.MediaURL}}">下载文件</a>{{end}}
 <nav>{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav></main></body></html>

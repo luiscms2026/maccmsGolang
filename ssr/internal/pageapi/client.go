@@ -73,15 +73,17 @@ func NewAuthenticated(baseURL string, timeout time.Duration, token string) (*Cli
 
 // ResolveRequest is the input to the internal page resolve endpoint.
 type ResolveRequest struct {
-	IfNoneMatch    string              `json:"if_none_match,omitempty"`
-	PublishEntered bool                `json:"publish_entered,omitempty"`
-	Method         string              `json:"method"`
-	Host           string              `json:"host"`
-	Path           string              `json:"path"`
-	Query          map[string][]string `json:"query,omitempty"`
-	Variant        string              `json:"variant,omitempty"`
-	HtmxRequest    bool                `json:"htmx_request,omitempty"`
-	AjaxTemplate   bool                `json:"ajax_template,omitempty"`
+	ContentGrant    string              `json:"content_grant,omitempty"`
+	MidnightConsent bool                `json:"midnight_consent,omitempty"`
+	IfNoneMatch     string              `json:"if_none_match,omitempty"`
+	PublishEntered  bool                `json:"publish_entered,omitempty"`
+	Method          string              `json:"method"`
+	Host            string              `json:"host"`
+	Path            string              `json:"path"`
+	Query           map[string][]string `json:"query,omitempty"`
+	Variant         string              `json:"variant,omitempty"`
+	HtmxRequest     bool                `json:"htmx_request,omitempty"`
+	AjaxTemplate    bool                `json:"ajax_template,omitempty"`
 	// MemberToken is the browser member bearer token (forwarded by the SSR from
 	// the request's Authorization header). Empty means guest.
 	MemberToken string `json:"member_token,omitempty"`
@@ -94,18 +96,20 @@ type ResolveRequest struct {
 
 // ResolveResponse is the result of the internal page resolve endpoint.
 type ResolveResponse struct {
-	ETag          string          `json:"etag,omitempty"`
-	CacheControl  string          `json:"cache_control,omitempty"`
-	ServiceWorker bool            `json:"service_worker,omitempty"`
-	PublishEnter  bool            `json:"publish_enter,omitempty"`
-	SwitchLang    string          `json:"switch_lang,omitempty"`
-	Kind          string          `json:"kind"`
-	Status        int             `json:"status,omitempty"`
-	Location      string          `json:"location,omitempty"`
-	ContentType   string          `json:"content_type,omitempty"`
-	Body          []byte          `json:"body,omitempty"`
-	Page          *page.Model     `json:"page,omitempty"`
-	License       json.RawMessage `json:"license,omitempty"`
+	Logout         bool            `json:"logout,omitempty"`
+	PasswordAction string          `json:"password_action,omitempty"`
+	ETag           string          `json:"etag,omitempty"`
+	CacheControl   string          `json:"cache_control,omitempty"`
+	ServiceWorker  bool            `json:"service_worker,omitempty"`
+	PublishEnter   bool            `json:"publish_enter,omitempty"`
+	SwitchLang     string          `json:"switch_lang,omitempty"`
+	Kind           string          `json:"kind"`
+	Status         int             `json:"status,omitempty"`
+	Location       string          `json:"location,omitempty"`
+	ContentType    string          `json:"content_type,omitempty"`
+	Body           []byte          `json:"body,omitempty"`
+	Page           *page.Model     `json:"page,omitempty"`
+	License        json.RawMessage `json:"license,omitempty"`
 }
 
 // Resolve asks the internal API to resolve a page. On non-2xx or transport
