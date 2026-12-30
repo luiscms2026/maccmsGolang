@@ -130,6 +130,7 @@ type Page struct {
 	// guard.
 	Description string      `json:"description,omitempty"` // SEO meta description
 	Keywords    string      `json:"keywords,omitempty"`    // SEO meta keywords
+	Robots      string      `json:"robots,omitempty"`      // robots meta directive
 	Alternates  []Alternate `json:"alternates,omitempty"`  // hreflang alternates
 
 	Items      []Item     `json:"items,omitempty"`

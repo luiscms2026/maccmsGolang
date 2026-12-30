@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<div class="k-watch">
+  <div class="k-watch__head">
+    <a class="k-watch__back" href="{{.BackHref}}" aria-label="返回">
+      <svg class="k-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <div class="k-watch__meta">
+      <h1 class="k-watch__title">{{.Vod.Name}}</h1>
+      {{if .Sub}}<p class="k-watch__sub">{{.Sub}}</p>{{end}}
+    </div>
+  </div>
+
+  <div class="k-watch__main">
+    {{if .GateShown}}
+    <div class="k-play-gate" data-k-unlock-gate data-k-gate-state="{{.Gate.State}}" data-k-gate-reason="{{.Gate.Reason}}" data-mid="vod" data-dimension="play" data-id="{{.Vod.ID}}" data-sid="{{.CurrentSID}}" data-nid="{{.CurrentNID}}">
+      <strong class="k-play-gate__title">这部分内容需要解锁后才能播放</strong>
+      {{if .Gate.Points}}<p class="k-play-gate__hint">单次购买需 {{.Gate.Points}} 积分</p>{{end}}
+      <div class="k-play-gate__acts">
+        {{if .Gate.Points}}<button type="button" class="k-btn k-btn--primary" data-k-unlock>积分购买</button>{{end}}
+        <button type="button" class="k-btn" data-k-pay-open="points">去充值</button>
+        <button type="button" class="k-btn" data-k-pay-open="membership">升级会员</button>
+      </div>
+    </div>
+    {{else}}
+    <section class="k-apt" data-k-artplayer>
+      <div class="k-apt__mount"></div>
+      <noscript><p class="k-apt__fallback">播放器需要启用 JavaScript。</p></noscript>
+    </section>
+    {{end}}
+  </div>
+
+  <aside class="k-aside">
+    <nav class="k-aside__tabs">
+      <a href="#k-eps" aria-current="page">选集</a>
+    </nav>
+
+    {{if .Sources}}
+    <div class="k-aside__lines" role="group" aria-label="播放线路">
+      {{range .Sources}}<a class="k-aside__line{{if eq .SID $.CurrentSID}} is-active{{end}}" href="#k-eps">{{.Name}}</a>{{end}}
+    </div>
+    {{end}}
+
+    {{$eps := .Episodes}}
+    {{if $eps}}
+    <div class="k-eps" id="k-eps">
+      {{range $eps}}<a class="k-eps__item{{if .IsActive $.CurrentNID}} is-active{{end}}" href="{{$.EpisodeHref .NID}}">{{.DisplayName}}</a>{{end}}
+    </div>
+    {{end}}
+
+    <nav class="k-eps__nav">
+      {{if .PrevHref}}<a class="k-btn" href="{{.PrevHref}}">上一集</a>{{else}}<span class="k-btn" aria-disabled="true">上一集</span>{{end}}
+      {{if .NextHref}}<a class="k-btn k-btn--primary" href="{{.NextHref}}">下一集</a>{{else}}<span class="k-btn" aria-disabled="true">下一集</span>{{end}}
+    </nav>
+  </aside>
+</div>
+</body>
+</html>

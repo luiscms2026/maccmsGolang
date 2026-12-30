@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
 <title>{{.TitleOr}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
 {{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}

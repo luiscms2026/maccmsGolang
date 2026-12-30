@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.DocTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+{{if .Error}}
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">网址详情</span>
+  </header>
+  <div class="k-rail-error" role="alert">{{.Error}}</div>
+</div>
+{{else}}
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="{{.BackHref}}" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">网址详情</span>
+  </header>
+
+  <div class="k-detail">
+    <div class="k-detail__cover">
+      {{if .Poster}}<img src="{{.Poster}}" alt="{{.NameOrBar}}" loading="lazy" decoding="async">{{else}}<img src="/theme/kanju/images/placeholder/poster-1.svg" alt="{{.NameOrBar}}" loading="lazy" decoding="async">{{end}}
+    </div>
+    <div class="k-detail__body">
+      <h1 class="k-detail__title">{{.NameOrBar}}</h1>
+      {{if .Website.Remarks}}<span class="k-lcard__tag">{{.Website.Remarks}}</span>{{end}}
+      {{$tags := .Website.TagList}}{{if $tags}}<p class="k-detail__tags">{{range $tags}}<span>{{.}}</span>{{end}}</p>{{end}}
+      {{if .Website.Meta}}<p class="k-detail__sub">{{.Website.Meta}}</p>{{end}}
+      {{if .Website.Subtext}}<p class="k-detail__sub">{{.Website.Subtext}}</p>{{end}}
+      {{if .Website.Content}}<div class="k-detail__content">{{.Website.Content}}</div>{{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+</body>
+</html>

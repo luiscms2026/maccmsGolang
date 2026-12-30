@@ -50,12 +50,16 @@ type DetailPage struct {
 	Title string `json:"title,omitempty"`
 	// Description is the SEO meta description (v11 seo_meta).
 	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta _sm_key).
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL.
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates are the hreflang alternates (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 	// SiteName is the site name used as the title suffix fallback.
 	SiteName string `json:"site_name,omitempty"`
 
@@ -122,6 +126,12 @@ type Discover struct {
 	Director page.Item `json:"director"`
 	// GenreURL is the resolved "同类题材" type link; empty falls back to /vod.
 	GenreURL string `json:"genre_url,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates entry).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // DocTitle returns the document title: the explicit Title, or "{name} -

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{.TitleOr}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page k-favs" data-k-favs-page data-k-favs-api="1"
+     data-k-favs-mid="{{.Mid}}"
+     data-k-favs-page-n="{{.PageNOr}}"
+     data-k-favs-per-page="{{.PerPageOr}}">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/user" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <div class="k-lib__head k-hist__head">
+    <h2 class="k-lib__head-title">
+      {{.TitleOr}}
+      <span class="k-lib__count" data-k-favs-count>—</span>
+    </h2>
+    <div class="k-hist__tools">
+      <button type="button" class="k-hist__manage" data-k-favs-manage aria-pressed="false">管理</button>
+      <button type="button" class="k-hist__clear" data-k-hist-clear="2">清空</button>
+    </div>
+  </div>
+
+  <div class="k-hist__search-row">
+    <div class="k-hist__search">
+      <input class="k-hist__search-input" type="search" data-k-favs-filter placeholder="搜索标题、类型、地区" aria-label="搜索标题、类型、地区">
+    </div>
+  </div>
+
+  <nav class="k-hist__filters" aria-label="筛选" data-k-favs-filters hidden></nav>
+
+  <div class="k-hist__list k-favs__list" data-k-favs-panel>
+    <p class="k-lib__empty" data-k-favs-loading role="status">加载中…</p>
+  </div>
+  <div class="k-favs__more" data-k-favs-more-wrap hidden>
+    <button type="button" class="k-favs__more-btn" data-k-favs-more>加载更多</button>
+  </div>
+</div>
+</body>
+</html>

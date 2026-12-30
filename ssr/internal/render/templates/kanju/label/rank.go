@@ -159,6 +159,8 @@ type Page struct {
 	// Keywords is the SEO meta keywords (v11 seo_meta.twig fallback to
 	// site_config().keywords — config-driven, optional).
 	Keywords string `json:"keywords,omitempty"`
+	// Robots is the robots meta directive.
+	Robots string `json:"robots,omitempty"`
 	// Canonical is the canonical URL (v11 page.canonical = "/label/rank" or
 	// "/:lang/label/rank", made absolute by the integrator).
 	Canonical string `json:"canonical,omitempty"`

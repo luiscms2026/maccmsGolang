@@ -83,19 +83,33 @@ func TestRenderDetailMeta(t *testing.T) {
 	got := render(t, DetailPage{
 		Title:       "剧名",
 		Description: "合成描述",
+		Keywords:    "剧情,悬疑",
 		Canonical:   "https://example.test/vod/1.html",
 		Robots:      "index,follow",
+		Alternates:  []Alternate{{Lang: "en", Href: "/en/vod/1.html"}},
 		Vod:         Vod{Name: "剧名"},
 	})
 
 	if !strings.Contains(got, `<meta name="description" content="合成描述">`) {
 		t.Errorf("description meta missing:\n%s", got)
 	}
+	if !strings.Contains(got, `<meta name="keywords" content="剧情,悬疑">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
+	}
 	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/vod/1.html">`) {
 		t.Errorf("canonical link missing:\n%s", got)
 	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="/en/vod/1.html">`) {
+		t.Errorf("alternate link missing:\n%s", got)
+	}
 	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
 		t.Errorf("robots meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
 	}
 }
 

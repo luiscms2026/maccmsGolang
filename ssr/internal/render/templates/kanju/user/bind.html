@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#111214">
+<title>{{.TitleOr}}{{if .SiteName}} - {{.SiteName}}{{end}}</title>
+</head>
+<body>
+<div class="k-page">
+  <header class="k-page__bar">
+    <a class="k-page__back" href="/user/info" aria-label="返回">
+      <svg class="k-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+    </a>
+    <span class="k-page__bar-title">{{.TitleOr}}</span>
+  </header>
+
+  <div class="k-formpage">
+    <section class="k-formcard" id="userBindRoot" data-readonly="{{if .Readonly}}1{{else}}0{{end}}" data-k-bind-root>
+      <header class="k-formcard__head">
+        <h1 class="k-formcard__title">{{.TitleOr}}</h1>
+        <p class="k-formcard__desc">请填写需要绑定的账号并完成验证。</p>
+      </header>
+
+      {{if .Readonly}}
+      <p class="k-formcard__desc">当前账号已绑定{{.LabelOr}}。如需更换，请先解绑。</p>
+      <div class="k-form__row k-form__row--stack">
+        <span class="k-form__label">{{.LabelOr}}</span>
+        <div class="k-form__control"><input type="text" readonly value="{{.ValueOr}}"></div>
+      </div>
+      <div class="k-form__actions">
+        <a class="k-btn k-btn--primary" href="/user/info">返回我的资料</a>
+      </div>
+      {{else}}
+      <form class="k-form" method="post" action="" data-k-bind-form>
+        <input type="hidden" name="ac" value="{{if .IsPhone}}phone{{else}}email{{end}}">
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label">{{.LabelOr}}</label>
+          <div class="k-form__coderow">
+            <div class="k-form__control"><input type="text" name="to" autocomplete="off" placeholder="请输入{{.LabelOr}}"></div>
+            <button type="button" class="k-btn k-btn--ghost" data-k-bind-send>获取验证码</button>
+          </div>
+        </div>
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label">验证码</label>
+          <div class="k-form__control"><input type="text" name="code" autocomplete="one-time-code" placeholder="请输入验证码"></div>
+        </div>
+        <div class="k-form__row k-form__row--stack">
+          <label class="k-form__label">当前密码</label>
+          <div class="k-form__control"><input type="password" name="user_pwd" autocomplete="current-password" placeholder="请输入当前密码"></div>
+        </div>
+        <div class="k-form__actions">
+          <button type="button" class="k-btn k-btn--primary" data-k-bind-submit>确认绑定</button>
+        </div>
+        <p class="k-form__err" data-k-bind-err hidden></p>
+      </form>
+      {{end}}
+    </section>
+  </div>
+</div>
+</body>
+</html>

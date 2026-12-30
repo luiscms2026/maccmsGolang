@@ -26,6 +26,7 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 		SiteName:    "看剧站",
 		Title:       `合成 <搜索> "标题" & 详情`,
 		Description: "合成描述",
+		Keywords:    "搜索,影片",
 		Canonical:   "https://example.test/search/hub",
 		Robots:      "index,follow",
 	})
@@ -43,6 +44,9 @@ func TestRenderNoJSFirstScreen(t *testing.T) {
 	}
 	if !strings.Contains(got, `<meta name="description" content="合成描述">`) {
 		t.Errorf("description meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="keywords" content="搜索,影片">`) {
+		t.Errorf("keywords meta missing:\n%s", got)
 	}
 	if !strings.Contains(got, `rel="canonical" href="https://example.test/search/hub"`) {
 		t.Errorf("canonical link missing:\n%s", got)

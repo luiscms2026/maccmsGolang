@@ -94,6 +94,8 @@ type Page struct {
 	Title string `json:"title,omitempty"`
 	// Description is the SEO meta description.
 	Description string `json:"description,omitempty"`
+	// Keywords is the SEO meta keywords (v11 seo_meta site fallback).
+	Keywords string `json:"keywords,omitempty"`
 	// Canonical is the canonical URL (v11 page.canonical).
 	Canonical string `json:"canonical,omitempty"`
 	// Robots is the robots meta directive.

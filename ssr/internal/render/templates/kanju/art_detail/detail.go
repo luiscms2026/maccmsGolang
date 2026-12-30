@@ -125,6 +125,10 @@ type DetailPage struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
+	// Alternates are the hreflang alternates for the languages in which the
+	// article has a non-empty name translation (v11 page.alternates from
+	// ArtPublicService::translatedLangs).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Art is the article entity rendered on the detail page.
 	Art Art `json:"art"`
@@ -133,6 +137,12 @@ type DetailPage struct {
 	// It stays empty for the art detail page (v11 ArtPublicService does not
 	// populate it); the section renders only when non-empty.
 	Related []Item `json:"related,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates entry).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // LangOr returns Lang, falling back to DefaultLang.

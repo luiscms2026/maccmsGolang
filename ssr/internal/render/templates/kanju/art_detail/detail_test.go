@@ -97,6 +97,7 @@ func TestRenderMeta(t *testing.T) {
 		Keywords:    "标签A,标签B",
 		Canonical:   "https://example.test/art/1.html",
 		Robots:      "index,follow",
+		Alternates:  []Alternate{{Lang: "en", Href: "/en/art/1.html"}},
 		Art:         Art{Name: "文章名"},
 	})
 
@@ -109,8 +110,17 @@ func TestRenderMeta(t *testing.T) {
 	if !strings.Contains(got, `<link rel="canonical" href="https://example.test/art/1.html">`) {
 		t.Errorf("canonical link missing:\n%s", got)
 	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="/en/art/1.html">`) {
+		t.Errorf("alternate link missing:\n%s", got)
+	}
 	if !strings.Contains(got, `<meta name="robots" content="index,follow">`) {
 		t.Errorf("robots meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="referrer" content="no-referrer">`) {
+		t.Errorf("referrer meta missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="theme-color" content="#111214">`) {
+		t.Errorf("theme-color meta missing:\n%s", got)
 	}
 }
 
@@ -304,6 +314,7 @@ func TestDetailPageJSONContract(t *testing.T) {
 		Canonical:   "https://example.test/art/1.html",
 		Robots:      "index,follow",
 		Lang:        "zh-Hans",
+		Alternates:  []Alternate{{Lang: "zh-Hans", Href: "/art/1.html"}, {Lang: "en", Href: "/en/art/1.html"}},
 		Art: Art{
 			ID:       1,
 			Name:     "文章名",
@@ -328,7 +339,7 @@ func TestDetailPageJSONContract(t *testing.T) {
 	s := string(b)
 	for _, key := range []string{
 		`"site_name"`, `"title"`, `"description"`, `"keywords"`, `"canonical"`,
-		`"robots"`, `"lang"`, `"art"`, `"name"`, `"sub"`, `"pic"`, `"pic_thumb"`,
+		`"robots"`, `"lang"`, `"alternates"`, `"art"`, `"name"`, `"sub"`, `"pic"`, `"pic_thumb"`,
 		`"remarks"`, `"blurb"`, `"classes"`, `"pages"`, `"page"`, `"related"`,
 		`"year"`, `"area"`,
 	} {
