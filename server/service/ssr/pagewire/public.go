@@ -12,6 +12,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/captcha"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/artpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
@@ -45,6 +46,8 @@ import (
 
 type publicPages struct {
 	settings config.Snapshot
+	showGate actorpage.ShowGate
+	actors   *actorpage.Service
 	videos   *vodpage.Service
 	articles *artpage.Service
 	roles    *rolepage.Service
@@ -65,6 +68,7 @@ func (resolver *contentResolver) initPages(snapshot config.Snapshot, cfg actorwi
 	}
 	ids := actorwire.NewTypeIDSource(resolver.db)
 	db, urls := resolver.db, resolver.urls
+	resolver.showGate = actorwire.NewShowGate(challenge, cfg)
 	name, lang, langs := snapshot.SiteName, snapshot.DefaultLang, snapshot.Langs
 	resolver.videos = vodpage.New(db, urls, vodpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(vod.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids))
 	resolver.articles = artpage.New(db, urls, artpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(art.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(artPurchase{resolver}).WithPasswordUnlock(artPurchase{resolver})
@@ -83,18 +87,31 @@ func reject(status int) (resolve.Result, error) {
 }
 
 func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site, route resolve.Route, req resolve.Request) (resolve.Result, error) {
+	if module, ok := strings.CutPrefix(route.Kind, "rss/"); ok {
+		return resolver.contentRSS(ctx, site, route, module, req)
+	}
 	prefix := langPrefix(site, route)
 	page := &resolve.Page{Data: resolve.PageData{SiteName: resolver.siteName, Page: pageFromQuery(req)}}
 	data := &page.Data
 	module, _, _ := strings.Cut(route.Kind, "/")
 	meta := &metadata.Theme{Module: module}
 	result := resolve.Result{Kind: resolve.KindMiss, Page: page, SEO: meta, PageType: cachepolicy.PageCategory, Tags: []string{"home"}, AllowedKeys: []string{"page"}}
-	query := url.Values(req.Query)
+	query := url.Values{}
+	for key, values := range req.Query {
+		if len(values) != 0 {
+			query.Set(key, values[len(values)-1])
+		}
+	}
+	req.Query = query
 	lang, id, number := route.Lang, route.ID, data.Page
 	verifyToken := req.VerifyToken
 	if verifyToken == "" {
+		verifyToken = query.Get("verify_token")
+	}
+	if verifyToken == "" {
 		verifyToken = req.VerifyCookie
 	}
+	query.Del("verify_token")
 	scope := visibility.From(ctx)
 	uid := int64(scope.UserID)
 	path := prefix + "/" + route.Kind
@@ -124,7 +141,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		case "too_many_requests":
 			return reject(429)
 		}
-		if errors.Is(err, rolepage.ErrVerificationRequired) || errors.Is(err, websitepage.ErrVerificationRequired) || errors.Is(err, searchpage.ErrVerificationRequired) {
+		if errors.Is(err, actorpage.ErrVerificationRequired) || errors.Is(err, rolepage.ErrVerificationRequired) || errors.Is(err, websitepage.ErrVerificationRequired) || errors.Is(err, searchpage.ErrVerificationRequired) {
 			kind := "show"
 			if module == "search" {
 				kind = "search"
@@ -136,7 +153,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	if strings.HasSuffix(route.Kind, "/show") {
 		query = url.Values{}
 		for key, value := range pagekey.ListParams(req.Query) {
-			if key != "verify_token" {
+			if key != "verify_token" && key != "type_id" {
 				query.Set(key, value)
 			}
 		}
@@ -148,8 +165,12 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	switch route.Kind {
 	case "short-drama", "series":
 		return resolver.drama(ctx, site, route, req)
-	case "vod/role":
-		resolved, err := resolver.vodDetail(ctx, id)
+	case "vod/role", "vod/copyright":
+		resolved, err := resolver.video(ctx, id, route.Kind == "vod/copyright")
+		if resolved.Page != nil && resolved.Page.Template == "vod_copyright" {
+			resolved.Page.Template = site.Template + "/vod_copyright"
+			return resolved, nil
+		}
 		if err != nil || resolved.Page == nil {
 			return resolved, err
 		}
@@ -174,6 +195,10 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	case "vod", "vod/show", "vod/last":
 		if id != "" {
 			resolved, err := resolver.vodDetail(ctx, id)
+			if resolved.Page != nil && resolved.Page.Template == "vod_copyright" {
+				resolved.Page.Template = site.Template + "/vod_copyright"
+				return resolved, nil
+			}
 			if err != nil || resolved.Page == nil {
 				return resolved, err
 			}
@@ -214,7 +239,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		}
 		data.Total = videos.Pagination.Total
 		data.TotalPages = videos.Pagination.TotalPages
-		result.AllowedKeys = []string{"page", "per_page", "type_id", "tid", "wd", "area", "lang", "state", "version", "letter", "level", "year", "plot", "is_end", "ids", "name", "actor", "director", "order", "sort"}
+		result.AllowedKeys = vodpage.PageQueryKeys()
 	case "map":
 		page.Template = "map"
 		page.Title = "网站地图"
@@ -243,22 +268,43 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		page.Title = "搜索"
 		page.Template = "search_hub"
 		data.Query = strings.TrimSpace(query.Get("wd"))
-		result.AllowedKeys = []string{"wd", "module", "page"}
+		result.NoStore = true
+		result.AllowedKeys = []string{"wd", "module", "page", "per_page"}
 		if data.Query != "" && route.Kind == "search" {
-			found, err := resolver.search.Search(ctx, lang, data.Query, query.Get("module"), number, resolver.pageSize, scope.PublicIDs(), verifyToken)
+			perPage := resolver.pageSize
+			if query.Get("per_page") != "" {
+				perPage, _ = strconv.Atoi(query.Get("per_page"))
+			} else if site.Template == "lulu" {
+				perPage = 24
+			}
+			found, err := resolver.search.Search(ctx, lang, data.Query, query.Get("module"), number, perPage, scope.PublicIDs(), verifyToken)
 			if err != nil {
 				return failure(err, searchpage.Code(err))
 			}
 			page.Title = data.Query + " - 搜索"
 			page.Template = "vod_search"
 			for _, card := range found.Items {
-				add(card.ID, card.Name, card.Pic, card.URL)
+				link, err := resolver.urls.Build(ctx, urlrule.Kind(card.Module), urlrule.Params{"id": card.ID})
+				if err != nil {
+					return resolve.Result{}, err
+				}
+				add(card.ID, card.Name, card.Pic, link)
 			}
 			data.Total = found.Pagination.Total
 			data.TotalPages = found.Pagination.TotalPages
 		}
 	case "type":
-		category, err := typepage.New(resolver.db, typepage.Config{SiteName: resolver.siteName, DefaultLang: lang}).Page(ctx, id, lang, number, resolver.pageSize)
+		show := req.AjaxTemplate
+		for _, key := range []string{"area", "class", "year", "letter", "vod_lang", "lang", "state", "version", "order", "tag", "level"} {
+			show = show || query.Get(key) != ""
+		}
+		if show {
+			err := resolver.showGate.CheckShow(ctx, verifyToken)
+			if err != nil && !(req.AjaxTemplate && errors.Is(err, actorpage.ErrVerificationRequired)) {
+				return failure(err, actorpage.Code(err))
+			}
+		}
+		category, err := typepage.New(resolver.db, typepage.Config{SiteName: resolver.siteName, DefaultLang: lang}).Category(ctx, id, lang)
 		if err != nil {
 			return failure(err, typepage.Code(err))
 		}
@@ -284,13 +330,17 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		path = prefix + link
 		page.Canonical = seo.PagedCanonical(path, number)
 		for _, child := range category.Type.Children {
-			data.Links = append(data.Links, resolve.PageItem{Title: child.Name, URL: prefix + "/type/" + child.En})
+			childURL, err := resolver.urls.Build(ctx, urlrule.KindType, urlrule.Params{"en": child.En})
+			if err != nil {
+				return resolve.Result{}, err
+			}
+			data.Links = append(data.Links, resolve.PageItem{Title: child.Name, URL: prefix + childURL})
 		}
-		for _, card := range category.Items {
-			add(card.ID, card.Name, card.Pic, card.URL)
+		keys, code, err := resolver.categoryItems(ctx, category.Type, query, lang, uid, data, add)
+		if err != nil {
+			return failure(err, code)
 		}
-		data.Total = category.Pagination.Total
-		data.TotalPages = category.Pagination.TotalPages
+		result.AllowedKeys = keys
 	case "role":
 		if id == "" {
 			roles, err := resolver.roles.List(ctx, lang, req.Query, verifyToken)
@@ -304,7 +354,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			}
 			data.Total = roles.Pagination.Total
 			data.TotalPages = roles.Pagination.TotalPages
-			result.AllowedKeys = []string{"page", "per_page", "wd", "letter", "order", "sort", "actor_id", "vod_id", "name"}
+			result.AllowedKeys = rolepage.PageQueryKeys()
 			for _, card := range roles.Items {
 				add(card.ID, card.Name, card.Pic, card.URL)
 			}
@@ -347,7 +397,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 				}
 				data.Total = list.Total
 				data.TotalPages = (int(list.Total) + list.PerPage - 1) / list.PerPage
-				result.AllowedKeys = []string{"page", "per_page", "type_id", "tid", "wd", "order", "sort", "year", "area", "letter"}
+				result.AllowedKeys = artpage.PageQueryKeys()
 				for _, item := range list.Items {
 					add(item.ID, item.Name, item.Pic, item.URL)
 				}
@@ -381,6 +431,16 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			if err != nil {
 				return failure(err, artpage.Code(err))
 			}
+			if route.NID == 0 && scope.MemberEnabled {
+				allowed, err := resolver.access.IsAllowed(ctx, scope.UserID, int(article.Art.TypeID), access.ActionDetail)
+				if err != nil {
+					return resolve.Result{}, err
+				}
+				if !allowed {
+					return reject(403)
+				}
+			}
+			result.NoStore = article.Password != nil
 			if article.Password != nil && article.Password.Pending {
 				return passwordWall("art", "view", article.Art.ID)
 			}
@@ -420,7 +480,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			if err != nil {
 				return failure(err, mangapage.Code(err))
 			}
-			result.AllowedKeys = []string{"page", "per_page", "type_id", "tid", "wd", "order", "sort", "year", "area", "letter"}
+			result.AllowedKeys = mangapage.PageQueryKeys()
 			for _, card := range comics.Items {
 				add(card.ID, card.Name, card.Pic, card.URL)
 			}
@@ -437,6 +497,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			if err != nil {
 				return failure(err, mangapage.Code(err))
 			}
+			result.NoStore = comics.Password != nil
 			if comics.Password != nil && comics.Password.Pending {
 				return passwordWall("manga", "view", comics.Manga.ID)
 			}
@@ -463,7 +524,33 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	case "live":
 		if id == "" {
 			page.Title = "直播"
-			channels, err := resolver.live.List(ctx, nil, number, resolver.pageSize)
+			var categoryID *int32
+			if raw := query.Get("cate_id"); raw != "" {
+				value, err := strconv.ParseInt(raw, 10, 32)
+				if err != nil || value <= 0 {
+					return reject(422)
+				}
+				categoryID = new(int32(value))
+			}
+			categories, err := resolver.live.Categories(ctx)
+			if err != nil {
+				return failure(err, livepage.Code(err))
+			}
+			for _, category := range categories {
+				if categoryID == nil {
+					categoryID = new(int32(category.ID))
+				}
+				data.Links = append(data.Links, resolve.PageItem{ID: category.ID, Title: category.Name, URL: fmt.Sprintf("%s/live?cate_id=%d", prefix, category.ID)})
+			}
+			if categoryID != nil {
+				result.Tags = []string{fmt.Sprintf("category:live:%d", *categoryID)}
+			}
+			perPage := 48
+			if raw := query.Get("per_page"); raw != "" {
+				perPage, _ = strconv.Atoi(raw)
+			}
+			result.AllowedKeys = []string{"page", "cate_id", "per_page"}
+			channels, err := resolver.live.List(ctx, categoryID, number, perPage)
 			if err != nil {
 				return failure(err, livepage.Code(err))
 			}
@@ -471,7 +558,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 				add(card.ID, card.Name, card.Pic, card.URL)
 			}
 			data.Total = channels.Total
-			data.TotalPages = (int(channels.Total) + resolver.pageSize - 1) / resolver.pageSize
+			data.TotalPages = (int(channels.Total) + perPage - 1) / perPage
 		} else {
 			card, err := resolver.live.Detail(ctx, id)
 			if err != nil {
@@ -482,6 +569,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	case "topic":
 		if id == "" {
 			page.Title = "专题"
+			result.AllowedKeys = topicpage.PageQueryKeys()
 			topics, err := resolver.topics.List(ctx, lang, req.Query)
 			if err != nil {
 				return failure(err, topicpage.Code(err))
@@ -514,6 +602,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	case "website":
 		if id == "" {
 			page.Title = "网站"
+			result.AllowedKeys = websitepage.PageQueryKeys()
 			sites, err := resolver.websites.List(ctx, lang, req.Query, verifyToken)
 			if err != nil {
 				return failure(err, websitepage.Code(err))
@@ -563,7 +652,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	default:
 		return reject(404)
 	}
-	if module == "type" || module == "search" || module == "map" || module == "label" {
+	if module == "map" || module == "label" {
 		for index, card := range data.Items {
 			kind := urlrule.KindVod
 			params := urlrule.Params{"id": card.ID}
@@ -587,7 +676,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 	}
 	if len(filters) > 0 {
 		path += "?" + filters.Encode()
-		if module == "search" || module == "role" {
+		if module == "search" || module == "role" || module == "website" || module == "topic" || module == "type" {
 			page.Canonical = seo.PagedCanonical(path, number)
 		}
 	}
@@ -599,9 +688,90 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 			data.Next = seo.PagedCanonical(path, number+1)
 		}
 	}
-	if uid != 0 && (module == "art" || module == "manga") {
+	if uid != 0 && (module == "art" || module == "manga" || module == "vod" && id != "") {
 		result.NoStore = true
 	}
 	page.Template = site.Template + "/" + page.Template
 	return result, nil
+}
+
+func (resolver *contentResolver) categoryItems(ctx context.Context, node *typepage.TypeNode, raw url.Values, lang string, uid int64, data *resolve.PageData, add func(int64, string, string, string)) ([]string, string, error) {
+	var keys []string
+	switch node.Mid {
+	case 1:
+		keys = vodpage.PageQueryKeys()
+	case 2:
+		keys = artpage.PageQueryKeys()
+	case 8:
+		keys = actorpage.PageQueryKeys()
+	case 11:
+		keys = websitepage.PageQueryKeys()
+	case 12:
+		keys = mangapage.PageQueryKeys()
+	default:
+		return nil, "not_found", typepage.ErrNotFound
+	}
+	keys = slices.DeleteFunc(keys, func(key string) bool { return key == "type_id" || key == "tid" })
+	params := url.Values{"type_id": {strconv.FormatInt(node.ID, 10)}}
+	for key, value := range pagekey.ListParams(raw) {
+		if slices.Contains(keys, key) && value != "" {
+			params.Set(key, value)
+		}
+	}
+	if filter := raw.Get("vod_lang"); filter != "" && (node.Mid == 1 || node.Mid == 11) {
+		keys = append(keys, "vod_lang")
+		if node.Mid == 1 {
+			params.Set("lang", filter)
+		} else {
+			params.Set("website_lang", filter)
+		}
+	}
+	switch node.Mid {
+	case 1:
+		list, err := resolver.videos.List(ctx, lang, params, vodpage.Identity{UserID: uid, Authenticated: uid != 0})
+		if err != nil {
+			return nil, vodpage.Code(err), err
+		}
+		data.Total, data.TotalPages = list.Pagination.Total, list.Pagination.TotalPages
+		for _, item := range list.Items {
+			add(item.ID, item.Name, item.Pic, item.URL)
+		}
+	case 2:
+		list, err := resolver.articles.List(ctx, lang, params, artpage.Identity{UserID: uid, Authenticated: uid != 0})
+		if err != nil {
+			return nil, artpage.Code(err), err
+		}
+		data.Total, data.TotalPages = list.Total, (int(list.Total)+list.PerPage-1)/list.PerPage
+		for _, item := range list.Items {
+			add(item.ID, item.Name, item.Pic, item.URL)
+		}
+	case 8:
+		list, err := resolver.actors.CategoryList(ctx, lang, params)
+		if err != nil {
+			return nil, actorpage.Code(err), err
+		}
+		data.Total, data.TotalPages = list.Pagination.Total, list.Pagination.TotalPages
+		for _, item := range list.Items {
+			add(item.ID, item.Name, item.Pic, item.URL)
+		}
+	case 11:
+		list, err := resolver.websites.CategoryList(ctx, lang, params)
+		if err != nil {
+			return nil, websitepage.Code(err), err
+		}
+		data.Total, data.TotalPages = list.Pagination.Total, list.Pagination.TotalPages
+		for _, item := range list.Items {
+			add(item.ID, item.Name, item.Pic, item.URL)
+		}
+	case 12:
+		list, err := resolver.comics.List(ctx, lang, params, mangapage.Identity{UserID: uid, Authenticated: uid != 0})
+		if err != nil {
+			return nil, mangapage.Code(err), err
+		}
+		data.Total, data.TotalPages = list.Pagination.Total, list.Pagination.TotalPages
+		for _, item := range list.Items {
+			add(item.ID, item.Name, item.Pic, item.URL)
+		}
+	}
+	return keys, "", nil
 }

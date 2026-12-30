@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/captcha"
@@ -53,7 +54,7 @@ func NewAccessPolicy(accessSvc *access.Service, memberSystemEnabled bool) websit
 }
 
 func (p *accessPolicy) AllowDetail(ctx context.Context, identity websitepage.Identity, typeID int32) (bool, error) {
-	if !p.memberSystemEnabled {
+	if !visibility.MemberEnabled(ctx, p.memberSystemEnabled) {
 		return true, nil
 	}
 	if p.access == nil {

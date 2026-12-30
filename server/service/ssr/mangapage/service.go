@@ -450,6 +450,8 @@ func totalPages(total int64, perPage int) int {
 
 // --- list query parsing (mirrors artpage) ---
 
+func PageQueryKeys() []string { return append([]string(nil), listQueryKeys...) }
+
 var listQueryKeys = []string{"type_id", "letter", "class", "tag", "author", "is_vip", "age_rating", "level", "order", "page", "per_page", "wd", "sort", "ids", "tid", "name"}
 var listQueryKeySet = func() map[string]bool {
 	m := make(map[string]bool, len(listQueryKeys))

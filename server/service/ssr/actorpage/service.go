@@ -130,6 +130,14 @@ func (s *Service) WithShowGate(g ShowGate) *Service {
 // query, pre-checks the show verification wall for filtered requests, reads
 // the visible actor rows with GORM and projects them with the language overlay.
 func (s *Service) List(ctx context.Context, lang string, query map[string][]string, showToken string) (resolve.ActorData, error) {
+	return s.list(ctx, lang, query, showToken, false)
+}
+
+func (s *Service) CategoryList(ctx context.Context, lang string, query map[string][]string) (resolve.ActorData, error) {
+	return s.list(ctx, lang, query, "", true)
+}
+
+func (s *Service) list(ctx context.Context, lang string, query map[string][]string, showToken string, category bool) (resolve.ActorData, error) {
 	if err := s.requireLang(lang); err != nil {
 		return resolve.ActorData{}, err
 	}
@@ -146,7 +154,7 @@ func (s *Service) List(ctx context.Context, lang string, query map[string][]stri
 
 	// Show verification wall is a pre-check, before any content read (v11
 	// ContentListGateService::assertAccessible runs before PageCacheGate::remember).
-	if isShow {
+	if isShow && !category {
 		if s.showGate == nil {
 			return resolve.ActorData{}, ErrDependencyUnavailable
 		}

@@ -36,6 +36,13 @@ func WithScope(ctx context.Context, s *Scope) context.Context {
 	return context.WithValue(ctx, key{}, s)
 }
 
+func MemberEnabled(ctx context.Context, fallback bool) bool {
+	if scope := From(ctx); scope != nil {
+		return scope.MemberEnabled
+	}
+	return fallback
+}
+
 func From(ctx context.Context) *Scope {
 	s, _ := ctx.Value(key{}).(*Scope)
 	return s

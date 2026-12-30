@@ -85,6 +85,14 @@ func (s *Service) WithShowGate(g ShowGate) *Service {
 
 // List returns the website index page data (v11 WebsitePublicService::list).
 func (s *Service) List(ctx context.Context, lang string, query map[string][]string, showToken string) (WebsiteData, error) {
+	return s.list(ctx, lang, query, showToken, false)
+}
+
+func (s *Service) CategoryList(ctx context.Context, lang string, query map[string][]string) (WebsiteData, error) {
+	return s.list(ctx, lang, query, "", true)
+}
+
+func (s *Service) list(ctx context.Context, lang string, query map[string][]string, showToken string, category bool) (WebsiteData, error) {
 	if err := s.requireLang(lang); err != nil {
 		return WebsiteData{}, err
 	}
@@ -94,7 +102,7 @@ func (s *Service) List(ctx context.Context, lang string, query map[string][]stri
 	if err != nil {
 		return WebsiteData{}, err
 	}
-	if isShow {
+	if isShow && !category {
 		if s.showGate == nil {
 			return WebsiteData{}, ErrDependencyUnavailable
 		}

@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/vodpage"
@@ -28,7 +29,7 @@ func NewAccessPolicy(accessSvc *access.Service, groupsSvc access.EffectiveGroupP
 }
 
 func (p *accessPolicy) allow(ctx context.Context, id vodpage.Identity, typeID int32, action string) (bool, error) {
-	if !p.memberSystemEnabled {
+	if !visibility.MemberEnabled(ctx, p.memberSystemEnabled) {
 		return true, nil
 	}
 	if p.access == nil {
@@ -52,6 +53,9 @@ func (p *accessPolicy) AllowPlay(ctx context.Context, id vodpage.Identity, typeI
 }
 
 func (p *accessPolicy) HiddenTypeIDs(ctx context.Context, id vodpage.Identity) ([]int32, error) {
+	if scope := visibility.From(ctx); scope != nil {
+		return scope.Hidden, nil
+	}
 	if !p.popedomFilter {
 		return nil, nil
 	}

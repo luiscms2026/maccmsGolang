@@ -41,6 +41,10 @@ func (resolver *contentResolver) drama(ctx context.Context, site *resolve.Site, 
 			return result, err
 		}
 		page := result.Page
+		if page.Template == "vod_copyright" {
+			page.Template = site.Template + "/vod_copyright"
+			return result, nil
+		}
 		page.Template = templateName + "_show"
 		page.Canonical = path + "/" + route.ID
 		page.Data.SiteName = resolver.siteName

@@ -55,6 +55,7 @@ type TypeRef struct {
 
 type TypeNode struct {
 	TypeRef
+	Mid      int8      `json:"mid"`
 	Children []TypeRef `json:"children,omitempty"`
 }
 
@@ -99,16 +100,13 @@ type Service struct {
 
 func New(db *gorm.DB, cfg Config) *Service { return &Service{db: db, cfg: cfg} }
 
-func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) (TypeData, error) {
+func (s *Service) Category(ctx context.Context, en, lang string) (TypeData, error) {
 	if err := s.requireLang(lang); err != nil {
 		return TypeData{}, err
 	}
 	en = strings.ToLower(strings.TrimSpace(en))
 	if en == "" {
 		return TypeData{}, ErrNotFound
-	}
-	if page < 1 || perPage < 1 || perPage > 100 {
-		return TypeData{}, ErrValidationFailed
 	}
 
 	var t struct {
@@ -124,18 +122,8 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 		}
 		return TypeData{}, err
 	}
-	// disabled parent -> 404.
-	if t.Pid != 0 {
-		var parent struct {
-			Status uint8 `gorm:"column:status"`
-		}
-		if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("status").Where("id = ?", t.Pid).First(&parent).Error; err == nil && parent.Status != 1 {
-			return TypeData{}, ErrNotFound
-		}
-	}
-
 	typeRef := TypeRef{ID: int64(t.ID), En: t.En, Name: t.Name}
-	typeNode := &TypeNode{TypeRef: typeRef}
+	typeNode := &TypeNode{TypeRef: typeRef, Mid: t.Mid}
 
 	var parentRef *TypeRef
 	if t.Pid != 0 {
@@ -144,9 +132,13 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 			En   string `gorm:"column:en"`
 			Name string `gorm:"column:name"`
 		}
-		if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("id", "en", "name").Where("id = ?", t.Pid).First(&p).Error; err == nil {
-			parentRef = &TypeRef{ID: int64(p.ID), En: p.En, Name: p.Name}
+		err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("id", "en", "name").Where("id = ? AND status = 1", t.Pid).First(&p).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return TypeData{}, ErrNotFound
+		} else if err != nil {
+			return TypeData{}, err
 		}
+		parentRef = &TypeRef{ID: int64(p.ID), En: p.En, Name: p.Name}
 	}
 
 	// children (same mid, pid = type id, status=1).
@@ -162,7 +154,19 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 		typeNode.Children = append(typeNode.Children, TypeRef{ID: int64(k.ID), En: k.En, Name: k.Name})
 	}
 
-	// content list (vod in this type or type_id_1).
+	return TypeData{SiteName: s.cfg.SiteName, Lang: lang, Type: typeNode, Parent: parentRef,
+		Alternates: []TypeAlternate{{Lang: s.cfg.defaultLang(), Href: "/type/" + en + ".html"}}}, nil
+}
+
+func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) (TypeData, error) {
+	if page < 1 || perPage < 1 || perPage > 100 {
+		return TypeData{}, ErrValidationFailed
+	}
+	category, err := s.Category(ctx, en, lang)
+	if err != nil {
+		return TypeData{}, err
+	}
+	t := category.Type
 	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).
 		Where("status = ? AND recycled_at IS NULL AND (type_id = ? OR type_id_1 = ?)", 1, t.ID, t.ID)
 	var total int64
@@ -189,11 +193,9 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 		items = append(items, TypeItem{ID: int64(r.ID), TypeID: int64(r.TypeID), Name: r.Name, Sub: r.Sub, En: r.En, Pic: r.Pic, PicThumb: r.PicThumb, Remarks: r.Remarks, URL: "/vod/" + itoa(r.ID) + ".html"})
 	}
 
-	return TypeData{
-		SiteName: s.cfg.SiteName, Lang: lang, Type: typeNode, Parent: parentRef,
-		Items: items, Pagination: TypePagination{Page: page, PerPage: perPage, Total: total, TotalPages: totalPages(total, perPage)},
-		Alternates: []TypeAlternate{{Lang: s.cfg.defaultLang(), Href: "/type/" + en + ".html"}},
-	}, nil
+	category.Items = items
+	category.Pagination = TypePagination{Page: page, PerPage: perPage, Total: total, TotalPages: totalPages(total, perPage)}
+	return category, nil
 }
 
 func (s *Service) requireLang(lang string) error {

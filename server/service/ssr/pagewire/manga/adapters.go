@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/mangapage"
@@ -29,7 +30,7 @@ func NewAccessPolicy(accessSvc *access.Service, groupsSvc access.EffectiveGroupP
 }
 
 func (p *accessPolicy) AllowList(ctx context.Context, id mangapage.Identity, typeID int32) (bool, error) {
-	if !p.memberSystemEnabled {
+	if !visibility.MemberEnabled(ctx, p.memberSystemEnabled) {
 		return true, nil
 	}
 	if p.access == nil {
@@ -39,7 +40,7 @@ func (p *accessPolicy) AllowList(ctx context.Context, id mangapage.Identity, typ
 }
 
 func (p *accessPolicy) AllowRead(ctx context.Context, id mangapage.Identity, typeID int32) (bool, error) {
-	if !p.memberSystemEnabled {
+	if !visibility.MemberEnabled(ctx, p.memberSystemEnabled) {
 		return true, nil
 	}
 	if p.access == nil {
@@ -53,6 +54,9 @@ func (p *accessPolicy) IsPointsExempt(context.Context, mangapage.Identity) (bool
 }
 
 func (p *accessPolicy) HiddenTypeIDs(ctx context.Context, id mangapage.Identity) ([]int32, error) {
+	if scope := visibility.From(ctx); scope != nil {
+		return scope.Hidden, nil
+	}
 	if !p.popedomFilter {
 		return nil, nil
 	}

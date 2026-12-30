@@ -21,6 +21,19 @@ func (reader replayStore) Get(_ context.Context, key string) (string, bool, erro
 	return string(value), found, err
 }
 
+func TestTypeShowBeforeContent(t *testing.T) {
+	db := newTestDB(t)
+	insertConfig(t, db, "content_list", "verify", true)
+	wiring, err := New(db, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := wiring.Resolve.Resolve(t.Context(), resolve.Request{Method: "GET", Path: "/type/example", Query: map[string][]string{"lang": {"普通话"}}})
+	if err != nil || response.Page == nil || response.Page.Data.Verify == nil || response.Page.Data.Verify.VerifyType != "show" || !response.Page.NoStore || response.License != nil {
+		t.Fatalf("expected private verification wall, status=%d err=%v", response.Status, err)
+	}
+}
+
 func TestGateAndOrderOwnership(t *testing.T) {
 	db := newTestDB(t)
 	insertConfig(t, db, "site", "publish_status", true)

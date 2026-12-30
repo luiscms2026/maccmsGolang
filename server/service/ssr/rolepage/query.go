@@ -9,6 +9,8 @@ import (
 // pageQueryKeys is v11 RolePublicService::PAGE_QUERY_KEYS (lang is carried by
 // the URL prefix). It is the single source for unknown-key validation and the
 // canonical/list_query assembly.
+func PageQueryKeys() []string { return append([]string(nil), pageQueryKeys...) }
+
 var pageQueryKeys = []string{"vod_id", "rid", "level", "letter", "by", "order", "page", "per_page", "wd"}
 
 var pagingKeys = map[string]bool{"page": true, "per_page": true}

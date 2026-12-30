@@ -61,7 +61,7 @@ func applyRoleFilters(q *gorm.DB, lq listQuery) *gorm.DB {
 	}
 	if lq.WD != nil {
 		pattern := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\')", pattern, pattern)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!')", pattern, pattern)
 	}
 	return q
 }
@@ -94,9 +94,9 @@ func applyRoleOrder(q *gorm.DB, lq listQuery, db *gorm.DB) *gorm.DB {
 }
 
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
+	s = strings.ReplaceAll(s, `!`, `!!`)
+	s = strings.ReplaceAll(s, `%`, `!%`)
+	s = strings.ReplaceAll(s, `_`, `!_`)
 	return s
 }
 

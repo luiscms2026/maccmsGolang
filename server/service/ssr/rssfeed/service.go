@@ -322,6 +322,21 @@ func (s *Service) resolveMapSite(ctx context.Context, mapDir string, siteID *int
 // fallback). An empty domain or scheme is ErrNotFound (404) — never a guessed
 // protocol (v11 "拿不准协议时不生成，不猜").
 func (s *Service) trustedBase(ctx context.Context, siteID *int64) (string, error) {
+	base, err := s.ContentBase(ctx, siteID)
+	if err != nil {
+		return "", err
+	}
+	if base == "" {
+		return "", ErrNotFound
+	}
+	installDir, err := s.config.InstallDir(ctx)
+	if err != nil {
+		return "", err
+	}
+	return base + strings.TrimRight(installDir, "/"), nil
+}
+
+func (s *Service) ContentBase(ctx context.Context, siteID *int64) (string, error) {
 	var rows []seo.DomainRow
 	var mainDomain, siteURL string
 	if s.domains != nil {
@@ -348,15 +363,10 @@ func (s *Service) trustedBase(ctx context.Context, siteID *int64) (string, error
 		scheme = seometa.BestEffortScheme(siteURL)
 	}
 	if domain == "" || scheme == "" {
-		return "", ErrNotFound
-	}
-
-	installDir, err := s.config.InstallDir(ctx)
-	if err != nil {
-		return "", err
+		return "", nil
 	}
 	authority := seometa.AuthorityFor(siteURL, mainDomain, domain)
-	return scheme + "://" + authority + strings.TrimRight(installDir, "/"), nil
+	return scheme + "://" + authority, nil
 }
 
 // cacheTokens returns the guest-hidden type ids (for feed exclusion) and the

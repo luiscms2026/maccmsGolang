@@ -9,6 +9,8 @@ import (
 // listQueryKeys is v11 ArtPublicService::ALLOWED_QUERY_KEYS minus `lang`
 // (carried by the URL prefix). It is the single source for unknown-key
 // validation and the filter normalization.
+func PageQueryKeys() []string { return append([]string(nil), listQueryKeys...) }
+
 var listQueryKeys = []string{
 	"type_id", "letter", "class", "tag", "author", "level", "order", "page",
 	"per_page", "wd", "sort", "ids", "tid", "name",

@@ -108,6 +108,11 @@ type Data struct {
 	Arts              *Arts            `json:"arts,omitempty"`
 	Roles             *Roles           `json:"roles,omitempty"`
 	Alternates        []ActorAlternate `json:"alternates,omitempty"`
+	Notice            string           `json:"notice,omitempty"`
+	NoticeURL         string           `json:"notice_url,omitempty"`
+	RSSModule         string           `json:"rss_module,omitempty"`
+	Generator         string           `json:"generator,omitempty"`
+	Webmaster         string           `json:"webmaster,omitempty"`
 	GateState         string           `json:"gate_state,omitempty"`
 	GateReason        string           `json:"gate_reason,omitempty"`
 	GatePoints        int              `json:"gate_points,omitempty"`

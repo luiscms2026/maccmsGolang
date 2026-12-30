@@ -7,6 +7,8 @@ import (
 )
 
 // listQueryKeys is v11 TopicPublicService::ALLOWED_LIST_QUERY_KEYS minus lang.
+func PageQueryKeys() []string { return append([]string(nil), listQueryKeys...) }
+
 var listQueryKeys = []string{"order", "level", "page", "per_page", "wd"}
 
 var listQueryKeySet = func() map[string]bool {

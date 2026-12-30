@@ -30,6 +30,9 @@ func renderPublic(out io.Writer, theme, name string, model page.Model) error {
 	default:
 		return fmt.Errorf("%w: %s", ErrUnknownTemplate, model.Template)
 	}
+	if name == "vod_copyright" {
+		return templates.ExecuteTemplate(out, "vod-copyright", model)
+	}
 	var document bytes.Buffer
 	if err := render(&document, name, model); err != nil {
 		return err

@@ -90,6 +90,44 @@ func (provider resources) Feed(ctx context.Context, kind urlrule.Kind, _ []int64
 	return rows, err
 }
 
+func (resolver *contentResolver) contentRSS(ctx context.Context, site *resolve.Site, route resolve.Route, module string, req resolve.Request) (resolve.Result, error) {
+	route.Kind = module
+	if module == "plot" {
+		route.Kind = "vod"
+	}
+	req.Query = nil
+	detail, err := resolver.Resolve(ctx, site, route, req)
+	if err != nil || detail.Page == nil {
+		return detail, err
+	}
+	if detail.SEO == nil || detail.SEO.Item.ID == 0 {
+		return reject(404)
+	}
+	item := detail.SEO.Item
+	link := strings.TrimPrefix(detail.Page.Canonical, langPrefix(site, route))
+	if module == "plot" {
+		link = "/plot/" + route.ID
+	}
+	if link == "" {
+		return reject(404)
+	}
+	provider := resources{resolver}
+	base, err := rssfeed.New(rssfeed.Config{Domains: provider}).ContentBase(ctx, site.SiteID)
+	if err != nil {
+		return resolve.Result{}, err
+	}
+	description := metadata.Plain(item.Blurb)
+	if description == "" {
+		description = metadata.Plain(item.Content)
+	}
+	text := []rune(description)
+	page := &resolve.Page{Template: site.Template + "/content_rss", Title: item.Name, Canonical: base + link, Description: string(text[:min(len(text), 200)]), NoStore: true}
+	page.Data.RSSModule = module
+	page.Data.Generator = base
+	page.Data.Webmaster = resolver.settings.SiteEmail
+	return resolve.Result{Kind: resolve.KindMiss, Page: page, NoStore: true}, nil
+}
+
 func (resolver *contentResolver) resource(ctx context.Context, site *resolve.Site, route resolve.Route, request resolve.Request) (resolve.Result, error) {
 	if request.Path != route.ID {
 		return reject(404)

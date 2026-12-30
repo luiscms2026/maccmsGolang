@@ -55,12 +55,14 @@ type Snapshot struct {
 	PublishStatus                                                          bool
 	PublishGroups, PublishLinks, PublishPermanentText, PublishPermanentURL string
 	// SiteName / SiteURL mirror site.name / site.url.
-	SiteName string
-	SiteURL  string
+	SiteName  string
+	SiteEmail string
+	SiteURL   string
 	// TemplateActive mirrors template.active (default "default").
 	TemplateActive                                                    string
 	MobileActive                                                      string
 	CopyrightStatus                                                   int
+	CopyrightNotice                                                   string
 	SearchEnabled, SearchVerify                                       bool
 	GbookEnabled, GbookAudit, GbookLogin, GbookVerify, CommentEnabled bool
 	GbookSize, CommentSize, GbookTimespan, GbookMaxLen                int
@@ -113,6 +115,7 @@ func (l *Loader) Load(ctx context.Context) (Snapshot, error) {
 		PublishPermanentText: stringValue(values, "site", "publish_permanent_text", ""),
 		PublishPermanentURL:  stringValue(values, "site", "publish_permanent_url", ""),
 		SiteName:             stringValue(values, "site", "name", defaultSiteName),
+		SiteEmail:            stringValue(values, "site", "email", ""),
 		SiteURL:              stringValue(values, "site", "url", ""),
 		TemplateActive:       stringValue(values, "template", "active", defaultTemplate),
 		GbookEnabled:         boolValue(values, "gbook", "status", true), GbookAudit: boolValue(values, "gbook", "audit", false), GbookLogin: boolValue(values, "gbook", "login", false), GbookVerify: boolValue(values, "gbook", "verify", true),
@@ -121,6 +124,7 @@ func (l *Loader) Load(ctx context.Context) (Snapshot, error) {
 		SearchEnabled:   boolValue(values, "search", "enabled", true),
 		SearchVerify:    boolValue(values, "search", "verify", false),
 		CopyrightStatus: intValue(values, "site", "copyright_status", 1),
+		CopyrightNotice: stringValue(values, "site", "copyright_notice", ""),
 		MobileActive:    stringValue(values, "template", "mobile_active", ""),
 		AdsDir:          stringValue(values, "template", "ads_dir", "ads"),
 		TemplateHTMLDir: stringValue(values, "template", "html_dir", defaultHTMLDir),

@@ -8,6 +8,8 @@ import (
 
 // listQueryKeys is v11 WebsitePublicService::ALLOWED_QUERY_KEYS minus `lang`
 // (the URL prefix). It drives unknown-key validation and filtering.
+func PageQueryKeys() []string { return append([]string(nil), listQueryKeys...) }
+
 var listQueryKeys = []string{
 	"type_id", "letter", "class", "tag", "level", "order", "page", "per_page",
 	"wd", "sort", "ids", "area", "website_lang", "name",

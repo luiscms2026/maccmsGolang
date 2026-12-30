@@ -34,7 +34,7 @@ func (s *Service) queryList(ctx context.Context, lq listQuery) ([]topicRow, int6
 	}
 	if lq.WD != nil {
 		pattern := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\')", pattern, pattern, pattern)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!' OR sub LIKE ? ESCAPE '!')", pattern, pattern, pattern)
 	}
 
 	var total int64
@@ -59,9 +59,9 @@ func (s *Service) queryList(ctx context.Context, lq listQuery) ([]topicRow, int6
 }
 
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
+	s = strings.ReplaceAll(s, `!`, `!!`)
+	s = strings.ReplaceAll(s, `%`, `!%`)
+	s = strings.ReplaceAll(s, `_`, `!_`)
 	return s
 }
 

@@ -16,11 +16,14 @@ import (
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/i18n"
 	"github.com/luiscms2026/maccmsGolang/ssr/internal/page"
 	defaultactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/actor"
+	defaultRSS "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/content_rss"
 	defaultverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-public-verify-twig"
 	kanjuactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/actor"
+	kanjuRSS "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/content_rss"
 	kanjuverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/html-public-verify-twig"
 	lulu "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu"
 	luluactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/actor"
+	luluRSS "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/content_rss"
 	luluverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-public-verify-twig"
 )
 
@@ -34,6 +37,22 @@ var templates = template.Must(i18n.New("pages", "default").ParseFS(templatesFS, 
 
 // Render executes a trusted template with the resolved site language.
 func Render(w io.Writer, m page.Model) error {
+	if module := m.Data.RSSModule; module != "" {
+		if m.Language == nil || m.Title == "" || m.Canonical == "" {
+			return ErrUnknownTemplate
+		}
+		lang := m.Language.Lang
+		channel := defaultRSS.Channel{Title: m.Title, Link: m.Canonical, Description: m.Description, Language: lang, Generator: m.Data.Generator, Webmaster: m.Data.Webmaster}
+		switch m.Template {
+		case "default/content_rss":
+			return defaultRSS.Render(w, defaultRSS.RssPage{Module: module, Lang: lang, RSS: channel})
+		case "kanju/content_rss":
+			return kanjuRSS.Render(w, kanjuRSS.RssPage{Module: module, Lang: lang, RSS: kanjuRSS.Channel(channel)})
+		case "lulu/content_rss":
+			return luluRSS.Render(w, luluRSS.RssPage{Module: module, Lang: lang, RSS: luluRSS.Channel(channel)})
+		}
+		return ErrUnknownTemplate
+	}
 	// Models predating the routing contract keep their script-free shell
 	// when no alternate language is requested. Production always sends it.
 	legacy := m.Language == nil

@@ -81,6 +81,11 @@ func TestPageCacheActions(t *testing.T) {
 	write := func(lic cachewrite.License, body string) cachewrite.Outcome {
 		return w.Cache.Write(ctx, cachewrite.Request{License: lic, Body: []byte(body), Status: 200, Cacheable: true, ContentType: "text/html"})
 	}
+	changed := *first.License
+	changed.Route = "/actor"
+	if result := write(changed, "changed"); result.Written {
+		t.Fatal("accepted a different route from the one issued")
+	}
 	if result := write(*first.License, "published"); !result.Written {
 		t.Fatal(result.Reason)
 	}

@@ -64,7 +64,7 @@ func (s *Service) queryList(ctx context.Context, lq listQuery, hidden []int32) (
 	}
 	if lq.WD != nil {
 		p := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\')", p, p, p)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!' OR sub LIKE ? ESCAPE '!')", p, p, p)
 	}
 	if lq.Class != nil {
 		q = q.Where("EXISTS (SELECT 1 FROM content_class cc JOIN class c ON c.id = cc.class_id WHERE cc.mid = ? AND cc.rid = manga.id AND c.name = ?)", MID, *lq.Class)
@@ -122,9 +122,9 @@ func applyOrder(q *gorm.DB, lq listQuery, db *gorm.DB) *gorm.DB {
 }
 
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
+	s = strings.ReplaceAll(s, `!`, `!!`)
+	s = strings.ReplaceAll(s, `%`, `!%`)
+	s = strings.ReplaceAll(s, `_`, `!_`)
 	return s
 }
 

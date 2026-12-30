@@ -198,6 +198,11 @@ type PageData struct {
 	Arts              *Arts            `json:"arts,omitempty"`
 	Roles             *Roles           `json:"roles,omitempty"`
 	Alternates        []ActorAlternate `json:"alternates,omitempty"`
+	Notice            string           `json:"notice,omitempty"`
+	NoticeURL         string           `json:"notice_url,omitempty"`
+	RSSModule         string           `json:"rss_module,omitempty"`
+	Generator         string           `json:"generator,omitempty"`
+	Webmaster         string           `json:"webmaster,omitempty"`
 	GateState         string           `json:"gate_state,omitempty"`
 	GateReason        string           `json:"gate_reason,omitempty"`
 	GatePoints        int              `json:"gate_points,omitempty"`
@@ -326,16 +331,17 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
-	routes      func(context.Context, string) (Route, bool, error)
-	preview     func(context.Context, string, string) bool
-	visibility  func(context.Context, Request) (*visibility.Scope, error)
-	seo         func(context.Context, *Site, *Page, metadata.Theme) (string, error)
-	sites       SiteResolver
-	content     ContentResolver
-	chrome      ChannelNavRenderer
-	licenses    *LicenseIssuer
-	gate        *cachegate.Gate
-	customRoute func(ctx context.Context, path string) (Route, bool, error)
+	routes          func(context.Context, string) (Route, bool, error)
+	preview         func(context.Context, string, string) bool
+	visibility      func(context.Context, Request) (*visibility.Scope, error)
+	seo             func(context.Context, *Site, *Page, metadata.Theme) (string, error)
+	sites           SiteResolver
+	content         ContentResolver
+	chrome          ChannelNavRenderer
+	licenses        *LicenseIssuer
+	registerLicense func(context.Context, cachewrite.License) error
+	gate            *cachegate.Gate
+	customRoute     func(ctx context.Context, path string) (Route, bool, error)
 }
 
 // New returns a Service. A nil provider is treated as its safe default: a nil
@@ -356,6 +362,11 @@ func (s *Service) WithVisibility(fn func(context.Context, Request) (*visibility.
 // WithSEO projects only public misses, before the shared cache lookup.
 func (s *Service) WithSEO(fn func(context.Context, *Site, *Page, metadata.Theme) (string, error)) *Service {
 	s.seo = fn
+	return s
+}
+
+func (s *Service) WithLicenseRegistration(register func(context.Context, cachewrite.License) error) *Service {
+	s.registerLicense = register
 	return s
 }
 
@@ -481,7 +492,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 			return Response{}, err
 		}
 		ctx = visibility.WithScope(ctx, scope)
-		private = req.MemberToken != "" && scope.PopedomFilter
+		private = req.MemberToken != "" && (scope.UserID == 0 || scope.PopedomFilter)
 	}
 	res, err := s.content.Resolve(ctx, site, r, req)
 	if err != nil {
@@ -535,7 +546,9 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 						}, nil
 					}
 				}
-				resp.License = lic
+				if s.registerLicense == nil || s.registerLicense(ctx, *lic) == nil {
+					resp.License = lic
+				}
 			}
 		}
 		return resp, nil

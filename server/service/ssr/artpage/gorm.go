@@ -71,7 +71,7 @@ func applyArtFilters(q *gorm.DB, lq listQuery, hiddenTypeIDs []int32) *gorm.DB {
 	}
 	if lq.WD != nil {
 		pattern := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\')", pattern, pattern, pattern)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!' OR sub LIKE ? ESCAPE '!')", pattern, pattern, pattern)
 	}
 	if lq.Class != nil {
 		q = q.Where(
@@ -123,9 +123,9 @@ func applyArtOrder(q *gorm.DB, lq listQuery, db *gorm.DB) *gorm.DB {
 }
 
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
+	s = strings.ReplaceAll(s, `!`, `!!`)
+	s = strings.ReplaceAll(s, `%`, `!%`)
+	s = strings.ReplaceAll(s, `_`, `!_`)
 	return s
 }
 
@@ -133,8 +133,7 @@ func escapeLike(s string) string {
 // or nil when absent/invisible.
 func (s *Service) findVisibleArt(ctx context.Context, id uint32) (*artRow, error) {
 	var row artRow
-	err := s.db.WithContext(ctx).
-		Table("art").
+	err := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("art"), "type_id").
 		Select(artDetailColumns).
 		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).
 		First(&row).Error

@@ -103,6 +103,8 @@ func Code(err error) string {
 	}
 }
 
+func PageQueryKeys() []string { return append([]string(nil), listKeys...) }
+
 var listKeys = []string{"type_id", "tid", "area", "lang", "state", "version", "letter", "level", "year", "plot", "is_end", "ids", "name", "actor", "director", "wd", "order", "sort", "page", "per_page"}
 var listKeySet = func() map[string]bool {
 	m := make(map[string]bool, len(listKeys))
@@ -572,7 +574,7 @@ func fmtTime(t *time.Time) string {
 }
 
 func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+	return strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`).Replace(s)
 }
 
 func newRaw(q map[string][]string) map[string]string {
@@ -704,7 +706,7 @@ func applyVodFilters(q *gorm.DB, lq listQuery) *gorm.DB {
 	}
 	if lq.WD != nil {
 		p := "%" + escapeLike(*lq.WD) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\')", p, p, p)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR sub LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!')", p, p, p)
 	}
 	return q
 }

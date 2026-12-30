@@ -2,6 +2,7 @@ package ssrwire
 
 import (
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,6 +40,8 @@ func TestPublicThemes(t *testing.T) {
 		`CREATE TABLE type(id INTEGER PRIMARY KEY,pid INTEGER,mid INTEGER,status INTEGER,name TEXT,en TEXT,sort INTEGER,seo_des TEXT,seo_key TEXT)`,
 		`INSERT INTO type VALUES(1,0,1,1,'频道甲','film',0,'',''),(2,0,1,0,'隐藏频道','hidden',0,'','')`,
 		`CREATE TABLE vod(id INTEGER PRIMARY KEY,type_id INTEGER,type_id_1 INTEGER,name TEXT,sub TEXT,en TEXT,pic TEXT,pic_thumb TEXT,remarks TEXT,year INTEGER,area TEXT,lang TEXT,state TEXT,version TEXT,score REAL,hits INTEGER,hits_day INTEGER,hits_week INTEGER,hits_month INTEGER,is_end INTEGER,updated_at DATETIME,status INTEGER,recycled_at DATETIME,blurb TEXT,content TEXT,seo_title TEXT,seo_des TEXT,points INTEGER,points_play INTEGER,points_down INTEGER,try_see INTEGER,pwd TEXT,pwd_play TEXT,pwd_down TEXT,group_id INTEGER,copyright INTEGER)`,
+		`ALTER TABLE vod ADD COLUMN jump_url TEXT DEFAULT ''`,
+		`INSERT INTO config(scope,name,value) VALUES ('site','copyright_notice','"合成版权说明"')`,
 		`INSERT INTO vod(id,type_id,name,status,blurb,content) VALUES (42,1,'合成影片',1,'影片概要','<p>合成正文</p>'),(43,2,'隐藏影片',1,'','')`,
 		`CREATE TABLE gbook(id INTEGER,rid INTEGER,user_id INTEGER,name TEXT,content TEXT,reply TEXT,status INTEGER,created_at DATETIME)`,
 		`INSERT INTO gbook VALUES (1,0,0,'作者','留言内容','回复',1,NULL),(2,0,0,'作者','private-source','',0,NULL)`,
@@ -64,7 +67,15 @@ func TestPublicThemes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, module := range []string{"art", "manga", "actor", "role", "topic", "website"} {
+		if err := db.Exec("CREATE TABLE " + module + " AS SELECT * FROM vod WHERE 0").Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	binary := buildSSRBinary(t, ssrModuleDir(t))
+	if os.Getenv("SSR_TEST_CATALOG") == "loopback" {
+		t.Run("PublishedCatalog", func(t *testing.T) { checkPublishedCatalog(t, binary) })
+	}
 	token := serviceToken("bc")
 	for _, theme := range []string{"default", "kanju", "lulu"} {
 		t.Run(theme, func(t *testing.T) {
@@ -94,6 +105,7 @@ func TestPublicThemes(t *testing.T) {
 				want   string
 			}{
 				{"/", 200, `href="/movie/42.html"`}, {"/zh-Hans/vod", 200, "合成影片"}, {"/type/film", 200, "合成影片"}, {"/search?wd=合成", 200, "合成影片"},
+				{"/vod/copyright/42", 200, "【合成影片】合成版权说明"}, {"/vod/copyright/43", 404, ""},
 				{"/vod/42", 200, `rel="canonical" href="/movie/42.html"`}, {"/movie/42.html", 200, `href="/play/42/1/1.html"`}, {"/play/42/1/1.html", 200, "合成首集"},
 				{"/gbook", 200, "留言内容"}, {"/comment?mid=1&rid=42", 200, "评论内容"}, {"/comment?mid=1&rid=43", 404, ""}, {"/ai-chat", 200, "AI"}, {"/user", 404, ""}, {"/en/vod", 404, ""}, {"/type/hidden", 404, ""}, {"/movie/43.html", 404, ""}, {"/play/42/1/2", 404, ""},
 			} {
@@ -101,6 +113,10 @@ func TestPublicThemes(t *testing.T) {
 				if response.StatusCode != test.status || !strings.Contains(body, test.want) || strings.Contains(body, "隐藏影片") || strings.Contains(body, "private-source") {
 					t.Errorf("%s: status %d, expected %d with %q and no private data", test.path, response.StatusCode, test.status, test.want)
 				}
+			}
+			feed, xml := get(t, "http://"+process.addr+"/vod/rss/42", false)
+			if feed.StatusCode != 200 || !strings.HasPrefix(feed.Header.Get("Content-Type"), "text/xml") || !strings.Contains(xml, "<title>合成影片</title>") || !strings.Contains(xml, "/movie/42.html") || strings.Contains(xml, "private-source") {
+				t.Errorf("single content RSS status=%d", feed.StatusCode)
 			}
 			for path, fragment := range map[string]string{"/vod/player/42/1/3": `src="/upload/clip.mp4"`, "/vod/downer/42/1/1": `href="/upload/file.zip"`} {
 				response, html := get(t, "http://"+process.addr+path, false)

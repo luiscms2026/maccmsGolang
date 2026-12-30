@@ -1,25 +1,15 @@
-// Package searchpage implements the SEARCH01 front-site search page read
-// service: the real GORM-backed keyword search over the vod table (the v11
-// default `module=all|vod` search surface) with the hidden-type filter and
-// pagination. It mirrors the web controller Search::show data shape.
-//
-// Cross-domain wiring (W07 / D04 / D15 / D08), documented precisely:
-//   - the search verification wall (search.verify + VerifyWall) and the
-//     request-cooldown rate limit (search.timespan -> 429) belong to
-//     D04 SearchService/SearchApiGuard and are not wired here;
-//   - hot_words/hot_titles come from the D04 search-query-log aggregation;
-//   - Meili keyword recall, the 繁简变体 LIKE and the word filter replace are
-//     D04 concerns — this slice uses plain case-insensitive LIKE on
-//     name/sub/en;
-//   - non-vod modules (art/manga/website/...) are not searched here.
+// Package searchpage projects D04 public catalog hits for the SSR search page.
 package searchpage
 
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
-	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/search/query"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/search/rebuild"
 
 	"gorm.io/gorm"
 )
@@ -108,6 +98,7 @@ type SearchItem struct {
 	Remarks  string `json:"remarks,omitempty"`
 	Year     int64  `json:"year,omitempty"`
 	Area     string `json:"area,omitempty"`
+	Module   string `json:"module"`
 	Hits     int64  `json:"hits,omitempty"`
 	URL      string `json:"url,omitempty"`
 }
@@ -140,8 +131,6 @@ type SearchAlternate struct {
 	Href string `json:"href"`
 }
 
-// Search runs the keyword search. module "all" and "vod" both search the vod
-// table; a nil hiddenTypeIDs means "no popedom filter".
 func (s *Service) Search(ctx context.Context, lang, wd, module string, page, perPage int, hiddenTypeIDs []int32, verifyToken string) (SearchData, error) {
 	if err := s.requireLang(lang); err != nil {
 		return SearchData{}, err
@@ -162,64 +151,39 @@ func (s *Service) Search(ctx context.Context, lang, wd, module string, page, per
 		module = "all"
 	}
 
-	var items []SearchItem
-	var total int64
-	if module == "all" || module == "vod" {
-		rows, n, err := s.searchVod(ctx, wd, page, perPage, hiddenTypeIDs)
-		if err != nil {
-			return SearchData{}, err
-		}
-		items, total = rows, n
+	params, err := query.NormalizeList(map[string]string{"wd": wd, "module": module, "page": strconv.Itoa(page), "per_page": strconv.Itoa(perPage)}, query.ListOptions{})
+	if err != nil {
+		return SearchData{}, ErrValidationFailed
 	}
-	// non-vod modules: empty (D04 Meili/word-filter recall not wired).
+	catalog := rebuild.New(rebuild.NewGormProvider(s.db))
+	ids, err := catalog.QueryOrderedIDs(ctx, params.Modules, params.Wd, rebuild.MaxCachedIDs)
+	if err != nil {
+		return SearchData{}, err
+	}
+	rows, err := catalog.FetchRowsForPage(ctx, ids)
+	if err != nil {
+		return SearchData{}, err
+	}
+	rows = slices.DeleteFunc(rows, func(row rebuild.Row) bool {
+		return slices.Contains(hiddenTypeIDs, int32(row.TypeID))
+	})
+	total := int64(len(rows))
+	start := min(len(rows), (page-1)*perPage)
+	var items []SearchItem
+	for _, row := range rows[start:min(start+perPage, len(rows))] {
+		kind := rebuild.ModuleForMid(row.Mid)
+		items = append(items, SearchItem{
+			Module: kind, ID: int64(row.ID), TypeID: int64(row.TypeID), Name: row.Name, Pic: row.Pic,
+			PicThumb: row.PicThumb, Remarks: row.Remarks, Hits: int64(row.Hits),
+			URL: "/" + kind + "/" + strconv.Itoa(int(row.ID)),
+		})
+	}
 
 	return SearchData{
 		SiteName: s.cfg.SiteName, Lang: lang, Wd: wd, Module: module,
 		Items: items, Pagination: SearchPagination{Page: page, PerPage: perPage, Total: total, TotalPages: totalPages(total, perPage)},
 		HotWords: []string{}, Alternates: s.alternates(),
 	}, nil
-}
-
-func (s *Service) searchVod(ctx context.Context, wd string, page, perPage int, hidden []int32) ([]SearchItem, int64, error) {
-	pattern := "%" + escapeLike(wd) + "%"
-	q := s.db.WithContext(ctx).Table("vod").
-		Where("status = ? AND recycled_at IS NULL", 1).
-		Where("(name LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\')", pattern, pattern, pattern)
-	if len(hidden) > 0 {
-		q = q.Where("type_id NOT IN ?", hidden)
-	}
-	var total int64
-	if err := q.Count(&total).Error; err != nil {
-		return nil, 0, err
-	}
-	var rows []struct {
-		ID        uint32     `gorm:"column:id"`
-		TypeID    uint16     `gorm:"column:type_id"`
-		Name      string     `gorm:"column:name"`
-		Sub       string     `gorm:"column:sub"`
-		En        string     `gorm:"column:en"`
-		Pic       string     `gorm:"column:pic"`
-		PicThumb  string     `gorm:"column:pic_thumb"`
-		Remarks   string     `gorm:"column:remarks"`
-		Year      uint16     `gorm:"column:year"`
-		Area      string     `gorm:"column:area"`
-		Hits      uint32     `gorm:"column:hits"`
-		UpdatedAt *time.Time `gorm:"column:updated_at"`
-	}
-	if err := q.Select("id", "type_id", "name", "sub", "en", "pic", "pic_thumb", "remarks", "year", "area", "hits", "updated_at").
-		Order("updated_at DESC").Order("id DESC").
-		Offset((page - 1) * perPage).Limit(perPage).Find(&rows).Error; err != nil {
-		return nil, 0, err
-	}
-	out := make([]SearchItem, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, SearchItem{
-			ID: int64(r.ID), TypeID: int64(r.TypeID), Name: r.Name, Sub: r.Sub, En: r.En,
-			Pic: r.Pic, PicThumb: r.PicThumb, Remarks: r.Remarks, Year: int64(r.Year), Area: r.Area, Hits: int64(r.Hits),
-			URL: "/vod/" + strconv.FormatUint(uint64(r.ID), 10) + ".html",
-		})
-	}
-	return out, total, nil
 }
 
 func (s *Service) alternates() []SearchAlternate {
@@ -244,10 +208,6 @@ func (s *Service) requireLang(lang string) error {
 		}
 	}
 	return ErrNotFound
-}
-
-func escapeLike(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 func totalPages(total int64, perPage int) int {

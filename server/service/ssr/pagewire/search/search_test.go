@@ -52,7 +52,7 @@ func TestResolverProjection(t *testing.T) {
 }
 
 var tables = map[string]string{
-	"vod": `CREATE TABLE vod (id INTEGER PRIMARY KEY AUTOINCREMENT, type_id INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', sub TEXT NOT NULL DEFAULT '', en TEXT NOT NULL DEFAULT '', status INTEGER NOT NULL DEFAULT 0, pic TEXT NOT NULL DEFAULT '', pic_thumb TEXT NOT NULL DEFAULT '', remarks TEXT NOT NULL DEFAULT '', year INTEGER NOT NULL DEFAULT 0, area TEXT NOT NULL DEFAULT '', hits INTEGER NOT NULL DEFAULT 0, updated_at DATETIME, recycled_at DATETIME)`,
+	"vod": `CREATE TABLE vod (id INTEGER PRIMARY KEY AUTOINCREMENT, type_id INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', sub TEXT NOT NULL DEFAULT '', en TEXT NOT NULL DEFAULT '', status INTEGER NOT NULL DEFAULT 0, pic TEXT NOT NULL DEFAULT '', pic_thumb TEXT NOT NULL DEFAULT '', remarks TEXT NOT NULL DEFAULT '', score REAL, year INTEGER NOT NULL DEFAULT 0, area TEXT NOT NULL DEFAULT '', hits INTEGER NOT NULL DEFAULT 0, updated_at DATETIME, recycled_at DATETIME)`,
 }
 
 func newSearchDB(t *testing.T) *gorm.DB {
@@ -65,6 +65,11 @@ func newSearchDB(t *testing.T) *gorm.DB {
 	for name, ddl := range tables {
 		if err := db.Exec(ddl).Error; err != nil {
 			t.Fatalf("create %s: %v", name, err)
+		}
+	}
+	for _, module := range []string{"art", "manga", "actor", "role", "topic", "website"} {
+		if err := db.Exec("CREATE TABLE " + module + " AS SELECT * FROM vod WHERE 0").Error; err != nil {
+			t.Fatal(err)
 		}
 	}
 	return db

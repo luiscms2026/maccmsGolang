@@ -45,6 +45,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		`INSERT INTO user_group VALUES(1,1,'["*"]','{"*":{"2":true}}')`,
 		`CREATE TABLE vod_play_url (vod_id INTEGER, sid INTEGER, nid INTEGER, name TEXT, url TEXT)`,
 		`CREATE TABLE vod (
+			jump_url TEXT DEFAULT '',
 			points_play INTEGER DEFAULT 0, points_down INTEGER DEFAULT 0, pwd_play TEXT DEFAULT '', pwd_down TEXT DEFAULT '', copyright INTEGER DEFAULT 0,
  type_id INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,points INTEGER DEFAULT 0,pwd TEXT DEFAULT '',
 			seo_title TEXT DEFAULT '',seo_des TEXT DEFAULT '',content TEXT,pic TEXT DEFAULT '',

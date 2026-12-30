@@ -23,9 +23,12 @@ package pagewire
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
@@ -47,6 +50,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/seo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/copyright"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/entity"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
@@ -93,6 +97,9 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	}
 
 	loader := config.NewLoader(db)
+	if client, ok := valkey.(*redis.Client); ok && client == nil {
+		valkey = nil
+	}
 	snapshot, err := loader.Load(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("pagewire: load config: %w", err)
@@ -135,8 +142,9 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		return nil, fmt.Errorf("pagewire: wire actor resolver: %w", err)
 	}
 	actorPolicy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
-	actorResolver, urls := newActorResolver(db, valkey, prefix, snapshot, cfg, actorPolicy)
+	actorResolver, actors, urls := newActorResolver(db, valkey, prefix, snapshot, cfg, actorPolicy)
 	content := &contentResolver{memberAuth: memberAuth, passwords: PasswordAccess{DB: db, Client: valkey, Prefix: prefix}, db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc, urls: urls, actor: actorResolver}
+	content.actors = actors
 	content.initPages(snapshot, cfg, groupsSvc, defs, valkey, prefix)
 
 	policy := cachepolicy.New(snapshot.PageCache)
@@ -155,13 +163,14 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		}
 		return visibility.Load(ctx, db, uint32(id.UserID))
 	})
+	state := &stateChecker{sites: siteResolver, version: version, client: valkey}
 	if valkey != nil {
 		issuer := resolve.NewLicenseIssuer(policy, version, resolve.LicenseConfig{
 			HTMLDir:       snapshot.TemplateHTMLDir,
 			AdsVariant:    "",
 			PopedomFilter: snapshot.PopedomFilter,
 		})
-		resolveService = resolveService.WithLicenses(issuer)
+		resolveService = resolveService.WithLicenses(issuer).WithLicenseRegistration(state.register)
 
 		// Read gate (v11 PageCacheGate read half): the resolve side replays a
 		// cache hit without reaching the SSR renderer, so cached pages are
@@ -179,10 +188,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	cacheService := cachewrite.New(cachewrite.Config{
 		Policy: policy,
 		Store:  cacheStore(valkey, prefix),
-		State: &stateChecker{
-			sites:   siteResolver,
-			version: version,
-		},
+		State:  state,
 	})
 
 	return &Wiring{
@@ -373,6 +379,10 @@ func (c *contentResolver) home(ctx context.Context, site *resolve.Site, route re
 
 // vodDetail reads a single published vod and returns its real detail page.
 func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.Result, error) {
+	return c.video(ctx, idRaw, false)
+}
+
+func (c *contentResolver) video(ctx context.Context, idRaw string, noticeOnly bool) (resolve.Result, error) {
 	id, err := strconv.ParseUint(idRaw, 10, 32)
 	if err != nil {
 		return resolve.Result{Kind: resolve.KindMiss}, nil
@@ -385,7 +395,7 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 	scope := visibility.From(ctx)
 	err = scope.ExcludeDisabled(c.db.WithContext(ctx).Table("vod"), "type_id").
 		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).
-		Select("id", "name", "blurb", "content", "pic", "type_id", "seo_title", "seo_des", "group_id", "points", "pwd").
+		Select("id", "name", "blurb", "content", "pic", "type_id", "seo_title", "seo_des", "group_id", "points", "pwd", "copyright", "jump_url").
 		First(&v).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return resolve.Result{Kind: resolve.KindMiss}, nil
@@ -401,6 +411,9 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 		if !ok {
 			return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
 		}
+	}
+	if noticeOnly {
+		return c.copyrightNotice(v.Vod), nil
 	}
 	if v.Points != 0 {
 		purchased, err := c.purchased(ctx, int64(scope.UserID), "vod", "view", int64(id), 0, 0)
@@ -422,6 +435,9 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 	}
 	if v.GroupID != 0 {
 		return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
+	}
+	if copyright.ShouldShow(v.Copyright != 0, copyright.Status(c.settings.CopyrightStatus), copyright.StatusDetail) {
+		return c.copyrightNotice(v.Vod), nil
 	}
 	item := metadata.Item{Kind: "vod", ID: int64(id), Name: v.Name, Content: v.Content, Blurb: v.Blurb, Pic: v.Pic, SEO: metadata.Fields{Title: v.SEOTitle, Description: v.SEODes}}
 	if err := c.db.WithContext(ctx).Table("content_tag ct").Joins("JOIN tag t ON t.id=ct.tag_id").Where("ct.mid=1 AND ct.rid=?", id).Order("ct.sort,ct.tag_id").Pluck("t.name", &item.Tags).Error; err != nil {
@@ -446,6 +462,14 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 		PageType: cachepolicy.PageDetail, NoStore: v.Points != 0 || v.Pwd != "",
 		Tags: []string{"content:vod:" + strconv.FormatUint(id, 10)},
 	}, nil
+}
+
+func (c *contentResolver) copyrightNotice(video entity.Vod) resolve.Result {
+	notice := copyright.NoticePayload(c.settings.CopyrightNotice, video.JumpURL)
+	return resolve.Result{Kind: resolve.KindMiss, NoStore: true, Page: &resolve.Page{
+		Template: "vod_copyright", Title: video.Name + " - 版权提示", Canonical: fmt.Sprintf("/vod/%d", video.ID),
+		Data: resolve.PageData{Name: video.Name, SiteName: c.siteName, Notice: notice.Notice, NoticeURL: notice.JumpURL},
+	}}
 }
 
 // pageFromQuery parses the validated page number, defaulting to 1 and treating
@@ -493,20 +517,20 @@ func newContentVersion(store VersionStore, prefix string) *ContentVersion {
 
 func (v *ContentVersion) key() string { return v.prefix + contentVersionKey }
 
-// Current returns the current tag version: 1 when the key is missing or the
-// read is degraded (the same safe fallback sites.WhitelistCache uses). A nil
-// store returns an error so no licence is granted without a version source.
 func (v *ContentVersion) Current(ctx context.Context) (cachewrite.Version, error) {
 	if v.store == nil {
 		return 0, errors.New("pagewire: no content version source")
 	}
 	raw, err := v.store.Get(ctx, v.key())
-	if err != nil {
+	if errors.Is(err, redis.Nil) || errors.Is(err, gorm.ErrRecordNotFound) {
 		return 1, nil
+	}
+	if err != nil {
+		return 0, err
 	}
 	n, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || n < 1 {
-		return 1, nil
+		return 0, errors.New("pagewire: invalid page version")
 	}
 	return cachewrite.Version(n), nil
 }
@@ -531,6 +555,27 @@ func (v *ContentVersion) Bump(ctx context.Context) error {
 type stateChecker struct {
 	sites   resolve.SiteResolver
 	version *ContentVersion
+	client  redis.UniversalClient
+}
+
+func (s *stateChecker) licenseKey(lic cachewrite.License) (string, error) {
+	encoded, err := json.Marshal(lic)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%spage:license:%x", s.version.prefix, sha256.Sum256(encoded)), nil
+}
+
+func (s *stateChecker) register(ctx context.Context, lic cachewrite.License) error {
+	key, err := s.licenseKey(lic)
+	if err != nil {
+		return err
+	}
+	ttl := time.Until(lic.ExpiresAt)
+	if ttl <= 0 {
+		return errors.New("pagewire: expired license")
+	}
+	return s.client.Set(ctx, key, "1", ttl).Err()
 }
 
 // Check implements cachewrite.StateChecker.
@@ -544,6 +589,17 @@ func (s *stateChecker) Check(ctx context.Context, lic cachewrite.License) (cache
 		return cachewrite.State{}, err
 	}
 	online := site != nil && site.Published
+	if s.client != nil && online {
+		key, err := s.licenseKey(lic)
+		if err != nil {
+			return cachewrite.State{}, err
+		}
+		issued, err := s.client.Exists(ctx, key).Result()
+		if err != nil {
+			return cachewrite.State{}, err
+		}
+		online = issued == 1 && site.Domain == lic.Domain && site.Template == lic.TemplatePack && site.HTMLDir == lic.HTMLDir && site.AdsDir == lic.AdsVariant
+	}
 	return cachewrite.State{Version: version, Online: online}, nil
 }
 
@@ -569,7 +625,7 @@ func (r redisVersionStore) Incr(ctx context.Context, key string) (int64, error) 
 func memberTokenSource(req resolve.Request) string { return req.MemberToken }
 
 // newActorResolver shares the Page API's resolved identity with detail checks.
-func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot, cfg actorwire.Config, policy actorpage.AccessPolicy) (resolve.ContentResolver, *urlrule.Service) {
+func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, snapshot config.Snapshot, cfg actorwire.Config, policy actorpage.AccessPolicy) (resolve.ContentResolver, *actorpage.Service, *urlrule.Service) {
 	identity := func(ctx context.Context, _ string) (actorpage.Identity, error) {
 		uid := visibility.From(ctx).UserID
 		return actorpage.Identity{UserID: int64(uid), Authenticated: uid != 0}, nil
@@ -596,7 +652,7 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 		ActorName:    seoName,
 		ActorKey:     seoKey,
 		ActorDes:     seoDes,
-	}), urls
+	}), svc, urls
 }
 
 // loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the

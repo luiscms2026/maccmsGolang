@@ -146,7 +146,7 @@ func (s *Service) List(ctx context.Context, lang string, page, perPage int, wd s
 	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).Where("status = ? AND recycled_at IS NULL AND has_plot = ?", 1, 1)
 	if wd != "" {
 		p := "%" + escapeLike(wd) + "%"
-		q = q.Where("(name LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\')", p, p, p)
+		q = q.Where("(name LIKE ? ESCAPE '!' OR sub LIKE ? ESCAPE '!' OR en LIKE ? ESCAPE '!')", p, p, p)
 	}
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
@@ -357,7 +357,7 @@ func overlay(translated, original string) string {
 }
 
 func escapeLike(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	r := strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
 	return r.Replace(s)
 }
 

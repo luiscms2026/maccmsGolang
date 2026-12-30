@@ -10,7 +10,12 @@
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
 {{range .Data.Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 {{.Social}}
+{{with .Data.NoticeURL}}<meta http-equiv="refresh" content="3;url={{.}}">{{end}}
 </head>{{end}}
+{{define "vod-copyright"}}{{template "public-head" .}}<body><main>
+<h1>版权提示</h1><p>【{{.Data.Name}}】{{.Data.Notice}}</p>
+{{with .Data.NoticeURL}}<a href="{{.}}">继续访问</a>{{end}}
+</main></body></html>{{end}}
 {{define "public-links"}}>
 <header class="page-chrome">
 <a href="{{.Language.Prefix .Language.Lang}}/">{{.Data.SiteName}}</a>
