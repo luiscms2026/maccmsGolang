@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{.Title}}</title>
+<title>{{or .DocumentTitle .Title}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{.Social}}
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
@@ -14,12 +16,13 @@
 <h1 class="k-hero__title">{{.Title}}</h1>
 {{if .Description}}<p class="k-hero__brand">{{.Description}}</p>{{end}}
 </header>
+{{if .Data.ChannelNav}}<div class="channel-nav">{{.Data.ChannelNav}}</div>{{end}}
 <main class="k-main">
 <section class="k-sec k-sec--feed" aria-label="最新影片">
 <div class="k-sec__head"><h2 class="k-sec__title">最新影片</h2></div>
 {{if .Data.Items}}
 <ul class="k-feed">
-{{range .Data.Items}}<li class="k-card"><a class="k-card__link" href="{{.URL}}">{{.Title}}</a></li>
+{{range .Data.Items}}<li class="k-card"><a class="k-card__link" href="{{.URL}}">{{if .Pic}}<img src="{{.Pic}}" alt="" loading="lazy">{{end}}{{.Title}}</a></li>
 {{end}}
 </ul>
 {{else}}

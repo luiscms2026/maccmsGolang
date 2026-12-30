@@ -55,7 +55,13 @@ type Snapshot struct {
 	SiteName string
 	SiteURL  string
 	// TemplateActive mirrors template.active (default "default").
-	TemplateActive string
+	TemplateActive                                                    string
+	MobileActive                                                      string
+	CopyrightStatus                                                   int
+	SearchEnabled, SearchVerify                                       bool
+	GbookEnabled, GbookAudit, GbookLogin, GbookVerify, CommentEnabled bool
+	GbookSize, CommentSize, GbookTimespan, GbookMaxLen                int
+	AdsDir                                                            string
 	// TemplateHTMLDir mirrors template.html_dir (default "html").
 	TemplateHTMLDir string
 	// DefaultLang and Langs mirror lang.default and lang.enabled. Empty
@@ -97,9 +103,17 @@ func (l *Loader) Load(ctx context.Context) (Snapshot, error) {
 	}
 
 	s := Snapshot{
-		SiteName:        stringValue(values, "site", "name", defaultSiteName),
-		SiteURL:         stringValue(values, "site", "url", ""),
-		TemplateActive:  stringValue(values, "template", "active", defaultTemplate),
+		SiteName:       stringValue(values, "site", "name", defaultSiteName),
+		SiteURL:        stringValue(values, "site", "url", ""),
+		TemplateActive: stringValue(values, "template", "active", defaultTemplate),
+		GbookEnabled:   boolValue(values, "gbook", "status", true), GbookAudit: boolValue(values, "gbook", "audit", false), GbookLogin: boolValue(values, "gbook", "login", false), GbookVerify: boolValue(values, "gbook", "verify", true),
+		GbookSize: intValue(values, "gbook", "pagesize", 20), GbookTimespan: intValue(values, "gbook", "timespan", 3), GbookMaxLen: intValue(values, "gbook", "content_max_len", 0),
+		CommentEnabled: boolValue(values, "comment", "status", true), CommentSize: intValue(values, "comment", "pagesize", 20),
+		SearchEnabled:   boolValue(values, "search", "enabled", true),
+		SearchVerify:    boolValue(values, "search", "verify", false),
+		CopyrightStatus: intValue(values, "site", "copyright_status", 1),
+		MobileActive:    stringValue(values, "template", "mobile_active", ""),
+		AdsDir:          stringValue(values, "template", "ads_dir", "ads"),
 		TemplateHTMLDir: stringValue(values, "template", "html_dir", defaultHTMLDir),
 		DefaultLang:     stringValue(values, "lang", "default", "zh-Hans"),
 		Langs:           stringListValue(values, "lang", "enabled"),
@@ -120,7 +134,7 @@ func (l *Loader) fetch(ctx context.Context) ([]Row, error) {
 	if err := l.db.WithContext(ctx).
 		Table("config").
 		Select("scope", "name", "value", "updated_at").
-		Where("scope IN ?", []string{"site", "template", "lang", "page_cache", "content_list"}).
+		Where("scope IN ?", []string{"site", "template", "lang", "page_cache", "content_list", "search", "gbook", "comment"}).
 		Find(&rows).Error; err != nil {
 		return nil, fmt.Errorf("config: read table: %w", err)
 	}

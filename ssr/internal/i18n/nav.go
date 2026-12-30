@@ -11,6 +11,19 @@ import (
 // dynamic category names and custom, unmarked module labels stay untouched.
 var navSlot = regexp.MustCompile(`(<span data-lang="([a-zA-Z0-9_]+)">)([^<]*)(</span>)|(aria-label=")([^"]*)(" data-lang-aria-label="([a-zA-Z0-9_]+)")`)
 
+var localRoute = regexp.MustCompile(` href="/(?:actor|role|art|vod|type|live|manga|website|search|map|topic|plot|label|gbook|comment|ai-chat)(?:[/"?])`)
+
+func RoutedNav(nav template.HTML, routing Routing) template.HTML {
+	localized := ChannelNav(nav, routing.Lang)
+	prefix := routing.Prefix(routing.Lang)
+	if prefix == "" {
+		return localized
+	}
+	return template.HTML(localRoute.ReplaceAllStringFunc(string(localized), func(link string) string {
+		return ` href="` + prefix + link[len(` href="`):]
+	}))
+}
+
 func ChannelNav(nav template.HTML, lang string) template.HTML {
 	if lang == Default || !Supported(lang) {
 		return nav

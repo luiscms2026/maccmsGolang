@@ -38,7 +38,11 @@ func memberBearerToken(r *http.Request) string {
 // verifyCookieValue returns the content-list verification cookie value (v11
 // VerifyWall::COOKIE_PREFIX + type, i.e. mac_verify_show for the show wall).
 func verifyCookieValue(r *http.Request) string {
-	if c, err := r.Cookie("mac_verify_show"); err == nil {
+	cookie := "mac_verify_show"
+	if strings.HasSuffix(r.URL.Path, "/search") {
+		cookie = "mac_verify_search"
+	}
+	if c, err := r.Cookie(cookie); err == nil {
 		return c.Value
 	}
 	return ""

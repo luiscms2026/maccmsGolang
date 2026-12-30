@@ -51,6 +51,9 @@ func Exclude(q *gorm.DB, column string, ids []int32) *gorm.DB {
 }
 
 func (s *Scope) ExcludeDisabled(q *gorm.DB, column string) *gorm.DB {
+	if s == nil {
+		return q
+	}
 	return Exclude(q, column, s.Disabled)
 }
 
@@ -66,6 +69,9 @@ func (s *Scope) ExcludeDisabledFor(table string, q *gorm.DB, column string) *gor
 
 // PublicIDs combines public VOD and category navigation exclusions.
 func (s *Scope) PublicIDs() []int32 {
+	if s == nil {
+		return nil
+	}
 	return union(s.Disabled, s.Hidden, s.Midnight)
 }
 

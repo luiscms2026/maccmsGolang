@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
 )
@@ -142,7 +143,7 @@ func (s *Service) List(ctx context.Context, lang string, page, perPage int, wd s
 	if page < 1 || perPage < 1 || perPage > 100 {
 		return PlotData{}, ErrValidationFailed
 	}
-	q := s.db.WithContext(ctx).Table("vod").Where("status = ? AND recycled_at IS NULL AND has_plot = ?", 1, 1)
+	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).Where("status = ? AND recycled_at IS NULL AND has_plot = ?", 1, 1)
 	if wd != "" {
 		p := "%" + escapeLike(wd) + "%"
 		q = q.Where("(name LIKE ? ESCAPE '\\' OR sub LIKE ? ESCAPE '\\' OR en LIKE ? ESCAPE '\\')", p, p, p)
@@ -199,7 +200,7 @@ func (s *Service) Detail(ctx context.Context, lang, idRaw string, identity Ident
 		return PlotData{}, ErrNotFound
 	}
 	var row vodRow
-	err = s.db.WithContext(ctx).Table("vod").
+	err = visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("vod"), "type_id").
 		Select("id", "type_id", "name", "sub", "en", "status", "pic", "pic_thumb", "blurb", "area", "year", "hits", "updated_at", "recycled_at", "has_plot").
 		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).First(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

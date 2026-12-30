@@ -19,11 +19,12 @@ import (
 	defaultverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/default/html-public-verify-twig"
 	kanjuactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/actor"
 	kanjuverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/html-public-verify-twig"
+	lulu "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu"
 	luluactor "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/actor"
 	luluverify "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-public-verify-twig"
 )
 
-//go:embed templates/*.html
+//go:embed templates/*.html templates/default/home.html templates/kanju/home.html
 var templatesFS embed.FS
 
 // ErrUnknownTemplate reports a template name that is not in the trusted set.
@@ -31,10 +32,7 @@ var ErrUnknownTemplate = errors.New("unknown template")
 
 var templates = template.Must(i18n.New("pages", "default").ParseFS(templatesFS, "templates/*.html"))
 
-// Render executes the model's template into w. Actor pages (template
-// <theme>/actor/{index,detail}) are dispatched to the per-theme actor adapter
-// entry points (RenderIndex/RenderDetail); every other template must match an
-// embedded templates/*.html file.
+// Render executes a trusted template with the resolved site language.
 func Render(w io.Writer, m page.Model) error {
 	// Models predating the routing contract keep their script-free shell
 	// when no alternate language is requested. Production always sends it.
@@ -55,7 +53,7 @@ func Render(w io.Writer, m page.Model) error {
 	r = r.Normalize()
 	m.Language = &r
 	if m.Data.ChannelNav != "" {
-		m.Data.ChannelNav = i18n.ChannelNav(m.Data.ChannelNav, r.Lang)
+		m.Data.ChannelNav = i18n.RoutedNav(m.Data.ChannelNav, r)
 	}
 	if a := m.Data.Actors; a != nil {
 		copyActor := *a
@@ -87,8 +85,21 @@ func Render(w io.Writer, m page.Model) error {
 	return i18n.Document(w, r, func(out io.Writer) error { return renderPage(out, m) })
 }
 
+var homeDefault = template.Must(i18n.New("index", "default").ParseFS(templatesFS, "templates/default/home.html"))
+var homeKanju = template.Must(i18n.New("index", "kanju").ParseFS(templatesFS, "templates/kanju/home.html"))
+
 func renderPage(w io.Writer, m page.Model) error {
 	switch m.Template {
+	case "default/index":
+		return homeDefault.ExecuteTemplate(w, "home.html", m)
+	case "kanju/index":
+		return homeKanju.ExecuteTemplate(w, "home.html", m)
+	case "lulu/index":
+		section := lulu.Section{Title: i18n.T("lulu", "pt_vod", m.Language.Lang, "视频"), MoreHref: m.Language.Prefix(m.Language.Lang) + "/vod"}
+		for _, item := range m.Data.Items {
+			section.Items = append(section.Items, lulu.Item{Title: item.Title, URL: item.URL, Pic: item.Pic})
+		}
+		return lulu.Render(w, lulu.HomePage{SiteName: m.Title, Title: m.DocumentTitle, Lang: m.Language.Lang, Canonical: m.Canonical, Description: m.Description, Keywords: m.Keywords, Robots: m.Robots, Sections: []lulu.Section{section}, ChannelNav: m.Data.ChannelNav, Prev: m.Data.Prev, Next: m.Data.Next, Prefix: m.Language.Prefix(m.Language.Lang)})
 	case "default/actor/index":
 		return defaultactor.RenderIndex(w, m)
 	case "default/actor/detail":
@@ -107,6 +118,12 @@ func renderPage(w io.Writer, m page.Model) error {
 		return renderKanjuVerify(w, m)
 	case "lulu/public/verify":
 		return renderLuluVerify(w, m)
+	}
+	if theme, name, ok := strings.Cut(m.Template, "/"); ok {
+		return renderPublic(w, theme, name, m)
+	}
+	if m.Template != "page.html" && m.Template != "verify.html" {
+		return ErrUnknownTemplate
 	}
 	t := templates.Lookup(m.Template)
 	if t == nil {

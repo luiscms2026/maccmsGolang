@@ -111,13 +111,78 @@ type Page struct {
 }
 
 // PageData mirrors ssr/internal/page.Data.
+type Member struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	NickName string `json:"nick_name,omitempty"`
+	Points   int64  `json:"points"`
+}
+
+type Discussion struct {
+	Mid      int       `json:"mid,omitempty"`
+	Rid      int       `json:"rid"`
+	Messages []Message `json:"messages,omitempty"`
+	Login    bool      `json:"login,omitempty"`
+	Verify   bool      `json:"verify,omitempty"`
+	Audit    bool      `json:"audit,omitempty"`
+	MaxLen   int       `json:"max_len,omitempty"`
+	Timespan int       `json:"timespan,omitempty"`
+}
+
+type Message struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Content   string `json:"content"`
+	Reply     string `json:"reply,omitempty"`
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
+type Chat struct {
+	APIURL     string `json:"api_url"`
+	CaptchaURL string `json:"captcha_url"`
+	VerifyURL  string `json:"verify_url"`
+	LoginURL   string `json:"login_url"`
+	SearchURL  string `json:"search_url"`
+	MaxChars   int    `json:"max_chars"`
+}
+
+type Arts struct {
+	Hot    []PageItem `json:"hot_items,omitempty"`
+	Author string     `json:"author,omitempty"`
+}
+
+type Roles struct {
+	ActorName string `json:"actor_name,omitempty"`
+	ActorURL  string `json:"actor_url,omitempty"`
+}
+
 type PageData struct {
-	Cover    string     `json:"cover,omitempty"`
-	BodyHTML string     `json:"body_html,omitempty"`
-	Actors   *ActorData `json:"actors,omitempty"`
-	Items    []PageItem `json:"items,omitempty"`
-	Prev     string     `json:"prev,omitempty"`
-	Next     string     `json:"next,omitempty"`
+	Arts       *Arts            `json:"arts,omitempty"`
+	Roles      *Roles           `json:"roles,omitempty"`
+	Alternates []ActorAlternate `json:"alternates,omitempty"`
+	GateState  string           `json:"gate_state,omitempty"`
+	GateReason string           `json:"gate_reason,omitempty"`
+	GatePoints int              `json:"gate_points,omitempty"`
+	Member     *Member          `json:"member,omitempty"`
+	Discussion *Discussion      `json:"discussion,omitempty"`
+	Chat       *Chat            `json:"chat,omitempty"`
+	ID         int64            `json:"id,omitempty"`
+	SID        int              `json:"sid,omitempty"`
+	NID        int              `json:"nid,omitempty"`
+	Total      int64            `json:"total,omitempty"`
+	Blurb      string           `json:"blurb,omitempty"`
+	Name       string           `json:"name,omitempty"`
+	SiteName   string           `json:"site_name,omitempty"`
+	Page       int              `json:"page,omitempty"`
+	TotalPages int              `json:"total_pages,omitempty"`
+	Query      string           `json:"query,omitempty"`
+	Links      []PageItem       `json:"links,omitempty"`
+	Cover      string           `json:"cover,omitempty"`
+	BodyHTML   string           `json:"body_html,omitempty"`
+	Actors     *ActorData       `json:"actors,omitempty"`
+	Items      []PageItem       `json:"items,omitempty"`
+	Prev       string           `json:"prev,omitempty"`
+	Next       string           `json:"next,omitempty"`
 	// Verify is the verification-wall page model (v11 VerifyWall::page). It
 	// is non-nil only for the content-list verify wall miss.
 	Verify *VerifyData `json:"verify,omitempty"`
@@ -139,6 +204,7 @@ type VerifyData struct {
 
 // PageItem mirrors ssr/internal/page.Item.
 type PageItem struct {
+	ID    int64  `json:"id,omitempty"`
 	Pic   string `json:"pic,omitempty"`
 	Title string `json:"title"`
 	URL   string `json:"url,omitempty"`
@@ -153,10 +219,9 @@ type Site struct {
 	// Domain is the normalized canonical domain ("" when site.url is unset).
 	Domain string
 	// Published is the site publish gate (v11 site-publish). false -> reject.
-	Published bool
-	// Template is the active template pack; the endpoint currently only
-	// emits "page.html", so it is accepted for future theme dispatch.
-	Template string
+	Published       bool
+	Template        string
+	HTMLDir, AdsDir string
 	// Langs are the enabled language tags. Empty means the single default
 	// language zh-Hans.
 	Langs []string
@@ -215,6 +280,7 @@ type ContentResolver interface {
 // the synthetic-home fallback; the site and content reads stay behind the two
 // provider boundaries so the whole order is testable without a database.
 type Service struct {
+	routes      func(context.Context, string) (Route, bool, error)
 	preview     func(context.Context, string, string) bool
 	visibility  func(context.Context, Request) (*visibility.Scope, error)
 	seo         func(context.Context, *Site, *Page, metadata.Theme) (string, error)
@@ -262,6 +328,11 @@ func (s *Service) WithLicenses(l *LicenseIssuer) *Service {
 // page model + licence. Without it every request renders (the F00 behaviour).
 func (s *Service) WithGate(g *cachegate.Gate) *Service {
 	s.gate = g
+	return s
+}
+
+func (s *Service) WithRoutes(routes func(context.Context, string) (Route, bool, error)) *Service {
+	s.routes = routes
 	return s
 }
 
@@ -318,18 +389,23 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 		return Response{Kind: KindReject, Status: http.StatusNotFound}, nil
 	}
 
-	// 5. route gate: unknown paths 404; a bare detail path (no .html suffix)
-	// is redirected to its canonical form before any content is read. A custom
-	// url_rule template (Route::miss → parseAny) is reverse-resolved when a
-	// custom-route hook is wired.
-	r, redirect, ok := matchRoute(rest)
-	if !ok && s.customRoute != nil {
-		rr, ok2, rerr := s.customRoute(ctx, rest)
-		if rerr != nil {
-			return Response{}, rerr
+	var r Route
+	var ok bool
+	var redirect string
+	if s.routes != nil && rest != "/" {
+		var err error
+		r, ok, err = s.routes(ctx, rest)
+		if err != nil {
+			return Response{}, err
 		}
-		if ok2 {
-			r, ok = rr, true
+	} else {
+		r, redirect, ok = matchRoute(rest)
+		if !ok && s.customRoute != nil {
+			var err error
+			r, ok, err = s.customRoute(ctx, rest)
+			if err != nil {
+				return Response{}, err
+			}
 		}
 	}
 	if !ok {
@@ -350,6 +426,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 	if s.content == nil {
 		return s.missOrSynthetic(ctx, site, r, req, nil, lang)
 	}
+	r.Lang = languageFor(site, lang).Lang
 	site = s.preparePreview(ctx, site, &req)
 	var private bool
 	if s.visibility != nil {
@@ -383,13 +460,13 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 			return Response{}, err
 		}
 		var variant string
-		if s.seo != nil && res.SEO != nil && res.Page != nil && !res.NoStore && !res.Page.NoStore {
+		if s.seo != nil && res.SEO != nil && res.Page != nil && !res.Page.NoStore {
 			variant, err = s.seo(ctx, site, resp.Page, *res.SEO)
 			if err != nil {
 				return Response{}, err
 			}
 		}
-		if resp.Page != nil && (req.HtmxRequest || req.AjaxTemplate || req.ThemeDesignPreview) {
+		if resp.Page != nil && (res.NoStore || private || req.HtmxRequest || req.AjaxTemplate || req.ThemeDesignPreview) {
 			resp.Page.NoStore = true
 		}
 		// A licence is granted only for a real content miss (res.Page != nil),

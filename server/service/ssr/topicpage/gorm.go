@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
 )
@@ -178,7 +179,7 @@ func (s *Service) visibleRelatedRows(ctx context.Context, mid int8, ids []uint32
 		table = "art"
 	}
 	var rows []relatedRow
-	err := s.db.WithContext(ctx).Table(table).
+	err := visibility.Exclude(s.db.WithContext(ctx).Table(table), "type_id", visibility.From(ctx).PublicIDs()).
 		Select("id", "name", "en", "pic", "hits", "updated_at").
 		Where("id IN ? AND status = ? AND recycled_at IS NULL", ids, 1).
 		Find(&rows).Error
@@ -221,7 +222,7 @@ func (s *Service) fuzzyRelated(ctx context.Context, topicID uint32, targetMid in
 		table = "art"
 	}
 	var rows []relatedRow
-	err = s.db.WithContext(ctx).Table(table).
+	err = visibility.Exclude(s.db.WithContext(ctx).Table(table), "type_id", visibility.From(ctx).PublicIDs()).
 		Select("id", "name", "en", "pic", "hits", "updated_at").
 		Where("id IN ? AND status = ? AND recycled_at IS NULL", rids, 1).
 		Order("updated_at DESC").Order("id DESC").

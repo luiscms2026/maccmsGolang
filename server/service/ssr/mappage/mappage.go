@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"gorm.io/gorm"
 )
 
@@ -93,7 +94,7 @@ func (s *Service) List(ctx context.Context, lang string, page int) (MapData, err
 	if page < 1 {
 		return MapData{}, ErrValidationFailed
 	}
-	q := s.db.WithContext(ctx).Table("vod").Where("status = ? AND recycled_at IS NULL", 1)
+	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).Where("status = ? AND recycled_at IS NULL", 1)
 	var total int64
 	if err := q.Count(&total).Error; err != nil {
 		return MapData{}, err

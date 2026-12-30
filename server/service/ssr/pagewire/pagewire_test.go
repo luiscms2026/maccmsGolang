@@ -43,8 +43,10 @@ func newTestDB(t *testing.T) *gorm.DB {
 		`CREATE TABLE tag (id INTEGER PRIMARY KEY,name TEXT)`,
 		`CREATE TABLE user_group (id INTEGER PRIMARY KEY, status INTEGER, type_rules TEXT, popedom TEXT)`,
 		`INSERT INTO user_group VALUES(1,1,'["*"]','{"*":{"2":true}}')`,
+		`CREATE TABLE vod_play_url (vod_id INTEGER, sid INTEGER, nid INTEGER, name TEXT, url TEXT)`,
 		`CREATE TABLE vod (
-			type_id INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,points INTEGER DEFAULT 0,pwd TEXT DEFAULT '',
+			points_play INTEGER DEFAULT 0, points_down INTEGER DEFAULT 0, pwd_play TEXT DEFAULT '', pwd_down TEXT DEFAULT '', copyright INTEGER DEFAULT 0,
+ type_id INTEGER DEFAULT 0,group_id INTEGER DEFAULT 0,points INTEGER DEFAULT 0,pwd TEXT DEFAULT '',
 			seo_title TEXT DEFAULT '',seo_des TEXT DEFAULT '',content TEXT,pic TEXT DEFAULT '',
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name VARCHAR(255) NOT NULL DEFAULT '',

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
 )
@@ -45,7 +46,7 @@ type listQuery struct {
 }
 
 func (s *Service) queryList(ctx context.Context, lq listQuery, hidden []int32) ([]mangaRow, int64, error) {
-	q := s.db.WithContext(ctx).Table("manga").Where("status = ? AND recycled_at IS NULL", 1)
+	q := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("manga"), "type_id").Where("status = ? AND recycled_at IS NULL", 1)
 	if len(hidden) > 0 {
 		q = q.Where("type_id NOT IN ?", hidden)
 	}
@@ -129,7 +130,7 @@ func escapeLike(s string) string {
 
 func (s *Service) findVisibleManga(ctx context.Context, id uint32) (*mangaRow, error) {
 	var row mangaRow
-	err := s.db.WithContext(ctx).Table("manga").Select(mangaDetailColumns).
+	err := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("manga"), "type_id").Select(mangaDetailColumns).
 		Where("id = ? AND status = ? AND recycled_at IS NULL", id, 1).First(&row).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
@@ -220,13 +221,13 @@ func (s *Service) prevNext(ctx context.Context, id uint32, typeID uint16, lang s
 		Name string `gorm:"column:name"`
 	}
 	var p nav
-	if err := s.db.WithContext(ctx).Table("manga").Select("id", "name").
+	if err := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("manga"), "type_id").Select("id", "name").
 		Where("status = ? AND recycled_at IS NULL AND type_id = ? AND id < ?", 1, typeID, id).
 		Order("id DESC").First(&p).Error; err == nil {
 		out.Prev = &MangaNav{ID: int64(p.ID), Name: p.Name}
 	}
 	var n nav
-	if err := s.db.WithContext(ctx).Table("manga").Select("id", "name").
+	if err := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("manga"), "type_id").Select("id", "name").
 		Where("status = ? AND recycled_at IS NULL AND type_id = ? AND id > ?", 1, typeID, id).
 		Order("id ASC").First(&n).Error; err == nil {
 		out.Next = &MangaNav{ID: int64(n.ID), Name: n.Name}

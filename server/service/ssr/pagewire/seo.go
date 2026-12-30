@@ -33,6 +33,9 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 		if err != nil {
 			return "", err
 		}
+		if t.Item.ID == 0 && t.Module != "" && t.ModuleSEO.Title != "" && strings.HasSuffix(p.Template, "/"+t.Module+"_index") {
+			p.Title = t.ModuleSEO.Title
+		}
 		if t.Module == "actor" && t.Item.ID == 0 {
 			if t.ModuleSEO.Description == "" {
 				t.ModuleSEO.Description = p.Description
@@ -56,24 +59,25 @@ func themeSEO(db *gorm.DB) func(context.Context, *resolve.Site, *resolve.Page, m
 		p.Canonical = t.Canonical
 		images.SiteURL = t.SiteURL
 		projectImages(imageurl.New(images), &p.Data, &t)
+		if t.Item.ID > 0 && p.Data.Actors == nil {
+			p.Data.ID = t.Item.ID
+			p.Data.Name = t.Item.Name
+			p.Data.Blurb = metadata.Plain(t.Item.Blurb)
+		}
 		head := t.Build()
 		p.DocumentTitle, p.Description, p.Keywords, p.Social = head.Title, head.Description, head.Keywords, head.Social
 		// Reclassification can remove a work or blank its role credit even
 		// when the exclusion set itself did not change.
-		var related, roles []resolve.ActorCard
-		var alternates []resolve.ActorAlternate
 		if a := p.Data.Actors; a != nil {
 			a.SiteName = t.Site.Title
 			if a.Actor != nil {
 				p.Title = head.Title
 			}
-			alternates, related, roles = a.Alternates, a.RelatedVods, a.Roles
 		}
 		// A hot switch or changed result must not replay stale metadata. Vary
 		// the template component symmetrically for cache reads and writes.
 		data, err := json.Marshal([]any{
-			t.Site.Title, p.Title, p.DocumentTitle, p.Description, p.Keywords, p.Canonical, p.Social, alternates, images,
-			visibility.From(ctx), p.Data.Items, p.Data.Next, related, roles,
+			t.Site.Title, images, visibility.From(ctx), p,
 		})
 		if err != nil {
 			return "", err
@@ -157,7 +161,7 @@ func loadItemMeta(q *gorm.DB, p *resolve.Page, t *metadata.Theme, inject bool) e
 	if t.Item.ID <= 0 {
 		return nil
 	}
-	if t.Item.Kind == "vod" && p.Language.Lang != p.Language.Default {
+	if t.Item.Kind == "vod" && t.Slot == "" && p.Language.Lang != p.Language.Default {
 		var tr struct{ Name, Blurb, Content, Tag string }
 		err := q.Table("vod_i18n").Select("name,blurb,content,tag").Where("vod_id=? AND lang=?", t.Item.ID, p.Language.Lang).Limit(1).Find(&tr).Error
 		if err != nil {

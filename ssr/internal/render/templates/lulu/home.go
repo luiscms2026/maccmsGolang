@@ -29,6 +29,9 @@ var homeTmpl = template.Must(template.ParseFS(homeFS, "home.html"))
 // HomePage is the typed model for the lulu theme homepage first screen. Every
 // field that reaches the browser is escaped contextually by html/template.
 type HomePage struct {
+	Keywords           string        `json:"-"`
+	ChannelNav         template.HTML `json:"-"`
+	Prev, Next, Prefix string        `json:"-"`
 	// SiteName is the brand/site name shown in the header brand and used as the
 	// <title> fallback (v11: lulu_brand.name fallback site.name).
 	SiteName string `json:"site_name,omitempty"`
@@ -78,6 +81,7 @@ type Section struct {
 
 // Item is one entry in a section list.
 type Item struct {
+	Pic   string `json:"-"`
 	Title string `json:"title"`
 	URL   string `json:"url,omitempty"`
 }

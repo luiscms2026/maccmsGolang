@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{{.Title}}</title>
+<title>{{or .DocumentTitle .Title}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{.Social}}
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
@@ -14,13 +16,14 @@
 <h1 class="site-name">{{.Title}}</h1>
 {{if .Description}}<p class="site-desc">{{.Description}}</p>{{end}}
 </header>
+{{if .Data.ChannelNav}}<div class="channel-nav">{{.Data.ChannelNav}}</div>{{end}}
 </div>
 <main class="site-main home-unified">
 <section class="home-section" aria-label="最新影片">
 <h2 class="home-section__title">最新影片</h2>
 {{if .Data.Items}}
 <ul class="home-unified-vlist">
-{{range .Data.Items}}<li class="home-vitem"><a href="{{.URL}}">{{.Title}}</a></li>
+{{range .Data.Items}}<li class="home-vitem"><a href="{{.URL}}">{{if .Pic}}<img src="{{.Pic}}" alt="" loading="lazy">{{end}}{{.Title}}</a></li>
 {{end}}
 </ul>
 {{else}}

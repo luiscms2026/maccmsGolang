@@ -1,0 +1,26 @@
+{{define "public-head"}}<!doctype html>
+<html lang="{{.Language.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{or .DocumentTitle .Title}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+{{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Data.Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{.Social}}
+</head>{{end}}
+{{define "public-links"}}>
+<header class="page-chrome">
+<a href="{{.Language.Prefix .Language.Lang}}/">{{.Data.SiteName}}</a>
+{{if .Data.ChannelNav}}<div class="channel-nav">{{.Data.ChannelNav}}</div>{{end}}
+{{with .Data.Arts}}{{if .Author}}<p>{{.Author}}</p>{{end}}{{end}}
+{{with .Data.Roles}}{{if .ActorURL}}<a href="{{.ActorURL}}">{{.ActorName}}</a>{{end}}{{end}}
+{{if and .Data.Roles .Data.ID}}<nav>{{range .Data.Items}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>{{end}}
+{{if .Data.Links}}<nav>{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>{{end}}
+{{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">{{t "string_prev" $.Language.Lang "上一页"}}</a>{{end}}
+{{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">{{t "string_next" $.Language.Lang "下一页"}}</a>{{end}}
+</header>
+{{if .Data.BodyHTML}}<div class="content_body">{{.Data.BodyHTML}}</div>{{end}}
+{{end}}

@@ -153,9 +153,10 @@ type Page struct {
 // richer display shape the public-vod read adapter maps onto the row at the
 // boundary (v11 map/index.twig).
 type Item struct {
-	ID        uint32    `json:"id"`
-	Name      string    `json:"name"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ResolvedURL string    `json:"-"`
+	ID          uint32    `json:"id"`
+	Name        string    `json:"name"`
+	UpdatedAt   time.Time `json:"updated_at"`
 	// TypeID selects the /series/:id derivation (v11 it.type_id). 0 means the
 	// row is not a series type.
 	TypeID int64 `json:"type_id,omitempty"`
@@ -209,6 +210,9 @@ func (p Page) DocTitle() string {
 // v11 derives the href from the id first and only consults it.link when the
 // row has no id, so a pre-resolved link never wins over an id.
 func (p Page) ItemHref(it Item) string {
+	if it.ResolvedURL != "" {
+		return it.ResolvedURL
+	}
 	if it.ID > 0 {
 		if p.hasSeriesType(it.TypeID) {
 			return fmt.Sprintf("/series/%d", it.ID)

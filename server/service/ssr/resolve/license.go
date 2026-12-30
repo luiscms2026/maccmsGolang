@@ -1,6 +1,7 @@
 package resolve
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -135,8 +136,8 @@ func (l *LicenseIssuer) Issue(ctx context.Context, site *Site, lang, routePath s
 		Query:        params,
 		AllowedKeys:  keys,
 		TemplatePack: site.Template,
-		HTMLDir:      l.htmlDir,
-		AdsVariant:   l.adsVariant,
+		HTMLDir:      cmp.Or(site.HTMLDir, l.htmlDir),
+		AdsVariant:   cmp.Or(site.AdsDir, l.adsVariant),
 		Req: cachepolicy.Request{PopedomFilter: l.popedomFilter, Authenticated: req.MemberToken != "",
 			ThemeDesignPreview: req.ThemeDesignPreview, HtmxRequest: req.HtmxRequest, AjaxTemplate: req.AjaxTemplate},
 		Tags:     tags,

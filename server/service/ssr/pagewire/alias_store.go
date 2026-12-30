@@ -20,12 +20,8 @@ func newGormAliasStore(db *gorm.DB) urlrule.AliasStore {
 
 func (s *gormAliasStore) table(kind urlrule.Kind) (string, bool) {
 	switch kind {
-	case urlrule.KindActor:
-		return "actor", true
-	case urlrule.KindVod:
-		return "vod", true
-	case urlrule.KindRole:
-		return "role", true
+	case urlrule.KindActor, urlrule.KindRole, urlrule.KindVod, urlrule.KindArt, urlrule.KindManga, urlrule.KindTopic, urlrule.KindWebsite, urlrule.KindType, urlrule.KindLive:
+		return string(kind), true
 	default:
 		return "", false
 	}

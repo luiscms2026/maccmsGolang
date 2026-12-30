@@ -32,8 +32,73 @@ type Model struct {
 
 // Data is the first-screen content used by the template. It must not require
 // JavaScript to be visible or to navigate.
+type Member struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	NickName string `json:"nick_name,omitempty"`
+	Points   int64  `json:"points"`
+}
+
+type Discussion struct {
+	Mid      int       `json:"mid,omitempty"`
+	Rid      int       `json:"rid"`
+	Messages []Message `json:"messages,omitempty"`
+	Login    bool      `json:"login,omitempty"`
+	Verify   bool      `json:"verify,omitempty"`
+	Audit    bool      `json:"audit,omitempty"`
+	MaxLen   int       `json:"max_len,omitempty"`
+	Timespan int       `json:"timespan,omitempty"`
+}
+
+type Message struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Content   string `json:"content"`
+	Reply     string `json:"reply,omitempty"`
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
+type Chat struct {
+	APIURL     string `json:"api_url"`
+	CaptchaURL string `json:"captcha_url"`
+	VerifyURL  string `json:"verify_url"`
+	LoginURL   string `json:"login_url"`
+	SearchURL  string `json:"search_url"`
+	MaxChars   int    `json:"max_chars"`
+}
+
+type Arts struct {
+	Hot    []Item `json:"hot_items,omitempty"`
+	Author string `json:"author,omitempty"`
+}
+
+type Roles struct {
+	ActorName string `json:"actor_name,omitempty"`
+	ActorURL  string `json:"actor_url,omitempty"`
+}
+
 type Data struct {
-	Cover string `json:"cover,omitempty"`
+	Arts       *Arts            `json:"arts,omitempty"`
+	Roles      *Roles           `json:"roles,omitempty"`
+	Alternates []ActorAlternate `json:"alternates,omitempty"`
+	GateState  string           `json:"gate_state,omitempty"`
+	GateReason string           `json:"gate_reason,omitempty"`
+	GatePoints int              `json:"gate_points,omitempty"`
+	Member     *Member          `json:"member,omitempty"`
+	Discussion *Discussion      `json:"discussion,omitempty"`
+	Chat       *Chat            `json:"chat,omitempty"`
+	ID         int64            `json:"id,omitempty"`
+	SID        int              `json:"sid,omitempty"`
+	NID        int              `json:"nid,omitempty"`
+	Total      int64            `json:"total,omitempty"`
+	Blurb      string           `json:"blurb,omitempty"`
+	Name       string           `json:"name,omitempty"`
+	SiteName   string           `json:"site_name,omitempty"`
+	Page       int              `json:"page,omitempty"`
+	TotalPages int              `json:"total_pages,omitempty"`
+	Query      string           `json:"query,omitempty"`
+	Links      []Item           `json:"links,omitempty"`
+	Cover      string           `json:"cover,omitempty"`
 	// Rebuilt from the server's restricted rich-text allowlist, never raw CMS content.
 	BodyHTML template.HTML `json:"body_html,omitempty"`
 	Actors   *ActorData    `json:"actors,omitempty"`
@@ -61,6 +126,7 @@ type VerifyData struct {
 
 // Item is one entry in a list rendered server-side.
 type Item struct {
+	ID    int64  `json:"id,omitempty"`
 	Pic   string `json:"pic,omitempty"`
 	Title string `json:"title"`
 	URL   string `json:"url,omitempty"`

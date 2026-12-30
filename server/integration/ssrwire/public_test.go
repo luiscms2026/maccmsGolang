@@ -1,0 +1,106 @@
+package ssrwire
+
+import (
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
+	"github.com/glebarez/sqlite"
+	"gorm.io/gorm"
+)
+
+func TestPublicThemes(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "public.db")), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&sites.Domain{}, &sites.Site{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE plugin(slug TEXT,status INTEGER)`,
+		`INSERT INTO plugin VALUES ('kanjutheme',2),('lulutheme',2)`,
+		`CREATE TABLE config(scope TEXT,name TEXT,value JSON,updated_at DATETIME)`,
+		`INSERT INTO config(scope,name,value) VALUES ('site','name','"合成站点"'),('user','status','false'),('url_rule','vod','"/movie/{id}.html"')`,
+		`CREATE TABLE theme_display_config(id INTEGER,seos_json JSON)`,
+		`CREATE TABLE type(id INTEGER PRIMARY KEY,pid INTEGER,mid INTEGER,status INTEGER,name TEXT,en TEXT,sort INTEGER,seo_des TEXT,seo_key TEXT)`,
+		`INSERT INTO type VALUES(1,0,1,1,'频道甲','film',0,'',''),(2,0,1,0,'隐藏频道','hidden',0,'','')`,
+		`CREATE TABLE vod(id INTEGER PRIMARY KEY,type_id INTEGER,type_id_1 INTEGER,name TEXT,sub TEXT,en TEXT,pic TEXT,pic_thumb TEXT,remarks TEXT,year INTEGER,area TEXT,lang TEXT,state TEXT,version TEXT,score REAL,hits INTEGER,hits_day INTEGER,hits_week INTEGER,hits_month INTEGER,is_end INTEGER,updated_at DATETIME,status INTEGER,recycled_at DATETIME,blurb TEXT,content TEXT,seo_title TEXT,seo_des TEXT,points INTEGER,points_play INTEGER,points_down INTEGER,pwd TEXT,pwd_play TEXT,pwd_down TEXT,group_id INTEGER,copyright INTEGER)`,
+		`INSERT INTO vod(id,type_id,name,status,blurb,content) VALUES (42,1,'合成影片',1,'影片概要','<p>合成正文</p>'),(43,2,'隐藏影片',1,'','')`,
+		`CREATE TABLE gbook(id INTEGER,rid INTEGER,user_id INTEGER,name TEXT,content TEXT,reply TEXT,status INTEGER,created_at DATETIME)`,
+		`INSERT INTO gbook VALUES (1,0,0,'作者','留言内容','回复',1,NULL),(2,0,0,'作者','private-source','',0,NULL)`,
+		`CREATE TABLE comment(id INTEGER,mid INTEGER,rid INTEGER,pid INTEGER,user_id INTEGER,name TEXT,content TEXT,up INTEGER,down INTEGER,reply_count INTEGER,status INTEGER,created_at DATETIME)`,
+		`INSERT INTO comment VALUES (1,1,42,0,0,'作者','评论内容',1,0,0,1,NULL)`,
+		`CREATE TABLE content_tag(mid INTEGER,rid INTEGER,tag_id INTEGER,sort INTEGER)`,
+		`CREATE TABLE tag(id INTEGER,name TEXT)`,
+		`CREATE TABLE vod_play_url(vod_id INTEGER,sid INTEGER,nid INTEGER,name TEXT,url TEXT)`,
+		`INSERT INTO vod_play_url VALUES (42,1,1,'合成首集','private-source')`,
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	binary := buildSSRBinary(t, ssrModuleDir(t))
+	token := serviceToken("bc")
+	for _, theme := range []string{"default", "kanju", "lulu"} {
+		t.Run(theme, func(t *testing.T) {
+			if err := db.Exec(`DELETE FROM config WHERE scope='template'`).Error; err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Exec(`INSERT INTO config(scope,name,value) VALUES ('template','active',?)`, `"`+theme+`"`).Error; err != nil {
+				t.Fatal(err)
+			}
+			wiring, err := pagewire.New(db, nil, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			engine, err := internalpage.New(token, wiring.Resolve, wiring.Cache)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(engine)
+			t.Cleanup(server.Close)
+			process := startSSRProcess(t, binary, server.URL, token)
+			if err := db.Exec(`UPDATE vod SET pwd_play='' WHERE id=42`).Error; err != nil {
+				t.Fatal(err)
+			}
+			for _, test := range []struct {
+				path   string
+				status int
+				want   string
+			}{
+				{"/", 200, `href="/movie/42.html"`}, {"/zh-Hans/vod", 200, "合成影片"}, {"/type/film", 200, "合成影片"}, {"/search?wd=合成", 200, "合成影片"},
+				{"/vod/42", 200, `rel="canonical" href="/movie/42.html"`}, {"/movie/42.html", 200, `href="/play/42/1/1.html"`}, {"/play/42/1/1.html", 200, "合成首集"},
+				{"/gbook", 200, "留言内容"}, {"/comment?mid=1&rid=42", 200, "评论内容"}, {"/comment?mid=1&rid=43", 404, ""}, {"/ai-chat", 200, "AI"}, {"/user", 404, ""}, {"/en/vod", 404, ""}, {"/type/hidden", 404, ""}, {"/movie/43.html", 404, ""}, {"/play/42/1/2", 404, ""},
+			} {
+				response, body := get(t, "http://"+process.addr+test.path, false)
+				if response.StatusCode != test.status || !strings.Contains(body, test.want) || strings.Contains(body, "隐藏影片") || strings.Contains(body, "private-source") {
+					t.Errorf("%s: status %d, expected %d with %q and no private data", test.path, response.StatusCode, test.status, test.want)
+				}
+			}
+			if theme != "default" {
+				links := []string{"/short-drama", "/short-drama/42"}
+				if theme == "lulu" {
+					links = append(links, "/series", "/series/42")
+				}
+				for _, path := range links {
+					response, html := get(t, "http://"+process.addr+path, false)
+					if response.StatusCode != 200 || !strings.Contains(html, "合成影片") || strings.Contains(html, "隐藏影片") {
+						t.Errorf("%s: missing plugin content, status %d", path, response.StatusCode)
+					}
+				}
+			}
+			if err := db.Exec(`UPDATE vod SET pwd_play='private-source' WHERE id=42`).Error; err != nil {
+				t.Fatal(err)
+			}
+			denied, html := get(t, "http://"+process.addr+"/play/42/1/1", false)
+			if denied.StatusCode != 403 || strings.Contains(html, "private-source") {
+				t.Fatal("locked episode not denied")
+			}
+		})
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/vod/entity"
 	"gorm.io/gorm"
@@ -146,9 +147,12 @@ func (s *Service) List(ctx context.Context, lang string, query map[string][]stri
 			return VodData{}, ErrForbidden
 		}
 	}
-	hidden, _ := s.hidden(ctx, identity)
+	hidden, err := s.hidden(ctx, identity)
+	if err != nil {
+		return VodData{}, err
+	}
 
-	q := s.db.WithContext(ctx).Table("vod").Where("status = ? AND recycled_at IS NULL", 1)
+	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).Where("status = ? AND recycled_at IS NULL", 1)
 	if len(hidden) > 0 {
 		q = q.Where("type_id NOT IN ?", hidden)
 	}

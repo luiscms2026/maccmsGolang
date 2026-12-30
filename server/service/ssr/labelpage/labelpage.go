@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"gorm.io/gorm"
 )
 
@@ -162,7 +163,7 @@ func (s *Service) topVodTypes(ctx context.Context) ([]RankType, error) {
 		En   string `gorm:"column:en"`
 		Name string `gorm:"column:name"`
 	}
-	err := s.db.WithContext(ctx).Table("type").
+	err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).
 		Select("id", "en", "name").
 		Where("mid = ? AND status = ? AND pid = ?", 1, 1, 0).
 		Order("sort ASC").Order("id ASC").Find(&rows).Error
@@ -177,7 +178,7 @@ func (s *Service) topVodTypes(ctx context.Context) ([]RankType, error) {
 }
 
 func (s *Service) rankVods(ctx context.Context, typeID int64, order string, num int) ([]RankItem, error) {
-	q := s.db.WithContext(ctx).Table("vod").Where("status = ? AND recycled_at IS NULL", 1)
+	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).Where("status = ? AND recycled_at IS NULL", 1)
 	if typeID > 0 {
 		q = q.Where("(type_id = ? OR type_id_1 = ?)", typeID, typeID)
 	}
@@ -210,7 +211,7 @@ func (s *Service) categoryTree(ctx context.Context) ([]TypeNode, error) {
 		En   string `gorm:"column:en"`
 		Name string `gorm:"column:name"`
 	}
-	if err := s.db.WithContext(ctx).Table("type").Select("id", "pid", "en", "name").Where("status = ?", 1).Order("sort ASC").Order("id ASC").Find(&rows).Error; err != nil {
+	if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("id", "pid", "en", "name").Where("status = ?", 1).Order("sort ASC").Order("id ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	byPid := map[uint16][]TypeNode{}

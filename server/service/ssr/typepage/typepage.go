@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"gorm.io/gorm"
 )
 
@@ -117,7 +118,7 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 		En   string `gorm:"column:en"`
 		Name string `gorm:"column:name"`
 	}
-	if err := s.db.WithContext(ctx).Table("type").Select("id", "pid", "mid", "en", "name").Where("status = ? AND LOWER(en) = ?", 1, en).First(&t).Error; err != nil {
+	if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("id", "pid", "mid", "en", "name").Where("status = ? AND LOWER(en) = ?", 1, en).First(&t).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return TypeData{}, ErrNotFound
 		}
@@ -128,7 +129,7 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 		var parent struct {
 			Status uint8 `gorm:"column:status"`
 		}
-		if err := s.db.WithContext(ctx).Table("type").Select("status").Where("id = ?", t.Pid).First(&parent).Error; err == nil && parent.Status != 1 {
+		if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("status").Where("id = ?", t.Pid).First(&parent).Error; err == nil && parent.Status != 1 {
 			return TypeData{}, ErrNotFound
 		}
 	}
@@ -143,7 +144,7 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 			En   string `gorm:"column:en"`
 			Name string `gorm:"column:name"`
 		}
-		if err := s.db.WithContext(ctx).Table("type").Select("id", "en", "name").Where("id = ?", t.Pid).First(&p).Error; err == nil {
+		if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("id", "en", "name").Where("id = ?", t.Pid).First(&p).Error; err == nil {
 			parentRef = &TypeRef{ID: int64(p.ID), En: p.En, Name: p.Name}
 		}
 	}
@@ -154,7 +155,7 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 		En   string `gorm:"column:en"`
 		Name string `gorm:"column:name"`
 	}
-	if err := s.db.WithContext(ctx).Table("type").Select("id", "en", "name").Where("mid = ? AND pid = ? AND status = ?", t.Mid, t.ID, 1).Order("sort ASC").Order("id ASC").Find(&kids).Error; err != nil {
+	if err := visibility.Exclude(s.db.WithContext(ctx).Table("type"), "id", visibility.From(ctx).PublicIDs()).Select("id", "en", "name").Where("mid = ? AND pid = ? AND status = ?", t.Mid, t.ID, 1).Order("sort ASC").Order("id ASC").Find(&kids).Error; err != nil {
 		return TypeData{}, err
 	}
 	for _, k := range kids {
@@ -162,7 +163,7 @@ func (s *Service) Page(ctx context.Context, en, lang string, page, perPage int) 
 	}
 
 	// content list (vod in this type or type_id_1).
-	q := s.db.WithContext(ctx).Table("vod").
+	q := visibility.Exclude(s.db.WithContext(ctx).Table("vod"), "type_id", visibility.From(ctx).PublicIDs()).
 		Where("status = ? AND recycled_at IS NULL AND (type_id = ? OR type_id_1 = ?)", 1, t.ID, t.ID)
 	var total int64
 	if err := q.Count(&total).Error; err != nil {

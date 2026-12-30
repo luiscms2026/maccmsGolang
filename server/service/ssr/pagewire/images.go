@@ -39,10 +39,15 @@ func uploadPrefix() string {
 func projectImages(r imageurl.Resolver, data *resolve.PageData, t *metadata.Theme) {
 	t.Item.Pic = r.Image(t.Item.Pic)
 	t.Canonical = r.Prefix(t.Canonical) // social copy only, not the layout canonical
+	if data.Arts != nil {
+		for index := range data.Arts.Hot {
+			data.Arts.Hot[index].Pic = r.Image(data.Arts.Hot[index].Pic)
+		}
+	}
 	for i := range data.Items {
 		data.Items[i].Pic = r.Image(data.Items[i].Pic)
 	}
-	if t.Item.Kind == "vod" && t.Item.ID > 0 {
+	if t.Item.ID > 0 && data.Actors == nil {
 		data.Cover = t.Item.Pic
 		data.BodyHTML = r.Content(t.Item.Content)
 		t.Item.Content = data.BodyHTML

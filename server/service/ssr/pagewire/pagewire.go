@@ -21,6 +21,7 @@
 package pagewire
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -118,7 +119,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		snapshot: snapshot,
 	}
 	accessSvc, groupsSvc, defs := actorwire.NewAccessService(db)
-	var content resolve.ContentResolver = &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc}
+
 	var memberAuth *auth.Service
 	if valkey != nil {
 		memberAuth = auth.New(auth.NewGormStore(db), auth.NewTokenStoreAdapter(tokens.NewValkeyStoreFromRedis(valkey, prefix)), nil, auth.Deps{})
@@ -134,7 +135,8 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	}
 	actorPolicy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
 	actorResolver, urls := newActorResolver(db, valkey, prefix, snapshot, cfg, actorPolicy)
-	content = &compositeContentResolver{actor: actorResolver, fallback: content}
+	content := &contentResolver{db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc, urls: urls, actor: actorResolver}
+	content.initPages(snapshot, cfg, groupsSvc, defs, valkey, prefix)
 
 	policy := cachepolicy.New(snapshot.PageCache)
 
@@ -145,7 +147,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		// (the same storage.ObjectStore the themedesign.Service writes through).
 		Pages:     resolve.HomePageTree{},
 		Published: resolve.NewPublishedChromeReader(objectStore),
-	}).WithCustomRoute(actorCustomRoute(urls)).WithVisibility(func(ctx context.Context, req resolve.Request) (*visibility.Scope, error) {
+	}).WithRoutes(publicRoute(urls)).WithVisibility(func(ctx context.Context, req resolve.Request) (*visibility.Scope, error) {
 		id, err := identity(ctx, req.MemberToken)
 		if err != nil {
 			return nil, err
@@ -220,19 +222,31 @@ func (s *siteResolver) Resolve(ctx context.Context, host string) (*resolve.Site,
 		Domain:      dc.Domain,
 		Published:   true,
 		Template:    s.snapshot.TemplateActive,
+		HTMLDir:     s.snapshot.TemplateHTMLDir,
+		AdsDir:      s.snapshot.AdsDir,
 		DefaultLang: s.snapshot.DefaultLang,
 		Langs:       s.snapshot.Langs,
 	}
+	mobile := s.snapshot.MobileActive
 	if dc.SiteID != nil {
 		row, err := s.sites.FindSite(ctx, *dc.SiteID)
 		if err != nil {
 			return nil, err
 		}
-		if row != nil {
+		if row == nil {
+			site.Published = false
+		} else {
+			site.Template = cmp.Or(row.TemplateDir, site.Template)
+			mobile = cmp.Or(row.MobTemplateDir, mobile)
+			site.HTMLDir = cmp.Or(row.HTMLDir, site.HTMLDir)
+			site.AdsDir = cmp.Or(row.AdsDir, site.AdsDir)
 			site.Published = row.Status == 1
 			site.Keywords = row.Keywords
 			site.Description = row.Description
 		}
+	}
+	if dc.IsMobile {
+		site.Template = cmp.Or(mobile, site.Template)
 	}
 	return site, nil
 }
@@ -251,29 +265,29 @@ func (s snapshotSource) SiteURL(context.Context) (string, error) {
 // detail whose row is absent (or not published) is a miss with no page, which
 // the resolve service turns into a 404.
 type contentResolver struct {
+	publicPages
+	urls     *urlrule.Service
+	actor    resolve.ContentResolver
 	access   *access.Service
 	db       *gorm.DB
 	siteName string
 	pageSize int
 }
 
-// Resolve implements resolve.ContentResolver for the home route and the vod
-// detail route. Every other detail kind has no content adapter yet and
-// resolves to a miss with no page (404), never fabricated data.
-func (c *contentResolver) Resolve(ctx context.Context, _ *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
+func (c *contentResolver) Resolve(ctx context.Context, site *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
 	switch r.Kind {
 	case resolve.RouteHome:
-		return c.home(ctx, req)
-	case "vod":
-		return c.vodDetail(ctx, r.ID)
+		return c.home(ctx, site, r, req)
+	case "actor":
+		return c.actor.Resolve(ctx, site, r, req)
 	default:
-		return resolve.Result{Kind: resolve.KindMiss}, nil
+		return c.public(ctx, site, r, req)
 	}
 }
 
 // home reads the published vod list (status=1, not recycled) and returns the
 // real home page model with pager links derived from the request page number.
-func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolve.Result, error) {
+func (c *contentResolver) home(ctx context.Context, site *resolve.Site, route resolve.Route, req resolve.Request) (resolve.Result, error) {
 	page := pageFromQuery(req)
 	var rows []struct {
 		ID   uint32 `gorm:"column:id"`
@@ -297,14 +311,18 @@ func (c *contentResolver) home(ctx context.Context, req resolve.Request) (resolv
 	}
 	items := make([]resolve.PageItem, 0, len(rows))
 	for _, r := range rows {
+		link, err := c.urls.Build(ctx, urlrule.KindVod, urlrule.Params{"id": int64(r.ID)})
+		if err != nil {
+			return resolve.Result{}, err
+		}
 		items = append(items, resolve.PageItem{
-			Title: r.Name,
-			Pic:   r.Pic,
-			URL:   "/vod/" + strconv.FormatUint(uint64(r.ID), 10) + ".html",
+			ID: int64(r.ID), Title: r.Name,
+			Pic: r.Pic,
+			URL: langPrefix(site, route) + link,
 		})
 	}
 	p := &resolve.Page{
-		Template:    "page.html",
+		Template:    site.Template + "/index",
 		Title:       c.siteName,
 		Description: "",
 		Data:        resolve.PageData{Items: items},
@@ -370,7 +388,7 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 		}
 	}
 	p := &resolve.Page{
-		Template:    "page.html",
+		Template:    "vod_detail",
 		Title:       v.Name,
 		Description: v.Blurb,
 		Data:        resolve.PageData{},
@@ -501,21 +519,6 @@ func (r redisVersionStore) Incr(ctx context.Context, key string) (int64, error) 
 	return r.client.Incr(ctx, key).Result()
 }
 
-// compositeContentResolver dispatches by route kind: actor routes go to the
-// actor resolver, everything else to the home/vod fallback.
-type compositeContentResolver struct {
-	actor    resolve.ContentResolver
-	fallback resolve.ContentResolver
-}
-
-// Resolve implements resolve.ContentResolver.
-func (c *compositeContentResolver) Resolve(ctx context.Context, site *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
-	if r.Kind == "actor" {
-		return c.actor.Resolve(ctx, site, r, req)
-	}
-	return c.fallback.Resolve(ctx, site, r, req)
-}
-
 // memberTokenSource extracts the member bearer token from the resolve request.
 func memberTokenSource(req resolve.Request) string { return req.MemberToken }
 
@@ -548,39 +551,6 @@ func newActorResolver(db *gorm.DB, valkey redis.UniversalClient, prefix string, 
 		ActorKey:     seoKey,
 		ActorDes:     seoDes,
 	}), urls
-}
-
-// actorCustomRoute reverse-resolves a custom url_rule.actor template path (v11
-// Route::miss → UrlRuleDispatch::parseAny) into an actor detail Route. It only
-// matches the actor kind (MOD01); other custom-template kinds remain 404 until
-// their resolvers wire their own hook.
-func actorCustomRoute(urls *urlrule.Service) func(ctx context.Context, path string) (resolve.Route, bool, error) {
-	if urls == nil {
-		return nil
-	}
-	return func(ctx context.Context, path string) (resolve.Route, bool, error) {
-		res, err := urls.Parse(ctx, path)
-		if err != nil || res.Kind != urlrule.KindActor {
-			return resolve.Route{}, false, nil
-		}
-		raw, ok := res.Params["id"]
-		if !ok {
-			return resolve.Route{}, false, nil
-		}
-		var idStr string
-		switch v := raw.(type) {
-		case int64:
-			idStr = strconv.FormatInt(v, 10)
-		case string:
-			idStr = v
-		default:
-			return resolve.Route{}, false, nil
-		}
-		if idStr == "" {
-			return resolve.Route{}, false, nil
-		}
-		return resolve.Route{Kind: "actor", ID: idStr}, true, nil
-	}
 }
 
 // loadActorSeo reads the v11 `seo` scope's actor index SEO fields from the

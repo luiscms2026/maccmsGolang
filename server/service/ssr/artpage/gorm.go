@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
 	"gorm.io/gorm"
 )
@@ -36,7 +37,7 @@ var orderColumns = map[string]string{
 // queryList runs the filtered article list: visibility + whitelisted filters +
 // order + pagination.
 func (s *Service) queryList(ctx context.Context, lq listQuery, hiddenTypeIDs []int32) ([]artRow, int64, error) {
-	q := s.db.WithContext(ctx).Table("art").
+	q := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("art"), "type_id").
 		Where("status = ? AND recycled_at IS NULL", 1)
 	q = applyArtFilters(q, lq, hiddenTypeIDs)
 
@@ -232,7 +233,7 @@ func (s *Service) prevNext(ctx context.Context, id uint32, typeID uint16, lang s
 	var prev, next *navRow
 
 	var p navRow
-	err := s.db.WithContext(ctx).Table("art").
+	err := visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("art"), "type_id").
 		Select("id", "name").
 		Where("status = ? AND recycled_at IS NULL AND type_id = ? AND id < ?", 1, typeID, id).
 		Order("id DESC").First(&p).Error
@@ -243,7 +244,7 @@ func (s *Service) prevNext(ctx context.Context, id uint32, typeID uint16, lang s
 	}
 
 	var n navRow
-	err = s.db.WithContext(ctx).Table("art").
+	err = visibility.From(ctx).ExcludeDisabled(s.db.WithContext(ctx).Table("art"), "type_id").
 		Select("id", "name").
 		Where("status = ? AND recycled_at IS NULL AND type_id = ? AND id > ?", 1, typeID, id).
 		Order("id ASC").First(&n).Error
