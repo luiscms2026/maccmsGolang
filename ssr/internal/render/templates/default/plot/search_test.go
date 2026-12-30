@@ -247,3 +247,21 @@ func TestRenderSearchCanonicalPaged(t *testing.T) {
 		t.Errorf("expected exactly 1 canonical link, got %d:\n%s", n, two)
 	}
 }
+
+// TestRenderSearchAlternates locks the hreflang alternates on the search page.
+func TestRenderSearchAlternates(t *testing.T) {
+	got := renderSearch(t, Page{
+		SiteName: "默认站",
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/plot/search?wd=x"},
+			{Lang: "en", Href: "https://example.test/en/plot/search?wd=x"},
+		},
+	})
+
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/plot/search?wd=x">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/plot/search?wd=x">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+}

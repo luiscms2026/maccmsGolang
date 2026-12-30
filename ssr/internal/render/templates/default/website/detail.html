@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .MetaDescription}}<meta name="description" content="{{.MetaDescription}}">{{end}}
+{{if .MetaKeywords}}<meta name="keywords" content="{{.MetaKeywords}}">{{end}}
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+</head>
+<body class="website-detail-body" data-detail-id="{{.Website.ID}}">
+<main class="site-main">
+
+{{if .HasError}}
+<div class="member-wrap"><div class="container">
+<div class="no-data mac-website-detail__error" role="alert">
+  <div class="nodata-img"></div>
+  <p class="nodata-txt">{{.Error}}</p>
+</div>
+</div></div>
+{{else}}
+
+<nav class="breadcrumb" aria-label="面包屑">
+  <ul class="bread-crumbs">
+    <li class="home"><a href="/">首页</a></li>
+    <li><a href="/website">网址导航</a></li>
+    <li>{{.Website.Name}}</li>
+  </ul>
+</nav>
+
+<div class="hot_banner">
+  <div class="detail_list_box">
+    <div class="detail_list">
+      <div class="content_box clearfix">
+        <div class="content_thumb fl">
+          {{if .Website.Logo}}<img src="{{.Website.Logo}}" alt="{{.Website.Name}}" loading="lazy">{{end}}
+        </div>
+        <div class="content_detail content_top fl">
+          <div class="pannel_head clearfix">
+            <h2 class="title">{{.Website.Name}}</h2>
+          </div>
+        </div>
+        <div class="content_detail content_min fl">
+          <ul>
+            {{if .Website.MetaLine}}<li class="data">{{.Website.MetaLine}}</li>{{end}}
+            {{if .Website.Hits}}<li class="data">浏览 {{.Website.Hits}}</li>{{end}}
+          </ul>
+        </div>
+        {{if .Website.HasJumpURL}}
+        <div class="content_detail content_min content_btn fl">
+          <div class="playbtn">
+            <a class="btn" href="{{.Website.JumpURL}}" target="_blank" rel="noopener nofollow">访问网站</a>
+          </div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="member-wrap">
+  <div class="container">
+    <div class="left_row">
+
+      {{if .Website.HasTags}}
+      <div class="pannel clearfix">
+        <div class="pannel_head clearfix">
+          <h3 class="title">标签</h3>
+        </div>
+        <div class="content_box">
+          <div class="tag_wall">
+            {{range .Website.Tags}}<span class="tag_item">{{.}}</span>{{end}}
+          </div>
+        </div>
+      </div>
+      {{end}}
+
+      {{if .Website.HasContent}}
+      <div class="pannel clearfix">
+        <div class="pannel_head clearfix">
+          <h3 class="title">站点介绍</h3>
+        </div>
+        <div class="content_box">
+          <div class="content_desc context clearfix">
+            <span>{{.Website.Content}}</span>
+          </div>
+        </div>
+      </div>
+      {{end}}
+
+      {{if .Website.HasScreenshots}}
+      <div class="pannel clearfix">
+        <div class="pannel_head clearfix">
+          <h3 class="title">网站快照</h3>
+        </div>
+        <div class="content_box">
+          <div class="vodlist_sh">
+            {{range .Website.PicScreenshot}}
+            <div class="vodlist_item">
+              <div class="vodlist_thumb">
+                <img src="{{.}}" alt="{{$.Website.Name}} 截图" loading="lazy">
+              </div>
+            </div>
+            {{end}}
+          </div>
+        </div>
+      </div>
+      {{end}}
+
+    </div>
+  </div>
+</div>
+
+<span style="display:none" class="mac_hits hits" data-mid="11" data-id="{{.Website.ID}}" data-type="hits"></span>
+<span style="display:none" class="mac_hits hits_day" data-mid="11" data-id="{{.Website.ID}}" data-type="hits_day"></span>
+<span style="display:none" class="mac_hits hits_week" data-mid="11" data-id="{{.Website.ID}}" data-type="hits_week"></span>
+<span style="display:none" class="mac_hits hits_month" data-mid="11" data-id="{{.Website.ID}}" data-type="hits_month"></span>
+{{end}}
+</main>
+</body>
+</html>

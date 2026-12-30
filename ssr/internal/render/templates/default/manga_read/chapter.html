@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Keywords}}<meta name="keywords" content="{{.Keywords}}">{{end}}
+<meta name="description" content="{{.MetaDescription}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="page-manga-play">
+{{if .HasError}}
+<div class="manga-reader-error" role="alert">
+  <div class="no-data">
+    <div class="nodata-img"></div>
+    <p class="nodata-txt">{{.Error}}</p>
+  </div>
+</div>
+{{else}}
+<div id="manga_play_page">
+  <header class="manga-reader-top">
+    <a class="back" href="{{.MangaDetailURL}}" title="返回详情" data-title="art_read_back_detail" id="mangaBackBtn">
+      <i class="iconfont">&#xe625;</i>
+    </a>
+    <div class="title-wrap">
+      <div class="title">{{.Chapter.Name}}</div>
+      <div class="ep">{{.Manga.Name}} <span data-lang="ui_6326051add">· 共</span>{{.EpTotal}}<span data-lang="ui_65abb08852">话</span></div>
+    </div>
+    <a class="share-btn open-share" href="#" title="分享" data-title="string_vod_share" data-share-mid="12" data-share-rid="{{.Manga.ID}}" role="button">
+      <i class="iconfont">&#xe615;</i>
+    </a>
+  </header>
+
+  <aside class="manga-catalog" id="mangaCatalog" aria-hidden="true">
+    <div class="manga-catalog-mask" data-close="1"></div>
+    <div class="manga-catalog-panel" role="dialog" aria-modal="true" aria-label="目录" data-aria-label="art_read_toc">
+      <div class="manga-catalog-header">
+        <div class="manga-catalog-title">
+          <div class="t1"><span data-lang="art_read_toc">目录</span></div>
+          <div class="t2">{{.Manga.Name}} <span data-lang="ui_6326051add">· 共</span>{{.EpTotal}}<span data-lang="ui_65abb08852">话</span></div>
+        </div>
+        <button type="button" class="manga-catalog-close" data-close="1" aria-label="关闭" data-aria-label="string_close">×</button>
+      </div>
+      <div class="manga-catalog-list">
+        {{range $ch := .CatalogChapters}}
+        <a class="manga-catalog-item{{if $.IsActiveChapter $ch}} active{{end}}" href="{{$.CatalogChapterURL $ch}}">
+          <span class="c-no">{{$ch.Nid}}</span>
+          <span class="c-title">{{$ch.Name}}</span>
+          {{if $.IsActiveChapter $ch}}<span data-lang="string_now" class="c-now">当前</span>{{end}}
+        </a>
+        {{end}}
+      </div>
+    </div>
+  </aside>
+
+  <div class="manga-reader-body">
+    <div class="manga-reader-inner">
+      {{if .Chapter.Restricted}}
+      <div class="manga-popedom-gate">
+        <div class="popedom-upgrade-gate" data-need-points="{{.GatePoints}}" data-buy-enabled="{{if .HasBuy}}1{{else}}0{{end}}" data-unlock-mid="manga" data-unlock-dimension="view" data-unlock-id="{{.Manga.ID}}" data-unlock-sid="{{.Chapter.Sid}}" data-unlock-nid="{{.Chapter.Nid}}">
+          <div class="popedom-upgrade-gate-inner player_popeom">
+            <div class="popedom-upgrade-gate__icon" aria-hidden="true">
+              <img class="popedom-upgrade-gate__icon-img popedom-upgrade-gate__icon-img--light" src="/theme/default/images/home/popedom-upgrade@2x.png" alt="" width="88" height="88" decoding="async" />
+              <img class="popedom-upgrade-gate__icon-img popedom-upgrade-gate__icon-img--dark" src="/theme/default/images/home/popedom-upgrade@2x-balck.png" alt="" width="88" height="88" decoding="async" />
+            </div>
+            <p data-lang="ui_2a94f39fce" class="popedom-upgrade-title">这部分内容需要会员才能观看哦～</p>
+            <p data-lang="ui_03c15ccbd2" class="popedom-upgrade-subtitle">开通会员即可畅享全部精彩内容，感谢您的支持</p>
+            <div class="popedom-upgrade-hints">
+              {{if .HasBuy}}
+              <p class="popedom-upgrade-hint-line"><span data-lang="ui_690d4677b9">可选选择金币单次购买（</span>{{.GatePoints}}<span data-lang="ui_903f2a1a00">金币）</span></p>
+              <p data-lang="ui_32c10178c3" class="popedom-upgrade-hint-line">或升级会员畅看全站内容</p>
+              {{else}}
+              <p data-lang="ui_2f5fde1f7c" class="popedom-upgrade-hint-line">本内容需会员观看，请升级会员后即可观看</p>
+              {{end}}
+            </div>
+            <div class="popedom-upgrade-actions">
+              {{if .HasBuy}}
+              <a class="qrgm js-popedom-buy-btn" href="/user/index" data-lang="play_qrgm" data-points="{{.GatePoints}}">确认购买</a>
+              {{end}}
+              <a class="mscz js-popedom-upgrade-btn" href="/user/upgrade" data-lang="user_upgrade">升级会员</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      {{else if .HasPages}}
+        {{range $i, $p := .Chapter.Pages}}
+        <div class="manga-page">
+          <img class="lazyload" src="{{$.LazySrc}}" data-original="{{$p}}" alt="{{$.Chapter.Name}} 第 {{$.PageN $i}} 页" data-alt="manga_page_alt" data-lang-vars="{{$.PageAltJSON ($.PageN $i)}}">
+        </div>
+        {{end}}
+      {{else}}
+      <div class="manga-empty-tip"><span data-lang="manga_empty_tip">本话暂无图片</span></div>
+      {{end}}
+    </div>
+  </div>
+
+  <nav class="manga-reader-bar">
+    <a class="bar-item" href="{{.MangaDetailURL}}">
+      <i class="iconfont icon">&#xe62f;</i>
+      <span data-lang="art_read_detail">详情</span>
+    </a>
+    {{if .HasPrev}}
+    <a class="bar-item primary" href="{{.PrevURL}}">
+      <span class="circle"><i class="iconfont">&#xe626;</i></span>
+      <span data-lang="art_read_prev_chapter">上一章</span>
+    </a>
+    {{else}}
+    <span class="bar-item primary disabled">
+      <span class="circle"><i class="iconfont">&#xe626;</i></span>
+      <span data-lang="art_read_prev_chapter">上一章</span>
+    </span>
+    {{end}}
+    {{if .HasNext}}
+    <a class="bar-item primary" href="{{.NextURL}}">
+      <span class="circle"><i class="iconfont">&#xe62c;</i></span>
+      <span data-lang="art_read_next_chapter">下一章</span>
+    </a>
+    {{else}}
+    <span class="bar-item primary disabled">
+      <span class="circle"><i class="iconfont">&#xe62c;</i></span>
+      <span data-lang="art_read_next_chapter">下一章</span>
+    </span>
+    {{end}}
+    <a class="bar-item" href="#" data-id="{{.Manga.ID}}" data-type="manga" role="button">
+      <i class="iconfont icon">&#xe629;</i>
+      <span data-lang="string_fav">收藏</span>
+    </a>
+    <span class="bar-item" id="catalogToggleBar" role="button" tabindex="0" title="目录" data-title="art_read_toc">
+      <i class="icon manga-toc-ico" aria-hidden="true"></i>
+      <span data-lang="art_read_toc">目录</span>
+    </span>
+  </nav>
+</div>
+
+<span style="display:none" class="mac_ulog_set" data-type="4" data-mid="12" data-id="{{.Manga.ID}}"
+    data-sid="{{.Chapter.Sid}}" data-nid="{{.Chapter.Nid}}"></span>
+<span hidden class="mac_guest_history" data-mid="12" data-name="{{.Manga.Name}}" data-pic="{{.Manga.Pic}}" data-part="{{.Chapter.Name}}"></span>
+<span style="display:none" class="mac_hits hits" data-mid="12" data-id="{{.Manga.ID}}" data-type="hits"></span>
+<span style="display:none" class="mac_hits hits_day" data-mid="12" data-id="{{.Manga.ID}}" data-type="hits_day"></span>
+<span style="display:none" class="mac_hits hits_week" data-mid="12" data-id="{{.Manga.ID}}" data-type="hits_week"></span>
+<span style="display:none" class="mac_hits hits_month" data-mid="12" data-id="{{.Manga.ID}}" data-type="hits_month"></span>
+{{end}}
+</body>
+</html>

@@ -62,6 +62,8 @@ type DetailPage struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Vod is the vod entity rendered on the detail page.
 	Vod Vod `json:"vod"`
@@ -69,6 +71,12 @@ type DetailPage struct {
 	// Actors is the 演员表 cast list (with pics and links), distinct from
 	// Vod.Persons.Actor which holds the 主演 name list.
 	Actors []Actor `json:"actors,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // TitleOr returns the resolved document title, falling back to the vod name

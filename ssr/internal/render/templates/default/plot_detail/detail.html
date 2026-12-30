@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}"{{if .HasLangRouted}} data-lang-routed="1"{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.TitleOr}}</title>
+<meta name="keywords" content="{{.KeywordsOr}}">
+<meta name="description" content="{{.MetaDescription}}">
+{{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body>
+<main class="site-main">
+<div class="member-wrap">
+  <div class="container">
+    <div class="row">
+      <div class="pannel clearfix">
+        <div class="pannel_head clearfix"><h2 class="title"><a href="{{.HeadingHref}}">{{.Vod.Name}}</a> <span data-lang="vod_plot">分集剧情</span></h2></div>
+        <ul class="plot-list">
+          {{range .Vod.Plots}}
+          <li class="plot-item"><h3>{{if .HasName}}{{.Name}}{{else}}<span data-lang="string_episode_n" data-lang-vars="{{.NIDVars}}">第{{.NID}}集</span>{{end}}</h3><div class="plot-detail">{{.DetailHTML}}</div></li>
+          {{else}}
+          <li data-lang="ui_1733dfc380" class="no-data">暂无分集剧情~~</li>
+          {{end}}
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+</main>
+</body>
+</html>

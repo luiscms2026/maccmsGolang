@@ -342,3 +342,17 @@ func TestShowPageJSONContractWithError(t *testing.T) {
 		t.Errorf("error field round-trip mismatch: %q", back.Error)
 	}
 }
+
+// TestRenderShowAlternates locks the hreflang alternates on the show page.
+func TestRenderShowAlternates(t *testing.T) {
+	got := render(t, ShowPage{
+		Title:      "电影",
+		Alternates: []Alternate{{Lang: "zh-Hans", Href: "https://example.test/vod/show"}, {Lang: "en", Href: "https://example.test/en/vod/show"}},
+	})
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/vod/show">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/vod/show">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+}

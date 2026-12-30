@@ -8,6 +8,7 @@
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 </head>
 <body class="page-art-channel">
 <div class="site-head-wrap">

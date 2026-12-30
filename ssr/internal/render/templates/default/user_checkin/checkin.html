@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocumentTitle}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="mac-checkin-wrap user-checkin-page">
+<div class="member-wrap member-wrap-bg" id="mac-user-checkin-root"
+  data-url-get-sign-info="/api/sign/info"
+  data-url-daily-sign="/api/sign/checkin"
+  data-url-login="/user/login"
+  data-coin-img="/theme/default/images/recharge/recharge-coin.png"
+  data-check-ico="/theme/default/images/checkin/milestone-check.png">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        {{if .IsSignedIn}}<li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>{{end}}
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav uc-checkin-mnav">
+        <a href="/user/index" class="btn-left" aria-label="返回" data-aria-label="auth_back"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title" data-lang="user_checkin_page_title">每日签到</span>
+      </div>
+      <div class="co-right co-right-bg co-hi user-checkin checkin-page">
+        <div class="uc-checkin-sheet">
+          <div class="uc-checkin-hero-card">
+            <div class="uc-hero__user" id="mac-user-checkin-hero" data-default-avatar="/theme/default/images/member/touxiang.png">
+              <span class="uc-hero__avatar-wrap">
+                <span class="mac-avatar mac-avatar--md mac-avatar--checkin">
+                  <img class="mac-avatar__img uc-hero__avatar" src="{{.HeroPortrait}}" width="56" height="56" decoding="async" alt="" onerror="this.onerror=null;this.src='/theme/default/images/member/touxiang.png'" />
+                </span>
+              </span>
+              <div class="uc-hero__stats">
+                <p class="uc-hero__label" data-lang="user_checkin_total_label">累计领取金币</p>
+                <p class="uc-hero__value">
+                  <img class="uc-hero__coin-ico" src="/theme/default/images/recharge/recharge-coin.png" width="22" height="22" alt="" decoding="async" />
+                  <span class="uc-hero__num">{{.HeroPoints}}</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="uc-checkin-card uc-checkin-card--main">
+            <section class="uc-streak" data-mac-checkin-section-aria="user_checkin_streak_section">
+              <p class="uc-streak__line">
+                <span class="uc-streak__ico" aria-hidden="true">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false"><path d="M7.5 3v2M16.5 3v2M4 9.5h16M6 5h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2z" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="uc-streak__line-text">
+                  <span data-lang="user_checkin_streak_before">已连续签到</span>
+                  <strong class="uc-streak__num" id="mac-checkin-serial">{{.SerialDays}}</strong>
+                  <span data-lang="user_checkin_streak_after">天</span>
+                </span>
+              </p>
+              <p class="uc-streak__hint" id="mac-checkin-next-hint">
+                {{if .NextMilestone}}
+                <span data-lang="ui_93b9c3d15f">再连续签到</span><span class="uc-streak__hint-num">{{.NextGap}}</span><span data-lang="ui_abd58cdde6">天可领取</span><span class="uc-streak__hint-num">{{.NextMilestone.Points}}</span><span data-lang="ui_35cef38bbf">个金币</span>
+                {{end}}
+              </p>
+            </section>
+
+            <section class="uc-milestones" data-mac-checkin-section-aria="user_checkin_milestones_section">
+              <p class="uc-milestones__guest-msg" id="mac-checkin-milestones-guest" data-lang="user_checkin_milestones_login"{{if .IsSignedIn}} hidden{{end}}>登录后查看签到里程碑</p>
+              <div class="uc-milestones__grid" id="mac-checkin-milestones-root"{{if not .HasMilestones}} hidden{{end}}>
+                {{range $band := .MilestoneBands}}
+                <div class="uc-milestones__band">
+                  {{range $m := $band}}
+                  <div class="uc-mile uc-mile--status-{{$m.Status}}" data-milestone-id="{{$m.ID}}"{{if eq $m.Status 2}} aria-label="{{$m.Name}} 已领取" data-aria-label="user_checkin_claimed_of" data-lang-vars="{{$m.LangVars}}"{{end}}>
+                    <div class="uc-mile__points">+{{$m.Points}}</div>
+                    {{if eq $m.Status 2}}
+                    <div class="uc-mile__media uc-mile__media--check"><img class="uc-mile__check" src="/theme/default/images/checkin/milestone-check.png" width="28" height="28" loading="lazy" decoding="async" alt="" aria-hidden="true" /></div>
+                    {{else}}
+                    <div class="uc-mile__media"><img class="uc-mile__coin" src="/theme/default/images/recharge/recharge-coin.png" width="56" height="40" loading="lazy" decoding="async" alt="" /></div>
+                    {{end}}
+                    <div class="uc-mile__caption">{{if $m.CaptionSplits}}{{$m.CaptionBefore}}<span class="uc-mile__caption-num">{{$m.Days}}</span>{{$m.CaptionAfter}}{{else}}{{$m.Name}}{{end}}</div>
+                    {{if eq $m.Status 1}}
+                    <div class="uc-mile__actions"><button type="button" class="uc-mile__claim" data-milestone-id="{{$m.ID}}" data-lang="user_checkin_milestone_claim">领取</button></div>
+                    {{else if eq $m.Status 2}}
+                    <div class="uc-mile__actions"><span class="uc-mile__claimed-label" data-lang="user_checkin_milestone_claimed">已领取</span></div>
+                    {{end}}
+                  </div>
+                  {{end}}
+                </div>
+                {{end}}
+              </div>
+            </section>
+
+            <div class="uc-cta-wrap" id="mac-checkin-cta-wrap">
+              {{if .IsSignedIn}}
+              <button type="button" id="mac-checkin-cta-btn" class="uc-cta {{if .SignedToday}}uc-cta--done{{else}}uc-cta--guest{{end}}"{{if .SignedToday}} disabled{{end}} data-lang="{{if .SignedToday}}ui_8a99351a34{{else}}user_checkin_btn_sign{{end}}">{{if .SignedToday}}今日已签到{{else}}今日签到{{end}}</button>
+              {{else}}
+              <a class="uc-cta uc-cta--guest" href="javascript:;" id="mac-checkin-cta-login" role="button" data-url-login="/user/login" data-lang="user_checkin_btn_guest">登录后签到</a>
+              {{end}}
+            </div>
+          </div>
+
+          <section class="uc-rules" aria-labelledby="uc-rules-h">
+            <h2 class="uc-rules__title" id="uc-rules-h" data-lang="user_checkin_rules_title">签到规则</h2>
+            <ol class="uc-rules__list" id="mac-checkin-rules-list">
+              {{if .IsSignedIn}}
+              <li><span data-lang="ui_319efd55a9">每日签到自动获得</span> {{.CheckinPoints}} <span data-lang="ui_dc0bb28bf7">个金币；连续签到可领取对应阶梯奖励。</span></li>
+              {{else}}
+              <li data-lang="user_checkin_rule_guest_daily">每日签到可获得金币；连续签到可领取对应阶梯奖励。</li>
+              {{end}}
+              <li data-lang="user_checkin_rule_2">若中断签到，连续天数将重新计算。</li>
+              {{if gt .MaxMilestoneDays 0}}
+              <li><span data-lang="ui_7b02185dcc">一个周期为</span> {{.MaxMilestoneDays}} <span data-lang="ui_f074145fd7">天，第</span> {{.CycleResetDay}} <span data-lang="ui_2aa8c34257">天起从第 1 天重新计数。</span></li>
+              {{end}}
+              <li data-lang="user_checkin_rule_4">本活动解释权归平台所有。</li>
+            </ol>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -89,6 +89,8 @@ type DetailPage struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates are the hreflang alternate links (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Art is the article entity rendered on the detail page.
 	Art Art `json:"art"`
@@ -99,6 +101,26 @@ type DetailPage struct {
 	// Next is the next sibling article (v11 art_prevnext.next); nil when there
 	// is no next article.
 	Next *Sibling `json:"next,omitempty"`
+
+	// Password is the pending detail-password gate (v11 art/detail_pwd.twig).
+	// When non-nil the page renders the password form (系统提示) instead of the
+	// detail content; nil renders the normal detail page.
+	Password *PasswordGate `json:"password,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
+}
+
+// PasswordGate is the pending detail-password gate data (v11
+// `password.url` / `password.text` from ArtPublicService::detailPassword).
+type PasswordGate struct {
+	// URL is the "获取密码" link (v11 password.url); empty hides the link.
+	URL string `json:"url,omitempty"`
+	// Text is the displayed password (v11 password.text); empty hides it.
+	Text string `json:"text,omitempty"`
 }
 
 // TitleOr returns the resolved document title, falling back to the art name
@@ -124,6 +146,19 @@ func (p DetailPage) MetaDescription() string {
 		return p.Description
 	}
 	return truncateRunes(stripTags(p.Art.Blurb), 150)
+}
+
+// GateTitle returns the pending-password gate document <title> (v11
+// vod_pwd_gate title_notice 系统提示 - {art.name} - {site.name}).
+func (p DetailPage) GateTitle() string {
+	parts := []string{"系统提示"}
+	if p.Art.Name != "" {
+		parts = append(parts, p.Art.Name)
+	}
+	if p.SiteName != "" {
+		parts = append(parts, p.SiteName)
+	}
+	return strings.Join(parts, " - ")
 }
 
 // Art is the article entity rendered on the detail page. It re-declares the
@@ -188,6 +223,13 @@ func (a Art) ReadURL() string {
 // (v11 `'/art/' ~ art.id ~ '/' ~ p.page`).
 func (a Art) ChapterURL(page int) string {
 	return "/art/" + strconv.FormatInt(a.ID, 10) + "/" + strconv.Itoa(page)
+}
+
+// PasswordAction is the detail-password verify endpoint (v11 vod_pwd_gate
+// `_action = '/api/arts/{id}/password'` for dimension=view). The browser POSTs
+// the pwd field here; a no-JS <form> submits it with same-origin cookies.
+func (a Art) PasswordAction() string {
+	return "/api/arts/" + strconv.FormatInt(a.ID, 10) + "/password"
 }
 
 // LatestURL is the 最近更新 link target: the last chapter's read route.

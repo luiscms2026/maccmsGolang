@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="{{.LangOr}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.DocTitle}}</title>
+</head>
+<body class="user-mall-page">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav">
+        <a href="/user/mall" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span class="mb-title">兑换记录</span>
+      </div>
+      <div class="co-right co-right-bg user-mall">
+        <h2 class="user-mall__page-title">兑换记录</h2>
+
+        {{if .HasError}}
+        <div class="no-data user-mall__error" role="alert">
+          <div class="nodata-img"></div>
+          <p class="nodata-txt">{{.Error}}</p>
+        </div>
+        {{else if .HasItems}}
+        <ul class="um-orders-list">
+          {{range .Items}}
+          <li class="um-orders-item">
+            <div class="um-orders-item__top">
+              <span class="um-orders-item__name">{{.GoodsName}}</span>
+              <span class="um-orders-item__status {{.StatusClass}}">{{.StatusLabel}}</span>
+            </div>
+            <div class="um-orders-item__meta">
+              <div>{{.TypeLabel}} · -{{.Points}} 金币</div>
+              {{if .CreatedAt}}<div>{{.CreatedAt}}</div>{{end}}
+              {{if and (eq .GoodsType "card") .Delivery.CardNo}}<div>卡号：{{.Delivery.CardNo}}</div>{{end}}
+              {{if and (eq .GoodsType "card") .Delivery.CardPwd}}<div>密码：{{.Delivery.CardPwd}}</div>{{end}}
+              {{if and (eq .GoodsType "vip") .Delivery.Days}}<div>VIP天数：{{.Delivery.Days}}</div>{{end}}
+              {{if and (eq .GoodsType "download_quota") .Delivery.Quota}}<div>下载额度：{{.Delivery.Quota}}</div>{{end}}
+              {{if .Remarks}}<div>备注：{{.Remarks}}</div>{{end}}
+            </div>
+          </li>
+          {{end}}
+        </ul>
+        {{else}}
+        <div class="user-mall__empty">
+          <div class="no-data"><div class="nodata-img"></div><p class="nodata-txt">暂无内容~~</p></div>
+        </div>
+        {{end}}
+
+        {{if and .HasPager (not .HasError)}}
+        <div class="mac-paging" aria-label="分页">
+          <ul class="page text_center clearfix">
+            <li class="hidden_mb"><a href="{{.PagerURL 1}}"{{if not .HasPrev}} class="btns_disad"{{end}}>首页</a></li>
+            <li><a href="{{.PagerURL .PrevPage}}"{{if not .HasPrev}} class="btns_disad"{{end}}>上一页</a></li>
+            <li><a href="{{.PagerURL .NextPage}}"{{if not .HasNext}} class="btns_disad"{{end}}>下一页</a></li>
+            <li class="hidden_mb"><a href="{{.PagerURL .PageCount}}"{{if not .HasNext}} class="btns_disad"{{end}}>尾页</a></li>
+          </ul>
+          <div class="page_tips hidden_mb">第 {{.CurrentPage}} 页 / 共 {{.PageCount}} 页</div>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

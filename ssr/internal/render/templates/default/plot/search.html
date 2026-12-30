@@ -6,6 +6,7 @@
 <title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
 {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 {{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{.Href}}">{{end}}
 </head>
 <body class="plot-search-body">
 <main class="site-main">

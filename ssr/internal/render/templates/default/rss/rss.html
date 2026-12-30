@@ -1,0 +1,50 @@
+{{if .IsIndex}}
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+    <channel>
+        <title>{{xml .Name}}</title>
+        <language>zh-cn</language>
+        {{if .PubDate}}<pubDate>{{xml .PubDate}}</pubDate>{{end}}
+        <generator>{{xml .Generator}}</generator>
+        <description>{{xml .Description}}</description>
+        <link>{{xml .Base}}</link>
+        {{range .Items}}
+        <item>
+            <title>{{xml .ItemTitle}}</title>
+            <link>{{xml .URL}}</link>
+            <guid>{{xml .URL}}</guid>
+            <description>{{xml .ItemDescription}}</description>
+            {{if .UpdatedAt}}<pubDate>{{xml .UpdatedAt}}</pubDate>{{end}}
+        </item>
+        {{end}}
+    </channel>
+</rss>
+{{else if .IsGoogle}}
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
+    {{range .Items}}
+    <url>
+        <loc>{{xml .URL}}</loc>
+        {{if .Pic}}<image:image><image:loc>{{xml .Pic}}</image:loc></image:image>{{end}}
+        {{if eq .Kind "vod"}}
+        <video:video>
+            <video:title>{{xml .Name}}</video:title>
+            {{if .PlayURL}}<video:content_loc>{{xml .PlayURL}}</video:content_loc>{{end}}
+            {{if .TypeName}}<video:category>{{xml .TypeName}}</video:category>{{end}}
+            <video:view_count>{{.Hits}}</video:view_count>
+            <video:description>{{xml .ItemDescription}}</video:description>
+        </video:video>
+        {{end}}
+    </url>
+    {{end}}
+</urlset>
+{{else}}
+<urlset>
+    {{range .Items}}
+    <url>
+        <loc>{{xml .URL}}</loc>
+        {{if .UpdatedAt}}<lastmod>{{xml .UpdatedAt}}</lastmod>{{end}}
+        <changefreq>always</changefreq>
+        <priority>1.0</priority>
+    </url>
+    {{end}}
+</urlset>
+{{end}}

@@ -457,3 +457,99 @@ func TestArtDetailTemplateName(t *testing.T) {
 		t.Errorf("Lookup(%q) is nil", "detail.html")
 	}
 }
+
+// TestArtDetailAlternates locks the hreflang alternates (v11 page.alternates)
+// rendered as escaped <link rel="alternate"> entries, absent when none are set.
+func TestArtDetailAlternates(t *testing.T) {
+	got := render(t, DetailPage{
+		SiteName: "默认站",
+		Art:      Art{ID: 2, Name: "示例小说"},
+		Alternates: []Alternate{
+			{Lang: "zh-Hans", Href: "https://example.test/art/2.html"},
+			{Lang: "en", Href: "https://example.test/en/art/2.html"},
+		},
+	})
+
+	if !strings.Contains(got, `<link rel="alternate" hreflang="zh-Hans" href="https://example.test/art/2.html">`) {
+		t.Errorf("zh-Hans alternate missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<link rel="alternate" hreflang="en" href="https://example.test/en/art/2.html">`) {
+		t.Errorf("en alternate missing:\n%s", got)
+	}
+
+	bare := render(t, DetailPage{SiteName: "默认站", Art: Art{ID: 2, Name: "示例小说"}})
+	if strings.Contains(bare, `rel="alternate"`) {
+		t.Errorf("alternates must be absent when none are supplied:\n%s", bare)
+	}
+}
+
+// TestArtDetailPasswordGate locks the v11 art/detail_pwd.twig password wall:
+// when Password is set the page renders the 系统提示 title, the noindex robots
+// directive, the no-JS password form posting to /api/arts/{id}/password and the
+// password tip (获取密码 link / 密码 text), and none of the detail content.
+func TestArtDetailPasswordGate(t *testing.T) {
+	got := render(t, DetailPage{
+		SiteName: "默认站",
+		Art:      Art{ID: 2, Name: "示例小说"},
+		Password: &PasswordGate{URL: "https://example.test/get", Text: "1234"},
+	})
+
+	if !strings.Contains(got, "<title>系统提示 - 示例小说 - 默认站</title>") {
+		t.Errorf("gate title missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<meta name="robots" content="noindex,nofollow">`) {
+		t.Errorf("gate robots noindex missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<form method="post" action="/api/arts/2/password">`) {
+		t.Errorf("gate form action missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<input type="password" name="pwd" placeholder="请在此输入访问密码" autocomplete="off">`) {
+		t.Errorf("gate password input missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<a href="https://example.test/get" target="_blank" rel="nofollow noopener">点击获取密码</a>`) {
+		t.Errorf("gate get-password link missing:\n%s", got)
+	}
+	if !strings.Contains(got, `<span>密码：</span>1234`) {
+		t.Errorf("gate password text missing:\n%s", got)
+	}
+	// The gate must not render the detail hero/CTA/目录/prev-next.
+	for _, banned := range []string{"art-novel-hero", "开始阅读", "art-playlist-panel", "art_pren_list", "content-detail-tags"} {
+		if strings.Contains(got, banned) {
+			t.Errorf("password gate must not render detail content %q:\n%s", banned, got)
+		}
+	}
+	if strings.Contains(got, `<meta property="og:`) || strings.Contains(got, `<link rel="canonical"`) {
+		t.Errorf("password gate must not render social/canonical meta:\n%s", got)
+	}
+}
+
+// TestArtDetailPasswordGateNoTip locks the gate when neither a get-password URL
+// nor a password text is supplied (v11: the controller only fills the fields it
+// has).
+func TestArtDetailPasswordGateNoTip(t *testing.T) {
+	got := render(t, DetailPage{SiteName: "默认站", Art: Art{ID: 2, Name: "示例小说"}, Password: &PasswordGate{}})
+
+	if strings.Contains(got, "点击获取密码") || strings.Contains(got, "密码：") {
+		t.Errorf("gate must omit the tip when URL and Text are empty:\n%s", got)
+	}
+	if !strings.Contains(got, `<form method="post" action="/api/arts/2/password">`) {
+		t.Errorf("gate form still expected without a tip:\n%s", got)
+	}
+}
+
+// TestArtDetailPasswordAction locks the detail-password verify endpoint.
+func TestArtDetailPasswordAction(t *testing.T) {
+	if got := (Art{ID: 42}).PasswordAction(); got != "/api/arts/42/password" {
+		t.Errorf("PasswordAction = %q", got)
+	}
+}
+
+// TestArtDetailGateTitleFallback locks the gate title join behaviour.
+func TestArtDetailGateTitleFallback(t *testing.T) {
+	if got := (DetailPage{SiteName: "默认站", Art: Art{Name: "示例小说"}}).GateTitle(); got != "系统提示 - 示例小说 - 默认站" {
+		t.Errorf("GateTitle = %q", got)
+	}
+	if got := (DetailPage{}).GateTitle(); got != "系统提示" {
+		t.Errorf("empty GateTitle = %q", got)
+	}
+}

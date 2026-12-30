@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="{{or .Lang "zh-Hans"}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{if .Title}}{{.Title}}{{else}}{{.SiteName}}{{end}}</title>
+{{if .Robots}}<meta name="robots" content="{{.Robots}}">{{end}}
+</head>
+<body class="user-order-info-page-wrap">
+<div class="member-wrap member-wrap-bg">
+  <div id="member" class="fn-clear">
+    <div id="left">
+      <nav class="mac-user-left-nav" aria-label="会员中心导航">
+        <ul class="show-pc">
+        {{range .Nav}}<li><a href="{{.URL}}">{{.Title}}</a></li>
+        {{end}}
+        <li class="logout-item"><a class="logout-link" href="/user/logout">退出账号</a></li>
+        </ul>
+      </nav>
+    </div>
+    <div id="right">
+      <div class="m-nav">
+        <a href="/user/orders" class="btn-left"><i class="iconfont ico-right">&#xe625;</i></a>
+        <span data-lang="ui_8054f719f7" class="mb-title">订单详情</span>
+      </div>
+      <div class="co-right co-right-bg">
+        <h2 data-lang="ui_8054f719f7" class="mac-plog-page-title">订单详情</h2>
+        <div id="order_detail" class="c-deflist">
+          <div class="c-deflist__row">
+            <span data-lang="string_pay_ddbh" class="c-deflist__lbl">订单编号</span>
+            <span class="c-deflist__val">{{.Order.CodeOr}}</span>
+          </div>
+          <div class="c-deflist__row">
+            <span data-lang="string_pay_ddje" class="c-deflist__lbl">订单金额</span>
+            <span class="c-deflist__val">{{.Order.PriceOr}} <span data-lang="ui_c16655df81">元</span></span>
+          </div>
+          <div class="c-deflist__row">
+            <span data-lang="string_jf" class="c-deflist__lbl">金币</span>
+            <span class="c-deflist__val">{{.Order.Points}}</span>
+          </div>
+          <div class="c-deflist__row">
+            <span data-lang="ui_3fea7ca76c" class="c-deflist__lbl">状态</span>
+            <span class="c-deflist__val">
+              {{if .Order.StatusPaid}}
+              <span data-lang="ui_8d02a56220">已支付</span>
+              {{else}}
+              <span data-lang="ui_608afd772b">未支付</span>
+              {{end}}
+            </span>
+          </div>
+          <div class="c-deflist__row">
+            <span data-lang="string_pay_zffs" class="c-deflist__lbl">支付方式</span>
+            <span class="c-deflist__val">{{.Order.PayTypeOr}}</span>
+          </div>
+          <div class="c-deflist__row">
+            <span data-lang="ui_2240cc452c" class="c-deflist__lbl">下单时间</span>
+            <span class="c-deflist__val">{{.Order.CreatedAt}}</span>
+          </div>
+          <div class="c-deflist__row">
+            <span data-lang="ui_05c5dc0485" class="c-deflist__lbl">支付时间</span>
+            <span class="c-deflist__val">{{.Order.PayTimeOr}}</span>
+          </div>
+        </div>
+        {{if .Order.ShowPayAction}}
+        <div class="order-pay-action" style="margin-top:1rem;text-align:center;">
+          <a data-lang="ui_b0f9e82787" class="btn-brand btn-sub" href="/user/buy">去充值中心</a>
+        </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

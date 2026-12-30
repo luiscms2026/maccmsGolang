@@ -49,6 +49,8 @@ type Page struct {
 	Robots string `json:"robots,omitempty"`
 	// Lang is the html lang attribute; empty defaults to "zh-Hans".
 	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 
 	// Type is the category being listed (v11 type).
 	Type TypeInfo `json:"type"`
@@ -57,6 +59,12 @@ type Page struct {
 	Items []Item `json:"items,omitempty"`
 	// Pager is the category pagination (v11 pagination).
 	Pager Pager `json:"pager,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // TypeInfo is the category identity and its content module id (v11 type).

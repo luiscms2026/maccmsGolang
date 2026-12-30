@@ -79,6 +79,8 @@ type PlayPage struct {
 	SiteName string `json:"site_name,omitempty"`
 	// Lang is the html lang attribute; empty defaults to DefaultLang.
 	Lang string `json:"lang,omitempty"`
+	// Alternates is the hreflang alternate set (v11 page.alternates).
+	Alternates []Alternate `json:"alternates,omitempty"`
 	// Title is the resolved document <title> (seo_ai.title, else
 	// vod.name + episode.name + play_name + " - " + site.name).
 	Title string `json:"title,omitempty"`
@@ -124,6 +126,12 @@ type PlayPage struct {
 	// separate; this field is for a page the internal API resolves but cannot
 	// render (for example a transient dependency failure on the play page).
 	Error string `json:"error,omitempty"`
+}
+
+// Alternate is one hreflang alternate link (v11 page.alternates item).
+type Alternate struct {
+	Lang string `json:"lang"`
+	Href string `json:"href"`
 }
 
 // TitleOr returns the resolved document title, falling back to

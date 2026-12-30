@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{.LangValue}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
+<meta name="robots" content="noindex">
+<title>{{.DocTitle}}</title>
+<link rel="stylesheet" href="/theme/default/asset/css/public-head-early.css">
+<link rel="stylesheet" href="/theme/default/asset/css/public-head-main.css">
+<style>body{background:var(--tpl-bg-base)}</style>
+</head>
+<body>
+<div class="jump-wrap">
+<div class="weui_msg_jump">
+    <div class="weui_icon">
+        <div class="jump-bg"></div>
+    </div>
+    <div class="weui_text">
+        <h4 class="weui_msg_title">{{.JumpTitle}}</h4>
+        <p class="weui_xtts"><span>{{.JumpDear}}</span> {{.Msg}}</p>
+        <p class="weui_tzt"><span>{{.JumpAuto}}</span> <a id="href" href="{{.URL}}">{{.JumpLink}}</a> <span>{{.JumpWaitLabel}}</span> <b id="wait">{{.WaitValue}}</b></p>
+    </div>
+</div>
+</div>
+</body>
+</html>
