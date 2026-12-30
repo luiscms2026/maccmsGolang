@@ -110,6 +110,7 @@ func PermissionPoints() []permissions.Point {
 			Group: "user",
 			Actions: []permissions.Action{
 				{Path: "/admin/users", Method: "POST"},
+				{Path: "/admin/users/:id", Method: "PUT"},
 				{Path: "/admin/users/:id/groups", Method: "PUT"},
 				{Path: "/admin/users/:id/password", Method: "PUT"},
 			},
@@ -119,6 +120,7 @@ func PermissionPoints() []permissions.Point {
 			Group: "user",
 			Actions: []permissions.Action{
 				{Path: "/admin/users", Method: "POST"},
+				{Path: "/admin/users/:id", Method: "PUT"},
 				{Path: "/admin/users/:id/groups", Method: "PUT"},
 				{Path: "/admin/users/:id/password", Method: "PUT"},
 			},
@@ -404,6 +406,14 @@ type MemberStore interface {
 	// UpdateStatus writes the status column (+ updated_at). Banning is the
 	// service's concern (token invalidation); the adapter only persists.
 	UpdateStatus(ctx context.Context, id uint32, status uint8) error
+
+	// NameTakenExcluding reports whether name is already used by a member
+	// other than excludeID (v11 updateProfile's self-excluded uk_name check).
+	NameTakenExcluding(ctx context.Context, name string, excludeID uint32) (bool, error)
+
+	// UpdateProfile writes the profile fields (+ updated_at) onto the row.
+	// A name collision is the store's uk_name concern (ErrUserNameDuplicate).
+	UpdateProfile(ctx context.Context, id uint32, p ProfileFields) error
 
 	// SetGroups atomically replaces the user's user_group_map rows with the
 	// ordered groups (sort 0..n-1) and, when setVIP, writes vip_end_at

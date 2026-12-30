@@ -48,6 +48,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/art"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/content"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/relations"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
 	"github.com/gin-gonic/gin"
 )
@@ -90,8 +91,8 @@ var listFilterKeys = map[string]bool{
 var orderValues = []string{"updated_at", "id", "hits", "hits_day", "hits_week", "hits_month"}
 
 // writeKeys are the create/update body keys the art service Input models. v11's
-// tags/classes/relations/i18n are out of scope for this slice and rejected as
-// unknown keys (validation_failed) rather than silently dropped.
+// tags/classes/relations/i18n/uptime are accepted (atomic write); the cloud
+// `uptag` is out of scope and rejected as an unknown key.
 var writeKeys = map[string]bool{
 	"type_id": true, "group_id": true, "name": true, "sub": true, "en": true,
 	"letter": true, "color": true, "source_name": true, "author": true,
@@ -101,6 +102,8 @@ var writeKeys = map[string]bool{
 	"status": true, "pwd": true, "pwd_url": true, "pages": true,
 	"hits": true, "hits_day": true, "hits_week": true, "hits_month": true,
 	"up": true, "down": true, "score": true, "score_all": true, "score_num": true,
+	"tags": true, "classes": true, "i18n": true, "relations": true,
+	"uptime": true,
 }
 
 // ArtService is the minimal slice of art.Service this adapter needs. A concrete
@@ -210,49 +213,60 @@ type pageDTO struct {
 	Content string `json:"content"`
 }
 
-// detailDTO is the full article detail view (v11 ArtService::detail). tags/
-// classes/relations/i18n are left out: they need cross-table/service wiring not
-// present in this slice.
+// detailDTO is the full article detail view (v11 ArtService::detail).
 type detailDTO struct {
-	ID            int32     `json:"id"`
-	TypeID        int32     `json:"type_id"`
-	TypeID1       int32     `json:"type_id_1"`
-	GroupID       int32     `json:"group_id"`
-	Name          string    `json:"name"`
-	Sub           string    `json:"sub"`
-	En            string    `json:"en"`
-	Status        int8      `json:"status"`
-	Letter        string    `json:"letter"`
-	Color         string    `json:"color"`
-	SourceName    string    `json:"source_name"`
-	Author        string    `json:"author"`
-	Pic           string    `json:"pic"`
-	PicThumb      string    `json:"pic_thumb"`
-	PicSlide      string    `json:"pic_slide"`
-	PicScreenshot []any     `json:"pic_screenshot"`
-	Blurb         string    `json:"blurb"`
-	Remarks       string    `json:"remarks"`
-	JumpURL       string    `json:"jump_url"`
-	Tpl           string    `json:"tpl"`
-	Level         int8      `json:"level"`
-	IsLocked      int8      `json:"is_locked"`
-	Points        int32     `json:"points"`
-	PointsDetail  int32     `json:"points_detail"`
-	Hits          int32     `json:"hits"`
-	HitsDay       int32     `json:"hits_day"`
-	HitsWeek      int32     `json:"hits_week"`
-	HitsMonth     int32     `json:"hits_month"`
-	Up            int32     `json:"up"`
-	Down          int32     `json:"down"`
-	Score         float64   `json:"score"`
-	ScoreAll      int32     `json:"score_all"`
-	ScoreNum      int32     `json:"score_num"`
-	Pwd           string    `json:"pwd"`
-	PwdURL        string    `json:"pwd_url"`
-	RecycledAt    *string   `json:"recycled_at"`
-	CreatedAt     string    `json:"created_at"`
-	UpdatedAt     string    `json:"updated_at"`
-	Pages         []pageDTO `json:"pages"`
+	ID            int32              `json:"id"`
+	TypeID        int32              `json:"type_id"`
+	TypeID1       int32              `json:"type_id_1"`
+	GroupID       int32              `json:"group_id"`
+	Name          string             `json:"name"`
+	Sub           string             `json:"sub"`
+	En            string             `json:"en"`
+	Status        int8               `json:"status"`
+	Letter        string             `json:"letter"`
+	Color         string             `json:"color"`
+	SourceName    string             `json:"source_name"`
+	Author        string             `json:"author"`
+	Pic           string             `json:"pic"`
+	PicThumb      string             `json:"pic_thumb"`
+	PicSlide      string             `json:"pic_slide"`
+	PicScreenshot []any              `json:"pic_screenshot"`
+	Blurb         string             `json:"blurb"`
+	Remarks       string             `json:"remarks"`
+	JumpURL       string             `json:"jump_url"`
+	Tpl           string             `json:"tpl"`
+	Level         int8               `json:"level"`
+	IsLocked      int8               `json:"is_locked"`
+	Points        int32              `json:"points"`
+	PointsDetail  int32              `json:"points_detail"`
+	Hits          int32              `json:"hits"`
+	HitsDay       int32              `json:"hits_day"`
+	HitsWeek      int32              `json:"hits_week"`
+	HitsMonth     int32              `json:"hits_month"`
+	Up            int32              `json:"up"`
+	Down          int32              `json:"down"`
+	Score         float64            `json:"score"`
+	ScoreAll      int32              `json:"score_all"`
+	ScoreNum      int32              `json:"score_num"`
+	Pwd           string             `json:"pwd"`
+	PwdURL        string             `json:"pwd_url"`
+	RecycledAt    *string            `json:"recycled_at"`
+	CreatedAt     string             `json:"created_at"`
+	UpdatedAt     string             `json:"updated_at"`
+	Pages         []pageDTO          `json:"pages"`
+	Tags          []string           `json:"tags"`
+	Classes       []string           `json:"classes"`
+	I18n          map[string]i18nDTO `json:"i18n"`
+	Relations     []relations.Item   `json:"relations"`
+}
+
+// i18nDTO is one language translation in the detail view.
+type i18nDTO struct {
+	Name    string `json:"name"`
+	Sub     string `json:"sub"`
+	Blurb   string `json:"blurb"`
+	Remarks string `json:"remarks"`
+	Content string `json:"content"`
 }
 
 func toDetailDTO(d art.Detail) detailDTO {
@@ -300,7 +314,20 @@ func toDetailDTO(d art.Detail) detailDTO {
 		CreatedAt:     d.CreatedAt.Format(timeLayout),
 		UpdatedAt:     d.UpdatedAt.Format(timeLayout),
 		Pages:         pages,
+		Tags:          d.Tags,
+		Classes:       d.Classes,
+		I18n:          i18nViews(d.I18n),
+		Relations:     d.Relations,
 	}
+}
+
+// i18nViews projects the detail i18n map into the wire shape.
+func i18nViews(m map[string]art.I18nEntry) map[string]i18nDTO {
+	out := make(map[string]i18nDTO, len(m))
+	for lang, e := range m {
+		out[lang] = i18nDTO{Name: e.Name, Sub: e.Sub, Blurb: e.Blurb, Remarks: e.Remarks, Content: e.Content}
+	}
+	return out
 }
 
 // screenshotViews renders the stored screenshot items like v11
@@ -388,7 +415,12 @@ func (a *ArtsApi) Create(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toDetailDTO(*a.artToDetail(created)), c)
+	d, err := a.arts.Detail(c.Request.Context(), created.ID)
+	if err != nil {
+		a.writeServiceError(c, err)
+		return
+	}
+	response.OkWithData(toDetailDTO(*d), c)
 }
 
 // Update handles PUT /admin/arts/:id: rewrite one article and return its
@@ -411,7 +443,12 @@ func (a *ArtsApi) Update(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toDetailDTO(*a.artToDetail(updated)), c)
+	d, err := a.arts.Detail(c.Request.Context(), updated.ID)
+	if err != nil {
+		a.writeServiceError(c, err)
+		return
+	}
+	response.OkWithData(toDetailDTO(*d), c)
 }
 
 // Recycle handles POST /admin/arts/recycle: move {ids} into the recycle bin
@@ -469,12 +506,6 @@ func (a *ArtsApi) Delete(c *gin.Context) {
 		return
 	}
 	response.OkWithData(gin.H{"deleted": count}, c)
-}
-
-// artToDetail projects an art.Art into an art.Detail (the service Create/Update
-// return the main-table row; the detail view adds the split pages).
-func (a *ArtsApi) artToDetail(created *art.Art) *art.Detail {
-	return &art.Detail{Art: *created, Pages: created.Pages()}
 }
 
 // authorized resolves the actor (identity + permission set) and applies the
@@ -799,8 +830,186 @@ func (a *ArtsApi) parseWriteInput(c *gin.Context) (art.Input, bool) {
 		}
 		in.Pages = pages
 	}
+	if v, present := body["uptime"]; present {
+		b, ok := parseUptime(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Uptime = &b
+	}
+	if v, present := body["tags"]; present {
+		names, ok := parseStringList(v, 50)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Tags = names
+	}
+	if v, present := body["classes"]; present {
+		names, ok := parseStringList(v, 20)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Classes = names
+	}
+	if v, present := body["i18n"]; present {
+		m, ok := parseI18n(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.I18n = m
+	}
+	if v, present := body["relations"]; present {
+		items, ok := parseRelations(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Relations = items
+	}
 
 	return in, true
+}
+
+// parseStringList parses a JSON array of strings (max items, v11
+// normalizeNameList).
+func parseStringList(v any, max int) ([]string, bool) {
+	arr, ok := v.([]any)
+	if !ok || len(arr) > max {
+		return nil, false
+	}
+	out := make([]string, 0, len(arr))
+	for _, e := range arr {
+		s, ok := e.(string)
+		if !ok {
+			return nil, false
+		}
+		out = append(out, s)
+	}
+	return out, true
+}
+
+// parseI18n parses the i18n object: {lang: {name,sub,blurb,remarks,content} | null}.
+// A null language entry marks deletion.
+func parseI18n(v any) (map[string]*art.I18nInput, bool) {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	out := make(map[string]*art.I18nInput, len(obj))
+	for lang, raw := range obj {
+		if raw == nil {
+			out[lang] = nil
+			continue
+		}
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		in := &art.I18nInput{}
+		for k := range entry {
+			switch k {
+			case "name", "sub", "blurb", "remarks", "content":
+			default:
+				return nil, false
+			}
+		}
+		for _, k := range []string{"name", "sub", "blurb", "remarks", "content"} {
+			if v, present := entry[k]; present {
+				s, ok := v.(string)
+				if !ok {
+					return nil, false
+				}
+				switch k {
+				case "name":
+					in.Name = s
+				case "sub":
+					in.Sub = s
+				case "blurb":
+					in.Blurb = s
+				case "remarks":
+					in.Remarks = s
+				case "content":
+					in.Content = s
+				}
+			}
+		}
+		out[lang] = in
+	}
+	return out, true
+}
+
+// parseRelations parses the relations list: each element is either
+// {dst_mid, dst_id} or {dst_mid, dst_name}.
+func parseRelations(v any) ([]relations.Input, bool) {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := make([]relations.Input, 0, len(arr))
+	for _, e := range arr {
+		obj, isObj := e.(map[string]any)
+		if !isObj || len(obj) != 2 {
+			return nil, false
+		}
+		mid, ok := relationsMid(obj["dst_mid"])
+		if !ok {
+			return nil, false
+		}
+		item := relations.Input{DstMid: mid}
+		if idv, hasID := obj["dst_id"]; hasID {
+			n, ok := int32Field(idv)
+			if !ok {
+				return nil, false
+			}
+			u := uint32(n)
+			item.DstID = &u
+		} else if namev, hasName := obj["dst_name"]; hasName {
+			s, ok := namev.(string)
+			if !ok {
+				return nil, false
+			}
+			item.DstName = &s
+		} else {
+			return nil, false
+		}
+		out = append(out, item)
+	}
+	return out, true
+}
+
+// relationsMid parses a dst_mid as one of vod(1)/art(2)/manga(12).
+func relationsMid(v any) (relations.Mid, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	i, err := n.Int64()
+	if err != nil {
+		return 0, false
+	}
+	m := relations.Mid(i)
+	switch m {
+	case relations.MidVod, relations.MidArt, relations.MidManga:
+		return m, true
+	default:
+		return 0, false
+	}
+}
+
+// parseUptime parses the v11 uptime switch: boolean or 0/1.
+func parseUptime(v any) (bool, bool) {
+	if b, ok := v.(bool); ok {
+		return b, true
+	}
+	n, ok := int8Field(v)
+	if !ok || (n != 0 && n != 1) {
+		return false, false
+	}
+	return n == 1, true
 }
 
 // setStrField assigns a parsed string body value onto the matching art.Input

@@ -71,12 +71,20 @@
     </el-alert>
 
     <div class="gva-table-box">
+      <div class="mb-3">
+        <el-button type="primary" icon="plus" @click="openCreate">新建网址</el-button>
+        <el-button type="success" icon="refresh-left" :disabled="selection.length === 0" @click="onRestore()">恢复</el-button>
+        <el-button type="warning" icon="delete" :disabled="selection.length === 0" @click="onRecycle()">放入回收站</el-button>
+        <el-button type="danger" icon="delete" :disabled="selection.length === 0" @click="onDelete()">物理删除</el-button>
+      </div>
       <el-table
         v-loading="state.phase === 'loading'"
         :data="state.items"
         row-key="id"
         element-loading-text="加载中..."
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="46" />
         <el-table-column align="left" label="ID" prop="id" width="70" />
         <el-table-column label="封面" width="90">
           <template #default="scope">
@@ -127,6 +135,14 @@
             <el-tag v-else type="success" disable-transitions>正常</el-tag>
           </template>
         </el-table-column>
+        <el-table-column align="left" label="操作" width="180" fixed="right">
+          <template #default="scope">
+            <el-button link type="primary" icon="edit" @click="openEdit(scope.row)">编辑</el-button>
+            <el-button v-if="!scope.row.recycled_at" link type="warning" icon="delete" @click="onRecycle([scope.row.id])">回收</el-button>
+            <el-button v-else link type="success" icon="refresh-left" @click="onRestore([scope.row.id])">恢复</el-button>
+            <el-button v-if="scope.row.recycled_at" link type="danger" icon="delete" @click="onDelete([scope.row.id])">删除</el-button>
+          </template>
+        </el-table-column>
 
         <template #empty>
           <el-empty v-if="state.phase !== 'loading'" description="暂无网址数据" />
@@ -145,12 +161,109 @@
         />
       </div>
     </div>
+
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑网址' : '新建网址'" width="680px" destroy-on-close @closed="onDialogClosed">
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="分类 ID" prop="type_id">
+              <el-input v-model="form.type_id" placeholder="必填" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="站点名" prop="name">
+              <el-input v-model="form.name" placeholder="必填（≤60 字）" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="副标题">
+              <el-input v-model="form.sub" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="英文标识">
+              <el-input v-model="form.en" placeholder="留空自动转写" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="跳转地址">
+              <el-input v-model="form.jump_url" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="封面图">
+              <el-input v-model="form.pic" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="LOGO">
+              <el-input v-model="form.logo" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="地区">
+              <el-input v-model="form.area" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="站点语言">
+              <el-input v-model="form.lang" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="排序">
+              <el-input-number v-model="form.sort" :min="0" :max="2147483647" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="级别">
+              <el-input-number v-model="form.level" :min="0" :max="9" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="审核">
+              <el-select v-model="form.status">
+                <el-option label="已审" :value="1" />
+                <el-option label="待审" :value="0" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="锁定">
+              <el-switch v-model="form.is_locked" :active-value="1" :inactive-value="0" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="简介">
+              <el-input v-model="form.blurb" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="正文">
+              <el-input v-model="form.content" type="textarea" :rows="3" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="标签">
+              <el-select v-model="form.tags" multiple filterable allow-create default-first-option placeholder="回车创建标签" style="width: 100%">
+                <el-option v-for="t in form.tags" :key="t" :label="t" :value="t" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="onSubmitForm">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-  import { computed, onMounted, reactive } from 'vue'
-  import { fetchWebsiteList } from './api.js'
+  import { computed, onMounted, reactive, ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { fetchWebsiteList, fetchWebsiteDetail, saveWebsite, recycleWebsites, restoreWebsites, deleteWebsites, classifyCrudError } from './api.js'
   import {
     createListModel,
     DEFAULT_PAGE,
@@ -166,6 +279,7 @@
     orderLabel,
     formatErrorTitle
   } from './listLogic.js'
+  import { emptyForm, fromDetail, validateForm, buildPayload } from './formLogic.js'
 
   defineOptions({
     name: 'CmsWebsitesList'
@@ -258,6 +372,121 @@
   }
 
   const errorTitle = computed(() => formatErrorTitle(state.error))
+
+  const selection = ref([])
+  const onSelectionChange = (rows) => {
+    selection.value = rows
+  }
+
+  // ——— 新建 / 编辑表单 ———
+  const dialogVisible = ref(false)
+  const saving = ref(false)
+  const editingId = ref(null)
+  const form = reactive(emptyForm())
+  const formRef = ref(null)
+
+  const formRules = {
+    name: [{ required: true, message: '站点名不能为空', trigger: 'blur' }],
+    type_id: [{ required: true, message: '必须选择分类', trigger: 'blur' }]
+  }
+
+  const openCreate = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    dialogVisible.value = true
+  }
+
+  const openEdit = async (row) => {
+    editingId.value = row.id
+    Object.assign(form, emptyForm())
+    try {
+      const detail = await fetchWebsiteDetail(row.id)
+      Object.assign(form, fromDetail(detail))
+      dialogVisible.value = true
+    } catch (e) {
+      ElMessage.error(classifyCrudError(e).message || '加载网址详情失败')
+    }
+  }
+
+  const onDialogClosed = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    formRef.value?.clearValidate()
+  }
+
+  const onSubmitForm = async () => {
+    const check = validateForm(form, { isCreate: !editingId.value })
+    if (!check.ok) {
+      ElMessage.error(check.errors[0].message)
+      return
+    }
+    saving.value = true
+    try {
+      await saveWebsite(editingId.value, buildPayload(form))
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      load()
+    } catch (e) {
+      ElMessage.error(classifyCrudError(e).message || '保存失败')
+    } finally {
+      saving.value = false
+    }
+  }
+
+  // ——— 回收 / 恢复 / 删除 ———
+  const collectIds = (idsArg) => {
+    if (idsArg && Array.isArray(idsArg)) return idsArg
+    return selection.value.map((r) => r.id)
+  }
+
+  const onRecycle = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定将 ${target.length} 个网址放入回收站？`, '回收确认', { type: 'warning', confirmButtonText: '放入回收站', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await recycleWebsites(target)
+          ElMessage.success('已放入回收站')
+          load()
+        } catch (e) {
+          ElMessage.error(classifyCrudError(e).message || '回收失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onRestore = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定恢复 ${target.length} 个网址？`, '恢复确认', { type: 'info', confirmButtonText: '恢复', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await restoreWebsites(target)
+          ElMessage.success('已恢复')
+          load()
+        } catch (e) {
+          ElMessage.error(classifyCrudError(e).message || '恢复失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onDelete = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定永久删除 ${target.length} 个网址？仅回收站内的网址可删除。`, '永久删除确认', { type: 'error', confirmButtonText: '永久删除', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await deleteWebsites(target)
+          ElMessage.success('已删除')
+          load()
+        } catch (e) {
+          const c = classifyCrudError(e)
+          ElMessage.error(c.code === 'website_not_in_recycle' ? '仅回收站内的网址可删除' : c.message || '删除失败')
+        }
+      })
+      .catch(() => {})
+  }
 
   onMounted(() => {
     load()

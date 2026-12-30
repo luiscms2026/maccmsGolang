@@ -23,9 +23,12 @@ import {
   buildQuery,
   parseListData,
   parseGvaListResponse,
+  parseGvaMutationResponse,
   parseHttpError,
   createListModel,
-  formatErrorTitle
+  formatErrorTitle,
+  MAX_DELETE_IDS,
+  validateDeleteIds
 } from './listLogic.js'
 
 // Synthetic only — the envelopes mirror the v11 GET /admin/orders output
@@ -436,4 +439,25 @@ test('formatErrorTitle falls back for missing messages', () => {
   assert.equal(formatErrorTitle({ message: '内部错误' }), '内部错误')
   assert.equal(formatErrorTitle(null), '加载失败')
   assert.equal(formatErrorTitle({}), '加载失败')
+})
+
+// ---- delete helpers -----------------------------------------------------------
+
+test('validateDeleteIds validates and dedupes the ids list', () => {
+  assert.equal(validateDeleteIds([1, 2, 3]).ok, true)
+  assert.deepEqual(validateDeleteIds([1, 2, 2, 3]).ids, [1, 2, 3])
+  assert.equal(validateDeleteIds([]).ok, false)
+  assert.equal(validateDeleteIds([0]).ok, false)
+  assert.equal(validateDeleteIds([1.5]).ok, false)
+  assert.equal(validateDeleteIds(Array.from({ length: MAX_DELETE_IDS + 1 }, (_, i) => i + 1)).ok, false)
+})
+
+test('parseGvaMutationResponse parses the delete envelope', () => {
+  const ok = parseGvaMutationResponse({ code: 0, data: { deleted: 3 }, msg: '成功' })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.data.deleted, 3)
+
+  const denied = parseGvaMutationResponse({ code: 7, data: {}, msg: '权限不足' })
+  assert.equal(denied.ok, false)
+  assert.equal(denied.code, 'forbidden')
 })

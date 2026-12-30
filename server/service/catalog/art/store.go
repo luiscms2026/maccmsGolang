@@ -6,16 +6,27 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/relations"
 )
 
-// MemoryStore is an in-memory Store. It is intended for tests and local
-// development only; it is not shared across processes and must not be used to
-// persist real data. It also holds a small `type` registry so the TypeLookup
-// hook can be built without a database.
+// memoryLinks is the stored taxonomy/i18n/relations state for one art id.
+type memoryLinks struct {
+	tagIDs    []int32
+	classIDs  []int32
+	i18n      map[string]I18nRow
+	relations []relations.Item
+}
+
+// MemoryStore is an in-memory Store (and ContentStore). It is intended for
+// tests and local development only; it is not shared across processes and must
+// not be used to persist real data. It also holds a small `type` registry so
+// the TypeLookup hook can be built without a database.
 type MemoryStore struct {
 	mu    sync.RWMutex
 	arts  map[int32]*Art
 	types map[int32]TypeRef
+	links map[int32]*memoryLinks
 	next  int32
 }
 
@@ -25,6 +36,7 @@ func NewMemoryStore(seed ...Art) *MemoryStore {
 	m := &MemoryStore{
 		arts:  make(map[int32]*Art, len(seed)),
 		types: make(map[int32]TypeRef),
+		links: make(map[int32]*memoryLinks),
 		next:  1,
 	}
 	for _, a := range seed {
@@ -110,6 +122,96 @@ func (m *MemoryStore) Update(_ context.Context, a *Art) (*Art, error) {
 	m.arts[cp.ID] = &cp
 	out := cloneArt(cp)
 	return &out, nil
+}
+
+// I18n implements ContentStore.
+func (m *MemoryStore) I18n(_ context.Context, id int32) (map[string]I18nRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	l := m.links[id]
+	if l == nil {
+		return map[string]I18nRow{}, nil
+	}
+	out := make(map[string]I18nRow, len(l.i18n))
+	for lang, r := range l.i18n {
+		out[lang] = r
+	}
+	return out, nil
+}
+
+// Relations implements ContentStore.
+func (m *MemoryStore) Relations(_ context.Context, id int32) ([]relations.Item, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	l := m.links[id]
+	if l == nil {
+		return []relations.Item{}, nil
+	}
+	return append([]relations.Item(nil), l.relations...), nil
+}
+
+// CreateWithLinks implements ContentStore: it assigns the next id, stores the
+// main row and the taxonomy/i18n/relations atomically (one locked section).
+func (m *MemoryStore) CreateWithLinks(_ context.Context, a *Art, links Links) (*Art, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := cloneArt(*a)
+	cp.ID = m.next
+	m.next++
+	m.arts[cp.ID] = &cp
+	m.putLinks(cp.ID, links)
+	out := cloneArt(cp)
+	return &out, nil
+}
+
+// UpdateWithLinks implements ContentStore: it rewrites the main row and
+// replaces its taxonomy/i18n/relations atomically. A missing row yields
+// (nil, nil).
+func (m *MemoryStore) UpdateWithLinks(_ context.Context, a *Art, links Links) (*Art, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.arts[a.ID]; !ok {
+		return nil, nil
+	}
+	cp := cloneArt(*a)
+	m.arts[cp.ID] = &cp
+	m.putLinks(cp.ID, links)
+	out := cloneArt(cp)
+	return &out, nil
+}
+
+// putLinks stores the taxonomy/i18n/relations payload under id, replacing any
+// prior rows (matching v11's full-replace semantics). A nil i18n/relations
+// keeps the prior rows (present-replace / absent-keep).
+func (m *MemoryStore) putLinks(id int32, links Links) {
+	cur := m.links[id]
+	if cur == nil {
+		cur = &memoryLinks{i18n: map[string]I18nRow{}}
+		m.links[id] = cur
+	}
+	if links.TagIDs != nil {
+		cur.tagIDs = append([]int32(nil), links.TagIDs...)
+	}
+	if links.ClassIDs != nil {
+		cur.classIDs = append([]int32(nil), links.ClassIDs...)
+	}
+	if links.I18n != nil {
+		next := make(map[string]I18nRow, len(cur.i18n))
+		for lang, r := range cur.i18n {
+			next[lang] = r
+		}
+		for lang, r := range links.I18n {
+			if r == nil {
+				delete(next, lang)
+			} else {
+				next[lang] = *r
+			}
+		}
+		cur.i18n = next
+	}
+	if links.Relations != nil {
+		cur.relations = append([]relations.Item(nil), (*links.Relations)...)
+	}
 }
 
 // List implements Store: it applies the recycle visibility, the filters, the

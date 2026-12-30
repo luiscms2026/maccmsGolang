@@ -12,7 +12,7 @@
 // parseHttpError.
 
 import service from '@/utils/request'
-import { parseGvaListResponse, parseHttpError } from './listLogic.js'
+import { parseGvaListResponse, parseGvaMutationResponse, parseHttpError } from './listLogic.js'
 
 // fetchOrdersList(query) → Promise<normalized list result>
 // GET /admin/orders with {page, per_page, status?, pay_type?, user_id?, code?,
@@ -29,6 +29,23 @@ export async function fetchOrdersList(query) {
       donNotShowLoading: true
     })
     return parseGvaListResponse(res, res && res.status ? res.status : 200)
+  } catch (err) {
+    return parseHttpError(err)
+  }
+}
+
+// deleteOrders(ids|null) → Promise<normalized mutation result>
+// DELETE /admin/orders: ids===null 表示 {all:true}，否则 {ids}。响应
+// {deleted:n}。
+export async function deleteOrders(ids) {
+  try {
+    const res = await service({
+      url: '/admin/orders',
+      method: 'delete',
+      data: ids === null ? { all: true } : { ids },
+      donNotShowLoading: true
+    })
+    return parseGvaMutationResponse(res, res && res.status ? res.status : 200)
   } catch (err) {
     return parseHttpError(err)
   }

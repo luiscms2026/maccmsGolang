@@ -105,12 +105,20 @@
     />
 
     <div class="gva-table-box">
+      <div class="mb-3">
+        <el-button type="primary" icon="plus" @click="openCreate">新建漫画</el-button>
+        <el-button type="success" icon="refresh-left" :disabled="selection.length === 0" @click="onRestore()">恢复</el-button>
+        <el-button type="warning" icon="delete" :disabled="selection.length === 0" @click="onRecycle()">放入回收站</el-button>
+        <el-button type="danger" icon="delete" :disabled="selection.length === 0" @click="onDelete()">物理删除</el-button>
+      </div>
       <el-table
         v-loading="state.phase === 'loading'"
         :data="state.items"
         row-key="id"
         element-loading-text="加载中..."
+        @selection-change="onSelectionChange"
       >
+        <el-table-column type="selection" width="46" />
         <el-table-column align="left" label="ID" prop="id" width="70" />
         <el-table-column align="left" label="封面" width="90">
           <template #default="scope">
@@ -174,6 +182,14 @@
         <el-table-column v-if="filters.recycle" align="left" label="回收时间" min-width="160">
           <template #default="scope">{{ formatDate(scope.row.recycled_at) }}</template>
         </el-table-column>
+        <el-table-column align="left" label="操作" width="180" fixed="right">
+          <template #default="scope">
+            <el-button link type="primary" icon="edit" @click="openEdit(scope.row)">编辑</el-button>
+            <el-button v-if="!scope.row.recycled_at" link type="warning" icon="delete" @click="onRecycle([scope.row.id])">回收</el-button>
+            <el-button v-else link type="success" icon="refresh-left" @click="onRestore([scope.row.id])">恢复</el-button>
+            <el-button v-if="scope.row.recycled_at" link type="danger" icon="delete" @click="onDelete([scope.row.id])">删除</el-button>
+          </template>
+        </el-table-column>
 
         <template #empty>
           <el-empty
@@ -195,13 +211,115 @@
         />
       </div>
     </div>
+
+    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑漫画' : '新建漫画'" width="760px" destroy-on-close @closed="onDialogClosed">
+      <el-form ref="formRef" :model="form" :rules="formRules" label-width="90px">
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="分类 ID" prop="type_id">
+              <el-input v-model="form.type_id" placeholder="必填" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="漫画名" prop="name">
+              <el-input v-model="form.name" placeholder="必填" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="副标题">
+              <el-input v-model="form.sub" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="英文名">
+              <el-input v-model="form.en" placeholder="留空自动转写" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="作者">
+              <el-input v-model="form.author" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="连载状态">
+              <el-input v-model="form.serial" placeholder="如 更新至 12 集" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="封面图">
+              <el-input v-model="form.pic" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="级别">
+              <el-input-number v-model="form.level" :min="0" :max="9" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="状态">
+              <el-select v-model="form.status">
+                <el-option label="启用" :value="1" />
+                <el-option label="禁用" :value="0" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="锁定">
+              <el-switch v-model="form.is_locked" :active-value="1" :inactive-value="0" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="简介">
+              <el-input v-model="form.blurb" type="textarea" :rows="2" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="正文">
+              <el-input v-model="form.content" type="textarea" :rows="3" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="标签">
+              <el-select v-model="form.tags" multiple filterable allow-create default-first-option placeholder="回车创建标签" style="width: 100%">
+                <el-option v-for="t in form.tags" :key="t" :label="t" :value="t" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-divider content-position="left">章节（线路/话）</el-divider>
+        <div v-for="(src, si) in form.chapter_sources" :key="si" class="chapter-src">
+          <el-row :gutter="8">
+            <el-col :span="6"><el-input v-model="src.sid" placeholder="线路号(留空自动)" /></el-col>
+            <el-col :span="12"><el-input v-model="src.name" placeholder="来源名" /></el-col>
+            <el-col :span="6"><el-button v-if="form.chapter_sources.length > 1" link type="danger" @click="form.chapter_sources.splice(si, 1)">删除线路</el-button></el-col>
+          </el-row>
+          <div v-for="(ch, ci) in src.chapters" :key="ci" class="chapter-row">
+            <el-row :gutter="8">
+              <el-col :span="6"><el-input v-model="ch.nid" placeholder="话号(留空自动)" /></el-col>
+              <el-col :span="8"><el-input v-model="ch.name" placeholder="章节名" /></el-col>
+              <el-col :span="8"><el-input v-model="ch.url" placeholder="地址" /></el-col>
+              <el-col :span="2"><el-button v-if="src.chapters.length > 1" link type="danger" icon="delete" @click="src.chapters.splice(ci, 1)" /></el-col>
+            </el-row>
+            <el-input v-model="ch.pages" type="textarea" :rows="2" placeholder="图片地址，每行一个" />
+          </div>
+          <el-button link type="primary" icon="plus" @click="src.chapters.push({ nid: '', name: '', url: '', pages: '' })">添加章节</el-button>
+        </div>
+        <el-button link type="primary" icon="plus" @click="form.chapter_sources.push({ sid: '', name: '', chapters: [{ nid: '', name: '', url: '', pages: '' }] })">添加线路</el-button>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="onSubmitForm">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
   import { computed, onMounted, reactive, ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import { formatDate } from '@/utils/format'
-  import { fetchMangaList } from './api.js'
+  import { fetchMangaList, fetchMangaDetail, saveManga, recycleMangas, restoreMangas, deleteMangas, classifyCrudError } from './api.js'
   import {
     createListModel,
     ORDER_OPTIONS,
@@ -214,6 +332,7 @@
     seoAiStatusLabel,
     formatErrorTitle
   } from './listLogic.js'
+  import { emptyForm, fromDetail, validateForm, buildPayload } from './formLogic.js'
 
   defineOptions({
     name: 'CmsMangaList'
@@ -315,6 +434,121 @@
   // 本身传给 el-alert。GVA 信封无 trace_id，仅展示 msg 文本。
   const errorTitle = computed(() => formatErrorTitle(state.error))
 
+  const selection = ref([])
+  const onSelectionChange = (rows) => {
+    selection.value = rows
+  }
+
+  // ——— 新建 / 编辑表单 ———
+  const dialogVisible = ref(false)
+  const saving = ref(false)
+  const editingId = ref(null)
+  const form = reactive(emptyForm())
+  const formRef = ref(null)
+
+  const formRules = {
+    name: [{ required: true, message: '漫画名不能为空', trigger: 'blur' }],
+    type_id: [{ required: true, message: '必须选择分类', trigger: 'blur' }]
+  }
+
+  const openCreate = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    dialogVisible.value = true
+  }
+
+  const openEdit = async (row) => {
+    editingId.value = row.id
+    Object.assign(form, emptyForm())
+    try {
+      const detail = await fetchMangaDetail(row.id)
+      Object.assign(form, fromDetail(detail))
+      dialogVisible.value = true
+    } catch (e) {
+      ElMessage.error(classifyCrudError(e).message || '加载漫画详情失败')
+    }
+  }
+
+  const onDialogClosed = () => {
+    editingId.value = null
+    Object.assign(form, emptyForm())
+    formRef.value?.clearValidate()
+  }
+
+  const onSubmitForm = async () => {
+    const check = validateForm(form, { isCreate: !editingId.value })
+    if (!check.ok) {
+      ElMessage.error(check.errors[0].message)
+      return
+    }
+    saving.value = true
+    try {
+      await saveManga(editingId.value, buildPayload(form))
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      load()
+    } catch (e) {
+      ElMessage.error(classifyCrudError(e).message || '保存失败')
+    } finally {
+      saving.value = false
+    }
+  }
+
+  // ——— 回收 / 恢复 / 删除 ———
+  const collectIds = (idsArg) => {
+    if (idsArg && Array.isArray(idsArg)) return idsArg
+    return selection.value.map((r) => r.id)
+  }
+
+  const onRecycle = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定将 ${target.length} 部漫画放入回收站？`, '回收确认', { type: 'warning', confirmButtonText: '放入回收站', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await recycleMangas(target)
+          ElMessage.success('已放入回收站')
+          load()
+        } catch (e) {
+          ElMessage.error(classifyCrudError(e).message || '回收失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onRestore = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定恢复 ${target.length} 部漫画？`, '恢复确认', { type: 'info', confirmButtonText: '恢复', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await restoreMangas(target)
+          ElMessage.success('已恢复')
+          load()
+        } catch (e) {
+          ElMessage.error(classifyCrudError(e).message || '恢复失败')
+        }
+      })
+      .catch(() => {})
+  }
+
+  const onDelete = (ids) => {
+    const target = collectIds(ids)
+    if (!target.length) return
+    ElMessageBox.confirm(`确定永久删除 ${target.length} 部漫画？仅回收站内的漫画可删除。`, '永久删除确认', { type: 'error', confirmButtonText: '永久删除', cancelButtonText: '取消' })
+      .then(async () => {
+        try {
+          await deleteMangas(target)
+          ElMessage.success('已删除')
+          load()
+        } catch (e) {
+          const c = classifyCrudError(e)
+          ElMessage.error(c.code === 'manga_not_in_recycle' ? '仅回收站内的漫画可删除' : c.message || '删除失败')
+        }
+      })
+      .catch(() => {})
+  }
+
   onMounted(() => {
     model.setQuery({ order: order.value, repeat: repeat.value, filters: currentFilters() })
     load()
@@ -330,5 +564,14 @@
     margin-top: 16px;
     display: flex;
     justify-content: flex-end;
+  }
+  .chapter-src {
+    margin-bottom: 12px;
+    padding: 8px;
+    border: 1px solid var(--el-border-color);
+    border-radius: 4px;
+  }
+  .chapter-row {
+    margin: 6px 0;
   }
 </style>

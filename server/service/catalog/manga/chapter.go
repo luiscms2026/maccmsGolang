@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 )
 
@@ -132,7 +133,7 @@ type Store interface {
 // persist real data.
 type MemoryStore struct {
 	mu   sync.RWMutex
-	rows map[int32]map[chapterKey]struct{}
+	rows map[int32]map[chapterKey]ChapterRow
 }
 
 type chapterKey struct {
@@ -142,7 +143,7 @@ type chapterKey struct {
 
 // NewMemoryStore returns an empty in-memory store.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{rows: make(map[int32]map[chapterKey]struct{})}
+	return &MemoryStore{rows: make(map[int32]map[chapterKey]ChapterRow)}
 }
 
 // Insert implements Store. It enforces the `(manga_id, sid, nid)` unique key:
@@ -154,10 +155,10 @@ func (m *MemoryStore) Insert(_ context.Context, mangaID int32, rows []ChapterRow
 
 	set := m.rows[mangaID]
 	if set == nil {
-		set = make(map[chapterKey]struct{})
+		set = make(map[chapterKey]ChapterRow)
 	}
 
-	seen := make(map[chapterKey]struct{}, len(rows))
+	seen := make(map[chapterKey]ChapterRow, len(rows))
 	for _, r := range rows {
 		k := chapterKey{sid: r.SID, nid: r.NID}
 		if _, dup := set[k]; dup {
@@ -166,14 +167,54 @@ func (m *MemoryStore) Insert(_ context.Context, mangaID int32, rows []ChapterRow
 		if _, dup := seen[k]; dup {
 			return fmt.Errorf("%w: manga %d sid %d nid %d", ErrDuplicateChapter, mangaID, r.SID, r.NID)
 		}
-		seen[k] = struct{}{}
+		seen[k] = r
 	}
 
-	for k := range seen {
-		set[k] = struct{}{}
+	for k, r := range seen {
+		set[k] = r
 	}
 	m.rows[mangaID] = set
 	return nil
+}
+
+// Replace atomically removes the manga's existing chapter rows and installs
+// the new set (v11 writeChapters: delete-then-insert). It still enforces the
+// (manga_id, sid, nid) unique key within the new set.
+func (m *MemoryStore) Replace(_ context.Context, mangaID int32, rows []ChapterRow) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	set := make(map[chapterKey]ChapterRow, len(rows))
+	for _, r := range rows {
+		k := chapterKey{sid: r.SID, nid: r.NID}
+		if _, dup := set[k]; dup {
+			return fmt.Errorf("%w: manga %d sid %d nid %d", ErrDuplicateChapter, mangaID, r.SID, r.NID)
+		}
+		set[k] = r
+	}
+	if len(set) == 0 {
+		delete(m.rows, mangaID)
+		return nil
+	}
+	m.rows[mangaID] = set
+	return nil
+}
+
+// Get returns the manga's chapter rows ordered by sid ASC then nid ASC.
+func (m *MemoryStore) Get(_ context.Context, mangaID int32) ([]ChapterRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	set := m.rows[mangaID]
+	out := make([]ChapterRow, 0, len(set))
+	for _, r := range set {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].SID != out[j].SID {
+			return out[i].SID < out[j].SID
+		}
+		return out[i].NID < out[j].NID
+	})
+	return out, nil
 }
 
 // Service implements the D03 manga chapter write slice: it normalizes the

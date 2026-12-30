@@ -83,14 +83,14 @@ const (
 )
 
 // writeKeys are the create/update body keys the roles service RoleInput models
-// (v11 RoleService::ALLOWED_TOP_LEVEL_KEYS minus `i18n`, which is deferred to
-// T28). v11's i18n and batch keys are out of scope here and rejected as
-// unknown keys (validation_failed) rather than silently dropped.
+// (v11 RoleService::ALLOWED_TOP_LEVEL_KEYS, including i18n and the issue #798
+// uptime switch). The batch key is out of scope (D16) and rejected.
 var writeKeys = map[string]bool{
 	"vod_id": true, "actor_id": true, "actor_name": true, "name": true,
 	"en": true, "letter": true, "color": true, "remarks": true, "pic": true,
 	"sort": true, "level": true, "is_locked": true, "tpl": true,
 	"jump_url": true, "content": true, "made_at": true, "status": true,
+	"i18n": true, "uptime": true,
 }
 
 // RoleService is the minimal slice of rolesvc.Manager this adapter needs
@@ -99,7 +99,7 @@ var writeKeys = map[string]bool{
 // a spy for the error path.
 type RoleService interface {
 	List(ctx context.Context, q rolesvc.ListQuery) (*rolesvc.ListPage, error)
-	Detail(ctx context.Context, id uint32) (*rolesvc.Role, error)
+	Detail(ctx context.Context, id uint32) (*rolesvc.Detail, error)
 	Create(ctx context.Context, in rolesvc.RoleInput) (*rolesvc.Role, error)
 	Update(ctx context.Context, id uint32, in rolesvc.RoleInput) (*rolesvc.Role, error)
 }
@@ -190,40 +190,48 @@ func toRoleListItemDTO(r rolesvc.Role) roleListItemDTO {
 // and the vod_name/vod_link enrichment are left out: they need cross-table/
 // cross-service wiring not present in this slice.
 type roleDetailDTO struct {
-	ID         uint32  `json:"id"`
-	VodID      uint32  `json:"vod_id"`
-	ActorID    uint32  `json:"actor_id"`
-	ActorName  string  `json:"actor_name"`
-	Name       string  `json:"name"`
-	En         string  `json:"en"`
-	Status     uint32  `json:"status"`
-	IsLocked   uint32  `json:"is_locked"`
-	Letter     string  `json:"letter"`
-	Color      string  `json:"color"`
-	Remarks    string  `json:"remarks"`
-	Pic        string  `json:"pic"`
-	Sort       uint32  `json:"sort"`
-	Level      uint32  `json:"level"`
-	Hits       uint32  `json:"hits"`
-	HitsDay    uint32  `json:"hits_day"`
-	HitsWeek   uint32  `json:"hits_week"`
-	HitsMonth  uint32  `json:"hits_month"`
-	Score      float64 `json:"score"`
-	ScoreAll   uint32  `json:"score_all"`
-	ScoreNum   uint32  `json:"score_num"`
-	Up         uint32  `json:"up"`
-	Down       uint32  `json:"down"`
-	Tpl        string  `json:"tpl"`
-	JumpURL    string  `json:"jump_url"`
-	Content    string  `json:"content"`
-	HitsAt     *string `json:"hits_at"`
-	MadeAt     *string `json:"made_at"`
-	CreatedAt  string  `json:"created_at"`
-	UpdatedAt  string  `json:"updated_at"`
-	RecycledAt *string `json:"recycled_at"`
+	ID         uint32             `json:"id"`
+	VodID      uint32             `json:"vod_id"`
+	ActorID    uint32             `json:"actor_id"`
+	ActorName  string             `json:"actor_name"`
+	Name       string             `json:"name"`
+	En         string             `json:"en"`
+	Status     uint32             `json:"status"`
+	IsLocked   uint32             `json:"is_locked"`
+	Letter     string             `json:"letter"`
+	Color      string             `json:"color"`
+	Remarks    string             `json:"remarks"`
+	Pic        string             `json:"pic"`
+	Sort       uint32             `json:"sort"`
+	Level      uint32             `json:"level"`
+	Hits       uint32             `json:"hits"`
+	HitsDay    uint32             `json:"hits_day"`
+	HitsWeek   uint32             `json:"hits_week"`
+	HitsMonth  uint32             `json:"hits_month"`
+	Score      float64            `json:"score"`
+	ScoreAll   uint32             `json:"score_all"`
+	ScoreNum   uint32             `json:"score_num"`
+	Up         uint32             `json:"up"`
+	Down       uint32             `json:"down"`
+	Tpl        string             `json:"tpl"`
+	JumpURL    string             `json:"jump_url"`
+	Content    string             `json:"content"`
+	HitsAt     *string            `json:"hits_at"`
+	MadeAt     *string            `json:"made_at"`
+	CreatedAt  string             `json:"created_at"`
+	UpdatedAt  string             `json:"updated_at"`
+	RecycledAt *string            `json:"recycled_at"`
+	I18n       map[string]i18nDTO `json:"i18n"`
 }
 
-func toRoleDetailDTO(r rolesvc.Role) roleDetailDTO {
+// i18nDTO is one language translation in the role detail view.
+type i18nDTO struct {
+	Name    string `json:"name"`
+	Remarks string `json:"remarks"`
+	Content string `json:"content"`
+}
+
+func toRoleDetailDTO(r rolesvc.Detail) roleDetailDTO {
 	return roleDetailDTO{
 		ID:         r.ID,
 		VodID:      r.VodID,
@@ -256,7 +264,16 @@ func toRoleDetailDTO(r rolesvc.Role) roleDetailDTO {
 		CreatedAt:  r.CreatedAt.Format(timeLayout),
 		UpdatedAt:  r.UpdatedAt.Format(timeLayout),
 		RecycledAt: formatTimePtr(r.RecycledAt),
+		I18n:       i18nViews(r.I18n),
 	}
+}
+
+func i18nViews(m map[string]rolesvc.I18nEntry) map[string]i18nDTO {
+	out := make(map[string]i18nDTO, len(m))
+	for lang, e := range m {
+		out[lang] = i18nDTO{Name: e.Name, Remarks: e.Remarks, Content: e.Content}
+	}
+	return out
 }
 
 // List handles GET /admin/roles: filtered, paginated list with
@@ -332,7 +349,12 @@ func (a *RolesApi) Create(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toRoleDetailDTO(*created), c)
+	d, err := a.crud.Detail(c.Request.Context(), created.ID)
+	if err != nil {
+		a.writeServiceError(c, err)
+		return
+	}
+	response.OkWithData(toRoleDetailDTO(*d), c)
 }
 
 // Update handles PUT /admin/roles/:id: rewrite one role and return its detail.
@@ -355,7 +377,12 @@ func (a *RolesApi) Update(c *gin.Context) {
 		a.writeServiceError(c, err)
 		return
 	}
-	response.OkWithData(toRoleDetailDTO(*updated), c)
+	d, err := a.crud.Detail(c.Request.Context(), updated.ID)
+	if err != nil {
+		a.writeServiceError(c, err)
+		return
+	}
+	response.OkWithData(toRoleDetailDTO(*d), c)
 }
 
 // Recycle handles POST /admin/roles/recycle: move {ids} into the recycle bin
@@ -565,7 +592,79 @@ func (a *RolesApi) parseWriteInput(c *gin.Context) (rolesvc.RoleInput, bool) {
 		}
 		in.MadeAt = opt
 	}
+	if v, present := body["uptime"]; present {
+		b, ok := parseUptime(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.Uptime = &b
+	}
+	if v, present := body["i18n"]; present {
+		m, ok := parseRoleI18n(v)
+		if !ok {
+			a.invalid(c)
+			return in, false
+		}
+		in.I18n = m
+	}
 	return in, true
+}
+
+// parseRoleI18n parses the i18n object: {lang: {name, remarks, content} | null}.
+// A null language entry marks deletion.
+func parseRoleI18n(v any) (map[string]*rolesvc.I18nInput, bool) {
+	obj, ok := v.(map[string]any)
+	if !ok {
+		return nil, false
+	}
+	out := make(map[string]*rolesvc.I18nInput, len(obj))
+	for lang, raw := range obj {
+		if raw == nil {
+			out[lang] = nil
+			continue
+		}
+		entry, ok := raw.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		in := &rolesvc.I18nInput{}
+		for k := range entry {
+			if k != "name" && k != "remarks" && k != "content" {
+				return nil, false
+			}
+		}
+		for _, k := range []string{"name", "remarks", "content"} {
+			if v, present := entry[k]; present {
+				s, ok := v.(string)
+				if !ok {
+					return nil, false
+				}
+				switch k {
+				case "name":
+					in.Name = s
+				case "remarks":
+					in.Remarks = s
+				case "content":
+					in.Content = s
+				}
+			}
+		}
+		out[lang] = in
+	}
+	return out, true
+}
+
+// parseUptime parses the v11 uptime switch: boolean or 0/1.
+func parseUptime(v any) (bool, bool) {
+	if b, ok := v.(bool); ok {
+		return b, true
+	}
+	n, ok := uint32Field(v)
+	if !ok || (n != 0 && n != 1) {
+		return false, false
+	}
+	return n == 1, true
 }
 
 // parseIDField parses the three-state association id (vod_id / actor_id):

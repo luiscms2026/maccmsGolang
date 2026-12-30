@@ -385,7 +385,7 @@ func TestValidation(t *testing.T) {
 		body   string
 	}{
 		{"unknown_write_key", http.MethodPost, "/admin/roles", `{"vod_id":1,"name":"x","bogus":1}`},
-		{"i18n_write_key_unsupported", http.MethodPost, "/admin/roles", `{"vod_id":1,"name":"x","i18n":{}}`},
+		{"i18n_unknown_field", http.MethodPost, "/admin/roles", `{"vod_id":1,"name":"x","i18n":{"en":{"bogus":"x"}}}`},
 		{"pic_filter_unsupported", http.MethodGet, "/admin/roles?pic=empty", ""},
 		{"wd_filter_unsupported", http.MethodGet, "/admin/roles?wd=x", ""},
 		{"bad_page", http.MethodGet, "/admin/roles?page=0", ""},
@@ -433,7 +433,7 @@ type failingRoleService struct{ err error }
 func (f failingRoleService) List(context.Context, rolesvc.ListQuery) (*rolesvc.ListPage, error) {
 	return nil, f.err
 }
-func (f failingRoleService) Detail(context.Context, uint32) (*rolesvc.Role, error) {
+func (f failingRoleService) Detail(context.Context, uint32) (*rolesvc.Detail, error) {
 	return nil, f.err
 }
 func (f failingRoleService) Create(context.Context, rolesvc.RoleInput) (*rolesvc.Role, error) {

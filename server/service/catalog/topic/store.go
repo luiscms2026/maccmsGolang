@@ -16,6 +16,8 @@ type MemoryStore struct {
 	mu        sync.RWMutex
 	topics    map[int32]*Topic
 	relations map[int32][]Relation // topicID -> relation rows (stored order)
+	tags      map[int32][]int32    // topicID -> tag ids
+	i18n      map[int32]map[string]I18nRow
 	next      int32
 }
 
@@ -25,6 +27,8 @@ func NewMemoryStore(seed ...Topic) *MemoryStore {
 	m := &MemoryStore{
 		topics:    make(map[int32]*Topic, len(seed)),
 		relations: make(map[int32][]Relation),
+		tags:      make(map[int32][]int32),
+		i18n:      make(map[int32]map[string]I18nRow),
 		next:      1,
 	}
 	for _, t := range seed {
@@ -179,6 +183,83 @@ func (m *MemoryStore) Relations(_ context.Context, topicID int32) ([]Relation, e
 	defer m.mu.RUnlock()
 	rows := m.relations[topicID]
 	return append([]Relation(nil), rows...), nil
+}
+
+// I18n implements ContentStore.
+func (m *MemoryStore) I18n(_ context.Context, id int32) (map[string]I18nRow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	src := m.i18n[id]
+	out := make(map[string]I18nRow, len(src))
+	for lang, r := range src {
+		out[lang] = r
+	}
+	return out, nil
+}
+
+// CreateWithContent implements ContentStore: inserts the main row plus its
+// content_tag / topic_i18n rows atomically (one locked section).
+func (m *MemoryStore) CreateWithContent(_ context.Context, t *Topic, tagIDs []int32, i18n map[string]*I18nRow) (*Topic, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cp := cloneTopic(*t)
+	cp.ID = m.next
+	m.next++
+	m.topics[cp.ID] = &cp
+	m.putTags(cp.ID, tagIDs)
+	m.putI18n(cp.ID, i18n)
+	ret := cloneTopic(cp)
+	return &ret, nil
+}
+
+// UpdateWithContent implements ContentStore: rewrites the main row and
+// replaces its content_tag / topic_i18n rows atomically.
+func (m *MemoryStore) UpdateWithContent(_ context.Context, t *Topic, tagIDs []int32, i18n map[string]*I18nRow) (*Topic, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.topics[t.ID]; !ok {
+		return nil, nil
+	}
+	cp := cloneTopic(*t)
+	m.topics[cp.ID] = &cp
+	m.putTags(cp.ID, tagIDs)
+	m.putI18n(cp.ID, i18n)
+	ret := cloneTopic(cp)
+	return &ret, nil
+}
+
+// putTags stores the tag ids (full replace; nil keeps the prior ids).
+func (m *MemoryStore) putTags(id int32, tagIDs []int32) {
+	if tagIDs == nil {
+		return
+	}
+	m.tags[id] = append([]int32(nil), tagIDs...)
+}
+
+// putI18n stores/deletes the submitted i18n languages (nil map = absent).
+func (m *MemoryStore) putI18n(id int32, i18n map[string]*I18nRow) {
+	if i18n == nil {
+		return
+	}
+	cur := m.i18n[id]
+	if cur == nil {
+		cur = map[string]I18nRow{}
+		m.i18n[id] = cur
+	}
+	for lang, r := range i18n {
+		if r == nil {
+			delete(cur, lang)
+		} else {
+			cur[lang] = *r
+		}
+	}
+}
+
+// TagIDs is a test/dev helper returning the stored tag ids for a topic.
+func (m *MemoryStore) TagIDs(topicID int32) []int32 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return append([]int32(nil), m.tags[topicID]...)
 }
 
 // SetRecycled is a test/dev helper that sets recycled_at on the given ids so

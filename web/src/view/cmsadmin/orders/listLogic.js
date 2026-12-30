@@ -472,3 +472,52 @@ export function createListModel({ fetchPage, state = null } = {}) {
 export function formatErrorTitle(error) {
   return error && typeof error.message === 'string' ? error.message : '加载失败'
 }
+
+// ---- Delete (batch) helpers -----------------------------------------------------
+
+// MAX_DELETE_IDS is v11 BatchDeleteTarget::MAX_IDS.
+export const MAX_DELETE_IDS = 1000
+
+// validateDeleteIds validates the selected order ids against
+// BatchDeleteTarget::parse (1..1000 strict positive integers, duplicates
+// collapsed). Returns { ok, ids, errors }.
+export function validateDeleteIds(ids) {
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return { ok: false, ids: [], errors: [{ field: 'ids', message: '请选择要删除的订单' }] }
+  }
+  if (ids.length > MAX_DELETE_IDS) {
+    return { ok: false, ids: [], errors: [{ field: 'ids', message: `ids 不能超过 ${MAX_DELETE_IDS} 条` }] }
+  }
+  const clean = []
+  const seen = new Set()
+  for (const v of ids) {
+    const n = Number(v)
+    if (!Number.isSafeInteger(n) || n <= 0) {
+      return { ok: false, ids: [], errors: [{ field: 'ids', message: 'ids 必须是正整数' }] }
+    }
+    if (!seen.has(n)) {
+      seen.add(n)
+      clean.push(n)
+    }
+  }
+  return { ok: true, ids: clean, errors: [] }
+}
+
+// parseGvaMutationResponse parses a non-list GVA envelope ({deleted:n}) for the
+// delete path.
+export function parseGvaMutationResponse(res, httpStatus = 200) {
+  if (!res || typeof res !== 'object') {
+    return makeError('invalid_response', '响应格式不正确', httpStatus)
+  }
+  const envelope = typeof res.code === 'number' ? res : res.data
+  if (!envelope || typeof envelope !== 'object' || typeof envelope.code !== 'number') {
+    return makeError('invalid_response', '响应格式不正确', httpStatus)
+  }
+  if (envelope.code === 0) {
+    return { ok: true, data: envelope.data }
+  }
+  const machine = readMachineError(envelope.data)
+  const message = typeof envelope.msg === 'string' && envelope.msg ? envelope.msg : '请求失败'
+  const code = machine || (message === PERMISSION_DENIED_MSG ? 'forbidden' : 'error')
+  return makeError(code, message, httpStatus)
+}
