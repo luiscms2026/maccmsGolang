@@ -311,6 +311,7 @@ func TestActorBatchPermission(t *testing.T) {
 	if err := db.Exec("DELETE FROM casbin_rule WHERE v1 = ?", path).Error; err != nil || bizDo(router, http.MethodPost, path, token).Code != 403 {
 		t.Fatalf("revoked batch must fail before parsing: %v", err)
 	}
+	t.Run("ContentAdminRoutes", func(t *testing.T) { checkContentAdminRoutes(t, db) })
 }
 
 // TestInitBizRouterAssembly 是 H04 装配路径的集成测试：验证 initBizRouter 真实

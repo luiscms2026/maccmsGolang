@@ -61,6 +61,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/article"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/relations"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 )
 
 // MID is the article module id shared by the type / content_tag / content_class
@@ -539,7 +540,8 @@ func NewService(store Store, opts ...Option) *Service {
 	s := &Service{
 		store:  store,
 		now:    time.Now,
-		pinyin: func(name string, maxLen int) string { return taxonomy.Pinyin(name, nil, maxLen) },
+		pinyin: taxonomy.DefaultPinyin,
+		purify: imageurl.Purify,
 	}
 	for _, o := range opts {
 		o(s)
@@ -1083,6 +1085,9 @@ func (s *Service) normalizePages(pages []PageInput) ([]PageInput, error) {
 		if s.purify != nil {
 			out[i].Content = s.purify(p.Content)
 		}
+		if strings.Contains(out[i].Content, article.Separator) {
+			return nil, ErrValidationFailed
+		}
 	}
 	return out, nil
 }
@@ -1164,7 +1169,7 @@ func resolveBlurb(blurb string, pages []PageInput) string {
 		if i > 0 {
 			sb.WriteByte(' ')
 		}
-		sb.WriteString(p.Content)
+		sb.WriteString(imageurl.Text(p.Content))
 	}
 	plain := strings.Join(strings.Fields(sb.String()), " ")
 	return truncateRunes(plain, 100)

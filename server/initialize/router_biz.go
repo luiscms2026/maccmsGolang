@@ -31,7 +31,6 @@ import (
 	"os"
 	"strconv"
 
-	actorsapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/actors"
 	openappapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/openapp"
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/integration/cmsusers"
@@ -187,22 +186,12 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 		global.GVA_LOG.Error("biz router: open-app routes not mounted", zap.Error(err))
 	}
 
-	// MOD01 演员管理（/admin/actors 七操作）：真实 GORM actor CRUD + 回收/恢复/
-	// 删除走共享 content.GormStore；权限链复用 bizClaimsActor（JWT + casbin_rule）。
-	// invalidator 是 Valkey bumpDomain + page-cache 标签失效（Meili mid=8 仍为
-	// 跨域 no-op，见 actorWriteInvalidator）。
-	inv := actorWriteInvalidator{}
+	inv := actorWriteInvalidator{meili: newMeiliSyncer(db)}
 	if global.GVA_REDIS != nil {
-		inv = actorWriteInvalidator{
-			cache:  cachegate.NewInvalidator(cachestore.NewRedis(global.GVA_REDIS, cachestore.Config{Enabled: true})),
-			valkey: global.GVA_REDIS,
-			meili:  newMeiliSyncer(db),
-		}
+		inv.cache = cachegate.NewInvalidator(cachestore.NewRedis(global.GVA_REDIS, cachestore.Config{Enabled: true}))
+		inv.valkey = global.GVA_REDIS
 	}
-	actorsAPI := actorsapi.NewProductionActorsApi(db, bizClaimsActor{src: bizCasbinSource{db: db}}, inv)
-	actorsGroup := bizGroup.Group("admin")
-	actorsGroup.Use(buildBizIdentityGate(db))
-	actorsapi.InitActorsRouter(actorsGroup, actorsAPI)
+	mountContentAdmin(bizGroup.Group("admin", buildBizIdentityGate(db)), db, inv)
 }
 
 // mountOpenAppRouter 用真实 credentials 服务（GORM Store + AES-GCM 受保护存储 +

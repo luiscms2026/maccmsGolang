@@ -106,6 +106,7 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	want = append(want, vodperson.Migrations()...)
 	want = append(want, memberSchemaMigrations()...)
 	want = append(want, contentseo.Migrations()...)
+	want = append(want, contentAdminMigrations()...)
 	if len(got) != len(want) {
 		t.Fatalf("businessMigrations() len = %d, want %d", len(got), len(want))
 	}
@@ -121,8 +122,11 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	if got[0].Version != actor.Version {
 		t.Fatalf("businessMigrations() first = %d, want actor %d", got[0].Version, actor.Version)
 	}
-	if got[len(got)-1].Version != 20261223000005 {
-		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, 20261223000005)
+	if got[len(got)-34].Version != 20261223000005 {
+		t.Fatal("unexpected pre-admin ledger head")
+	}
+	if got[len(got)-1].Version != 20261224000033 {
+		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, 20261224000033)
 	}
 }
 

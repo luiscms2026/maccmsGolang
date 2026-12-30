@@ -59,6 +59,10 @@ func NewCatalog(points ...Point) (*Catalog, error) {
 	return c, nil
 }
 
+func (c *Catalog) WithPoints(points ...Point) (*Catalog, error) {
+	return NewCatalog(append(c.points[:len(c.points):len(c.points)], points...)...)
+}
+
 // Point returns the point with the given name.
 func (c *Catalog) Point(name string) (Point, bool) {
 	p, ok := c.byName[name]

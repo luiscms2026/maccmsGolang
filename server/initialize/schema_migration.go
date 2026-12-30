@@ -165,6 +165,7 @@ func businessMigrations() []versionledger.Migration {
 	// image_sync_failure 表（重版本，沿用各自 schema 切片的 DDL）。
 	ms = append(ms, memberSchemaMigrations()...)
 	ms = append(ms, contentseo.Migrations()...)
+	ms = append(ms, contentAdminMigrations()...)
 	return ms
 }
 

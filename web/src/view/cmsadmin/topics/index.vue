@@ -63,6 +63,7 @@
     <template v-else>
       <div class="mb-3">
         <el-button type="primary" icon="plus" @click="openCreate">新建专题</el-button>
+        <ContentBatch resource="topics" :selection="selection" @saved="load" />
         <el-button type="success" icon="refresh-left" :disabled="selection.length === 0" @click="onRestore()">恢复</el-button>
         <el-button type="warning" icon="delete" :disabled="selection.length === 0" @click="onRecycle()">放入回收站</el-button>
         <el-button type="danger" icon="delete" :disabled="selection.length === 0" @click="onDelete()">物理删除</el-button>
@@ -227,6 +228,9 @@
             </el-form-item>
           </el-col>
         </el-row>
+        <el-form-item label="多语言">
+          <ContentI18nPane v-model="translations" type="topicText" :original="original" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -238,6 +242,9 @@
 
 <script setup>
   import { onMounted, reactive, ref } from 'vue'
+  import ContentBatch from '@/components/cmsadmin/ContentBatch.vue'
+  import ContentI18nPane from '@/components/cmsadmin/ContentI18nPane.vue'
+  import { useContentTranslations } from '@/components/cmsadmin/useContentTranslations.js'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { fetchTopicPage, fetchTopicDetail, saveTopic, recycleTopics, restoreTopics, deleteTopics, classifyCrudError } from './api.js'
   import {
@@ -334,6 +341,7 @@
   const dialogVisible = ref(false)
   const saving = ref(false)
   const editingId = ref(null)
+  const { original, translations, resetTranslations, withTranslations } = useContentTranslations('topicText')
   const form = reactive(emptyForm())
   const formRef = ref(null)
 
@@ -342,6 +350,7 @@
   }
 
   const openCreate = () => {
+    resetTranslations()
     editingId.value = null
     Object.assign(form, emptyForm())
     dialogVisible.value = true
@@ -352,6 +361,7 @@
     Object.assign(form, emptyForm())
     try {
       const detail = await fetchTopicDetail(row.id)
+      resetTranslations(detail.i18n)
       Object.assign(form, fromDetail(detail))
       dialogVisible.value = true
     } catch (e) {
@@ -373,7 +383,7 @@
     }
     saving.value = true
     try {
-      await saveTopic(editingId.value, buildPayload(form))
+      await saveTopic(editingId.value, withTranslations(buildPayload(form)))
       ElMessage.success('保存成功')
       dialogVisible.value = false
       load()

@@ -119,6 +119,21 @@ func (i *initMenu) InitializeData(ctx context.Context) (next context.Context, er
 		// cmsadmin 内容管理子菜单（MOD01 演员管理，v11 /admin/actors）。
 		{MenuLevel: 1, Hidden: false, ParentId: menuNameMap["cmsadmin"], Path: "actors", Name: "actors", Component: "view/cmsadmin/actors/index.vue", Sort: 1, Meta: Meta{Title: "演员管理", Icon: "avatar"}},
 	}
+	for index, page := range []struct{ path, title string }{
+		{"arts", "文章管理"}, {"roles", "角色管理"}, {"topics", "专题管理"},
+		{"websites", "网址管理"}, {"mangas", "漫画管理"}, {"tags", "标签管理"},
+		{"live", "直播频道"}, {"live-categories", "直播分类"}, {"vods", "视频管理"},
+		{"users", "会员列表"}, {"user-manage", "会员管理"}, {"user-groups", "会员组"}, {"user-records", "会员记录"},
+		{"cards", "卡券管理"}, {"coupons", "优惠券"}, {"orders", "交易订单"}, {"mall", "积分商城"},
+		{"searchlogs", "搜索日志"}, {"notifications", "站内通知"},
+		{"permissions", "权限目录"},
+	} {
+		childMenus = append(childMenus, SysBaseMenu{
+			MenuLevel: 1, ParentId: menuNameMap["cmsadmin"], Path: page.path, Name: "cms-" + page.path,
+			Component: "view/cmsadmin/" + page.path + "/index.vue", Sort: index + 2,
+			Hidden: page.path == "user-manage", Meta: Meta{Title: page.title, Icon: "list"},
+		})
+	}
 
 	// 创建子菜单
 	if err = db.Create(&childMenus).Error; err != nil {

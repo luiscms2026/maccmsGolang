@@ -2,6 +2,8 @@ package mangas
 
 import (
 	"context"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 
 	"gorm.io/gorm"
 
@@ -46,6 +48,8 @@ func NewProductionMangasApi(db *gorm.DB, resolver ActorResolver, invalidator wri
 		mangasvc.WithTagNames(mangasvc.NewTagNames(db)),
 		mangasvc.WithClassNames(mangasvc.NewClassNames(db)),
 		mangasvc.WithRelationExists(mangasvc.NewRelationExists(db)),
+		mangasvc.WithPinyin(taxonomy.DefaultPinyin),
+		mangasvc.WithPurify(imageurl.Purify),
 		mangasvc.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))

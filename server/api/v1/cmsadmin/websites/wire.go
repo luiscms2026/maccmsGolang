@@ -2,6 +2,8 @@ package websites
 
 import (
 	"context"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 
 	"gorm.io/gorm"
 
@@ -48,6 +50,8 @@ func NewProductionWebsitesApi(db *gorm.DB, resolver ActorResolver, invalidator w
 		website.WithClassResolver(website.NewClassResolver(db)),
 		website.WithTagNames(website.NewTagNames(db)),
 		website.WithClassNames(website.NewClassNames(db)),
+		website.WithPinyin(taxonomy.DefaultPinyin),
+		website.WithPurify(imageurl.Purify),
 		website.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))

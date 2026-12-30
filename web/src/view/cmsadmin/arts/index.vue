@@ -70,6 +70,7 @@
       <template v-else>
         <div class="mb-3">
           <el-button type="primary" icon="plus" @click="openCreate">新建文章</el-button>
+          <ContentBatch resource="arts" :selection="selection" @saved="fetchList" />
           <el-button type="success" icon="refresh-left" :disabled="selection.length === 0" @click="onRestore()">恢复</el-button>
           <el-button type="warning" icon="delete" :disabled="selection.length === 0" @click="onRecycle()">放入回收站</el-button>
           <el-button type="danger" icon="delete" :disabled="selection.length === 0" @click="onDelete()">物理删除</el-button>
@@ -227,6 +228,9 @@
           <el-input v-model="p.content" type="textarea" :rows="3" placeholder="正文内容" class="mt-2" />
         </div>
         <el-button link type="primary" icon="plus" @click="form.pages.push({ title: '', note: '', content: '' })">添加分页</el-button>
+        <el-form-item label="多语言">
+          <ContentI18nPane v-model="translations" type="artText" :original="original" />
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -238,14 +242,15 @@
 
 <script setup>
   import { computed, reactive, ref, onMounted } from 'vue'
+  import ContentBatch from '@/components/cmsadmin/ContentBatch.vue'
+  import ContentI18nPane from '@/components/cmsadmin/ContentI18nPane.vue'
+  import { useContentTranslations } from '@/components/cmsadmin/useContentTranslations.js'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { formatDate } from '@/utils/format'
   import {
     ORDER_VALUES,
     DEFAULT_ORDER,
     DEFAULT_PER_PAGE,
-    CHECK_STATE,
-    SEO_AI_STATUS,
     buildQuery,
     normalizePage,
     classifyError,
@@ -259,25 +264,6 @@
     name: 'CmsAdminArtsList'
   })
 
-  const CHECK_STATE_LABEL = {
-    [CHECK_STATE.UNCHECKED]: '未审核',
-    [CHECK_STATE.OK]: '通过',
-    [CHECK_STATE.FAILING]: '失败中',
-    [CHECK_STATE.DISABLED]: '已停用',
-    [CHECK_STATE.ADMIN_DISABLED]: '管理员停用'
-  }
-  const CHECK_STATE_TAG = {
-    [CHECK_STATE.UNCHECKED]: 'info',
-    [CHECK_STATE.OK]: 'success',
-    [CHECK_STATE.FAILING]: 'warning',
-    [CHECK_STATE.DISABLED]: 'danger',
-    [CHECK_STATE.ADMIN_DISABLED]: 'danger'
-  }
-  const SEO_AI_LABEL = {
-    [SEO_AI_STATUS.NONE]: '无',
-    [SEO_AI_STATUS.OPTIMIZED]: '已优化',
-    [SEO_AI_STATUS.FALLBACK]: '降级'
-  }
   const ORDER_LABEL = {
     updated_at: '更新时间',
     id: 'ID',
@@ -315,7 +301,6 @@
   )
 
   const orderLabel = (o) => ORDER_LABEL[o] || o
-  const checkStateTag = (v) => CHECK_STATE_TAG[v] ?? 'info'
 
   const onSelectionChange = (rows) => {
     selection.value = rows
@@ -405,6 +390,7 @@
   const dialogVisible = ref(false)
   const saving = ref(false)
   const editingId = ref(null)
+  const { original, translations, resetTranslations, withTranslations } = useContentTranslations('artText')
   const form = reactive(emptyForm())
   const formRef = ref(null)
 
@@ -414,6 +400,7 @@
   }
 
   const openCreate = () => {
+    resetTranslations()
     editingId.value = null
     Object.assign(form, emptyForm())
     dialogVisible.value = true
@@ -424,6 +411,7 @@
     Object.assign(form, emptyForm())
     try {
       const detail = await fetchArtDetail(row.id)
+      resetTranslations(detail.i18n)
       Object.assign(form, fromDetail(detail))
       dialogVisible.value = true
     } catch (e) {
@@ -447,7 +435,7 @@
     }
     saving.value = true
     try {
-      const payload = buildPayload(form)
+      const payload = withTranslations(buildPayload(form))
       await saveArt(editingId.value, payload)
       ElMessage.success('保存成功')
       dialogVisible.value = false

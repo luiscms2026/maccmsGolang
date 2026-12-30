@@ -64,7 +64,7 @@ func TestPageHTMLAndAlias(t *testing.T) {
 	if article.En != "zhangsan" || article.Blurb != "甲 乙" || article.Content != "<p>甲</p>$$$乙" {
 		t.Fatalf("article: %+v", article)
 	}
-	if _, err := normalizePages([]PageInput{{Content: "$$&#36;"}}); err == nil {
+	if _, err := newTestService(store).normalizePages([]PageInput{{Content: "$$&#36;"}}); err == nil {
 		t.Fatal("cleaned page introduced a separator")
 	}
 }

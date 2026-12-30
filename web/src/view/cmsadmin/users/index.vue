@@ -103,6 +103,11 @@
           </template>
         </el-table-column>
         <el-table-column align="left" label="注册时间" prop="created_at" min-width="160" />
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <router-link :to="{ name: 'cms-user-manage', query: { id: row.id } }">管理</router-link>
+          </template>
+        </el-table-column>
 
         <template #empty>
           <el-empty

@@ -4,6 +4,9 @@ export const languages = {
 }
 
 const fields = {
+  artText: 'name sub remarks blurb content',
+  mangaText: 'name sub remarks blurb content',
+  topicText: 'name sub type blurb content seo_title seo_key seo_des',
   vod: 'name sub tag remarks class area language version state blurb content',
   art: 'name sub tag remarks class blurb',
   manga: 'name sub tag remarks class blurb content',

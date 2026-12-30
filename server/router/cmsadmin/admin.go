@@ -5,7 +5,6 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/integration/cmsgrant"
 	"github.com/flipped-aurora/gin-vue-admin/server/integration/cmsusers"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/identity"
-	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -35,13 +34,7 @@ func (r *AdminRouter) InitAdminRouter(Router *gin.RouterGroup, db *gorm.DB) {
 // (identity.MapIndex/MapCache): the identity gate does not touch them, and the
 // Redis-backed equivalents belong to the separate reverse-index wiring (待联调).
 func buildAdminApi(db *gorm.DB) *cmsadminapi.AdminApi {
-	catalog, err := permissions.DefaultCatalog()
-	if err != nil {
-		// DefaultCatalog is a fixed registry; a duplicate point name is a
-		// programming error. Surface it loudly rather than serving with a
-		// half-built catalog.
-		panic(err)
-	}
+	catalog := AdminCatalog()
 	src := casbinRuleSource{db: db}
 	manage := cmsgrant.New(db, catalog, src)
 	users := cmsusers.New(db, identity.NewMapIndex(), identity.NewMapCache())

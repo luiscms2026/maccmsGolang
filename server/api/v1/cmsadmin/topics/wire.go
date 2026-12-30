@@ -2,6 +2,8 @@ package topics
 
 import (
 	"context"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/taxonomy"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/imageurl"
 
 	"gorm.io/gorm"
 
@@ -45,6 +47,8 @@ func NewProductionTopicsApi(db *gorm.DB, resolver ActorResolver, invalidator wri
 		topic.WithRelationExists(topic.NewRelationExists(db)),
 		topic.WithTagResolver(topic.NewTagResolver(db)),
 		topic.WithTagNames(topic.NewTagNames(db)),
+		topic.WithPinyin(taxonomy.DefaultPinyin),
+		topic.WithPurify(imageurl.Purify),
 		topic.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))
