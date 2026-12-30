@@ -445,7 +445,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 					return reject(403)
 				}
 			}
-			result.NoStore = article.Password != nil
+			result.NoStore = article.Password != nil || (article.ReadPage != nil && article.ReadPage.Paid)
 			if article.Password != nil && article.Password.Pending {
 				return passwordWall("art", "view", article.Art.ID)
 			}

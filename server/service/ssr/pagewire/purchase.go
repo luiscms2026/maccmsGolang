@@ -17,15 +17,22 @@ func (resolver *contentResolver) purchased(ctx context.Context, uid int64, modul
 	}
 	policy := unlock.New(func(string) bool { return whole }, nil, nil)
 	sid, nid = policy.Coordinates(module, dimension, sid, nid)
+	return resolver.purchasedAt(ctx, uid, module, dimension, id, sid, nid)
+}
+
+func (resolver *contentResolver) purchasedAt(ctx context.Context, uid int64, module, dimension string, id int64, sid, nid int) (bool, error) {
+	if uid <= 0 || id <= 0 {
+		return false, nil
+	}
 	var count int64
-	err = resolver.db.WithContext(ctx).Table("content_unlock").Where("user_id=? AND mid=? AND dimension=? AND target_id=? AND sid=? AND nid=?", uid, module, dimension, id, sid, nid).Count(&count).Error
+	err := resolver.db.WithContext(ctx).Table("content_unlock").Where("user_id=? AND mid=? AND dimension=? AND target_id=? AND sid=? AND nid=?", uid, module, dimension, id, sid, nid).Count(&count).Error
 	return count > 0, err
 }
 
 type artPurchase struct{ *contentResolver }
 
 func (provider artPurchase) IsPurchased(ctx context.Context, identity artpage.Identity, id int32, number int) (bool, error) {
-	return provider.purchased(ctx, identity.UserID, unlock.MidArt, unlock.DimensionView, int64(id), number, 0)
+	return provider.purchasedAt(ctx, identity.UserID, unlock.MidArt, unlock.DimensionView, int64(id), number, 0)
 }
 
 type mangaPurchase struct{ *contentResolver }

@@ -33,6 +33,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/pagebuilder"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg/storage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsplugin/mpt"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/auth"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
@@ -144,6 +145,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 	actorPolicy := actorwire.NewAccessPolicy(accessSvc, groupsSvc, defs, cfg, actorwire.NewTypeIDSource(db))
 	actorResolver, actors, urls := newActorResolver(db, valkey, prefix, snapshot, cfg, actorPolicy)
 	content := &contentResolver{memberAuth: memberAuth, passwords: PasswordAccess{DB: db, Client: valkey, Prefix: prefix}, db: db, siteName: snapshot.SiteName, pageSize: DefaultPageSize, access: accessSvc, urls: urls, actor: actorResolver}
+	content.mpt = mpt.NewGormGate(db)
 	content.actors = actors
 	content.initPages(snapshot, cfg, groupsSvc, defs, valkey, prefix)
 
@@ -274,6 +276,7 @@ func (s snapshotSource) SiteURL(context.Context) (string, error) {
 // the resolve service turns into a 404.
 type contentResolver struct {
 	memberAuth *auth.Service
+	mpt        *mpt.Gate
 	passwords  PasswordAccess
 	publicPages
 	urls     *urlrule.Service
@@ -449,17 +452,25 @@ func (c *contentResolver) video(ctx context.Context, idRaw string, noticeOnly bo
 			return resolve.Result{}, err
 		}
 	}
+	mediaUnlocked, err := c.mpt.IsVodUnlocked(ctx, int64(scope.UserID), int64(v.TypeID), int64(id))
+	if err != nil {
+		return resolve.Result{}, err
+	}
 	p := &resolve.Page{
 		Template:    "vod_detail",
 		Title:       v.Name,
 		Description: v.Blurb,
 		Data:        resolve.PageData{},
 	}
+	if !mediaUnlocked {
+		p.Data.GateState = string(copyright.StateLocked)
+		p.Data.GateReason = string(copyright.ReasonMPT)
+	}
 	return resolve.Result{
 		Kind:     resolve.KindMiss,
 		Page:     p,
 		SEO:      &metadata.Theme{Item: item, Type: typ, Canonical: "/vod/" + strconv.FormatUint(id, 10) + ".html"},
-		PageType: cachepolicy.PageDetail, NoStore: v.Points != 0 || v.Pwd != "",
+		PageType: cachepolicy.PageDetail, NoStore: !mediaUnlocked || v.Points != 0 || v.Pwd != "",
 		Tags: []string{"content:vod:" + strconv.FormatUint(id, 10)},
 	}, nil
 }

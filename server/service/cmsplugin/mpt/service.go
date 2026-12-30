@@ -6,7 +6,7 @@ import "context"
 // implements it in production, reading plugin.status (enabled), plugin_mpt_rule,
 // plugin_mpt_unlock and content_relation (read-only), and atomically persisting
 // the points debit together with the unlock row. MemoryRepo backs tests.
-type Repository interface {
+type ruleReader interface {
 	// IsEnabled reports whether the mpt plugin is enabled (plugin.status = 2).
 	// When false, rule resolution yields no rule and Unlock rejects with
 	// ErrNotEnabled (v11 MptRuleService::isEnabled short-circuit).
@@ -22,13 +22,16 @@ type Repository interface {
 	// topic relations or none carry an enabled rule.
 	TopicRules(ctx context.Context, vodID int64) ([]Rule, error)
 
+	IsUnlocked(ctx context.Context, userID int64, scopeType string, scopeID int64) (bool, error)
+}
+
+type Repository interface {
+	ruleReader
+
 	// RuleByID returns the rule with the given id, regardless of its status, or
 	// nil when it does not exist. Unlock() rejects a disabled rule itself
 	// (v11 unlock() does a plain find() then checks status != 1).
 	RuleByID(ctx context.Context, ruleID int64) (*Rule, error)
-
-	// IsUnlocked reports whether the user has already unlocked the given scope.
-	IsUnlocked(ctx context.Context, userID int64, scopeType string, scopeID int64) (bool, error)
 
 	// Unlock atomically debits points (idempotent by idempotencyKey) and inserts
 	// the unlock row (user_id, scope_type, scope_id, rule_id, points). A
@@ -39,24 +42,29 @@ type Repository interface {
 	Unlock(ctx context.Context, userID, ruleID int64, scopeType string, scopeID, points int64, idempotencyKey string) error
 }
 
+type Gate struct {
+	repo ruleReader
+}
+
 // Service is the mpt rule slice. It is stateless: the per-request caching the
 // v11 service keeps (enabled/rule/unlocked within one request) is an
 // optimization for the PHP container, not a business rule, and is left to the
 // wiring layer or a future request-scoped wrapper (待联调).
 type Service struct {
+	Gate
 	repo Repository
 }
 
 // New returns a Service backed by repo.
 func New(repo Repository) *Service {
-	return &Service{repo: repo}
+	return &Service{Gate: Gate{repo: repo}, repo: repo}
 }
 
 // FindApplicableRule resolves the one enabled rule a vod must pay against, or
 // nil when the plugin is disabled or no enabled rule matches. When both the
 // type rule and one or more topic rules match, the winner is the lowest-points
 // rule with the smallest-id tie-break (v11 findApplicableRule priority).
-func (s *Service) FindApplicableRule(ctx context.Context, typeID, vodID int64) (*Rule, error) {
+func (s *Gate) FindApplicableRule(ctx context.Context, typeID, vodID int64) (*Rule, error) {
 	enabled, err := s.repo.IsEnabled(ctx)
 	if err != nil {
 		return nil, err
@@ -93,7 +101,7 @@ func (s *Service) FindApplicableRule(ctx context.Context, typeID, vodID int64) (
 // when the current user has already unlocked the winning rule's scope. It is
 // the shared gate both isPlayBlocked and isDownBlocked consume — play and
 // download are one dimension.
-func (s *Service) IsVodUnlocked(ctx context.Context, userID, typeID, vodID int64) (bool, error) {
+func (s *Gate) IsVodUnlocked(ctx context.Context, userID, typeID, vodID int64) (bool, error) {
 	rule, err := s.FindApplicableRule(ctx, typeID, vodID)
 	if err != nil {
 		return false, err
@@ -108,7 +116,7 @@ func (s *Service) IsVodUnlocked(ctx context.Context, userID, typeID, vodID int64
 // (userID <= 0) are never unlocked (v11 isUnlockedByScope short-circuit). The
 // check anchors on the scope, not the rule id, so a recreated rule keeps the
 // paid user unlocked.
-func (s *Service) IsUnlockedByScope(ctx context.Context, userID int64, scopeType string, scopeID int64) (bool, error) {
+func (s *Gate) IsUnlockedByScope(ctx context.Context, userID int64, scopeType string, scopeID int64) (bool, error) {
 	if userID <= 0 {
 		return false, nil
 	}

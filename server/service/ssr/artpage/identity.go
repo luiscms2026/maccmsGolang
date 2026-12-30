@@ -48,7 +48,5 @@ type PasswordUnlock interface {
 // identity (v11 ContentUnlockService::isUnlocked). A nil boundary is
 // fail-closed: a chargeable article is treated as not purchased.
 type PurchaseCheck interface {
-	// IsPurchased reports whether identity has purchased page of the article
-	// (page >= 1; whole-content pricing ignores page).
-	IsPurchased(ctx context.Context, identity Identity, artID int32, page int) (bool, error)
+	IsPurchased(ctx context.Context, identity Identity, artID int32, pageOrZero int) (bool, error)
 }

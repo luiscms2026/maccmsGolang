@@ -10,6 +10,9 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/initialize"
 	"github.com/flipped-aurora/gin-vue-admin/server/router/internalpage"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsplugin/lifecycle"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsplugin/store"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/schema/versionledger"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachewrite"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire"
@@ -38,6 +41,9 @@ func checkPublishedCatalog(t *testing.T, binary string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.NewMigrator(db).MigrateUp(t.Context(), &lifecycle.Plugin{Slug: "mpt"}); err != nil {
+		t.Fatal(err)
+	}
 	tx := db.Begin()
 	defer tx.Rollback()
 	exec := func(sql string) {
@@ -60,7 +66,8 @@ func checkPublishedCatalog(t *testing.T, binary string) {
 	exec(`INSERT INTO vod_plot(vod_id,nid,name,detail) VALUES(1,1,'Sampleplot','summary')`)
 	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:6379"})
 	defer client.Close()
-	wiring, err := pagewire.New(tx, client, fmt.Sprintf("catalog:%d:", time.Now().UnixNano()), nil)
+	prefix := fmt.Sprintf("catalog:%d:", time.Now().UnixNano())
+	wiring, err := pagewire.New(tx, client, prefix, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,4 +189,81 @@ func checkPublishedCatalog(t *testing.T, binary string) {
 	if result := fetch("/art/1"); result.Status != 404 || result.License != nil || len(result.Body) != 0 {
 		t.Fatal("replayed withdrawn article")
 	}
+	exec(`INSERT INTO user(id,name,status) VALUES(17,'reader',1)`)
+	member := strings.Repeat("ac", 32)
+	if err := tokens.NewValkeyStoreFromRedis(client, prefix).Set(t.Context(), member, 17); err != nil {
+		t.Fatal(err)
+	}
+	asMember := func(path string) resolve.Response {
+		t.Helper()
+		response, err := wiring.Resolve.Resolve(t.Context(), resolve.Request{Host: "pages.example", Method: "GET", Path: path, MemberToken: member})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+	t.Run("PaidArticle", func(test *testing.T) {
+		exec(`INSERT INTO config(scope,name,value) VALUES ('user','art_points_type','false')`)
+		exec(`UPDATE art SET status=1,title='One$$$Two',content='PaidOne$$$PaidTwo',points=0,points_detail=0 WHERE id=1`)
+		free := fetch("/art/1/1")
+		if free.License == nil || !wiring.Cache.Write(test.Context(), cachewrite.Request{License: *free.License, Body: []byte("PaidOne"), Status: 200, ContentType: "text/html", Cacheable: true}).Written || fetch("/art/1/1").Kind != resolve.KindHit {
+			test.Fatal("expected a hot free page before pricing change")
+		}
+		exec(`UPDATE art SET points_detail=5 WHERE id=1`)
+		exec(`INSERT INTO content_unlock(user_id,mid,dimension,target_id,sid,nid,points) VALUES(17,'art','view',1,1,0,5)`)
+		for _, denied := range []resolve.Response{fetch("/art/1/1"), asMember("/art/1/2")} {
+			if denied.Status != 403 || denied.Page != nil || denied.License != nil || len(denied.Body) != 0 {
+				test.Error("unpaid page exposed content or cache permission")
+			}
+		}
+		paid := asMember("/art/1/1")
+		if paid.Page == nil || paid.Page.Data.BodyHTML != "PaidOne" || !paid.Page.NoStore || paid.License != nil {
+			test.Error("buyer must get only the purchased page without a cache licence")
+		}
+		exec(`UPDATE config SET value='true' WHERE scope='user' AND name='art_points_type'`)
+		if free := fetch("/art/1/2"); free.Page == nil || free.Page.Data.BodyHTML != "PaidTwo" {
+			test.Error("whole-article pricing must ignore points_detail")
+		}
+	})
+	t.Run("MPTMedia", func(test *testing.T) {
+		exec(`INSERT INTO player(code,status) VALUES('direct',1)`)
+		exec(`INSERT INTO downloader(code,status) VALUES('direct',1)`)
+		for _, kind := range []string{"play", "down"} {
+			exec(fmt.Sprintf(`INSERT INTO vod_%s_source(id,vod_id,sid,flag) VALUES(1,1,1,'direct')`, kind))
+			exec(fmt.Sprintf(`INSERT INTO vod_%s_url(vod_id,source_id,sid,nid,name,url) VALUES(1,1,1,1,'Sample','/upload/test.mp4')`, kind))
+		}
+		exec(`INSERT INTO plugin(slug,status,hooks_snapshot) VALUES('mpt',2,'[]')`)
+		exec(`INSERT INTO plugin_mpt_rule(id,scope_type,scope_id,points,status,created_at,updated_at) VALUES(1,'type',1,8,1,NOW(),NOW()),(2,'topic',1,5,1,NOW(),NOW())`)
+		exec(`INSERT INTO content_relation(src_mid,src_id,dst_mid,dst_id) VALUES(3,1,1,1)`)
+		exec(`INSERT INTO plugin_mpt_unlock(user_id,scope_type,scope_id,rule_id,points,created_at) VALUES(17,'type',1,1,8,NOW())`)
+		if detail := fetch("/vod/1"); detail.Page == nil || detail.Page.Data.GateReason != "mpt" || !detail.Page.NoStore || detail.License != nil {
+			test.Error("locked detail must not issue a shared licence")
+		}
+		paths := strings.Fields("/play/1/1/1 /down/1/1/1 /vod/player/1/1/1 /vod/downer/1/1/1")
+		for _, path := range paths {
+			for _, result := range []resolve.Response{fetch(path), asMember(path)} {
+				if result.License != nil || len(result.Body) != 0 || (result.Page == nil && result.Status != 403) || (result.Page != nil && (result.Page.Data.GateReason != "mpt" || result.Page.Data.MediaURL != "" || result.Page.Data.MediaHref != "")) {
+					test.Errorf("%s must require the winning topic unlock", path)
+				}
+			}
+		}
+		exec(`INSERT INTO plugin_mpt_unlock(user_id,scope_type,scope_id,rule_id,points,created_at) VALUES(17,'topic',1,2,5,NOW())`)
+		exec(`UPDATE plugin_mpt_rule SET id=3 WHERE id=2`)
+		for _, path := range paths[2:] {
+			if guest := fetch(path); guest.Status != 403 || guest.Page != nil || guest.License != nil {
+				test.Errorf("%s: guest inherited buyer unlock", path)
+			}
+			if paid := asMember(path); paid.Page == nil || !paid.Page.NoStore || paid.Page.Data.MediaURL != "/upload/test.mp4" || paid.License != nil {
+				test.Errorf("%s: missing scope unlock", path)
+			}
+		}
+		exec(`UPDATE plugin_mpt_rule SET status=0 WHERE scope_type='topic'`)
+		if denied := fetch(paths[2]); denied.Status != 403 || denied.Page != nil {
+			test.Error("category rule not enforced")
+		}
+		exec(`UPDATE plugin SET status=1 WHERE slug='mpt'`)
+		if free := fetch(paths[2]); free.Page == nil || free.Page.Data.MediaURL != "/upload/test.mp4" {
+			test.Error("disabled plugin restricted a free video")
+		}
+	})
 }

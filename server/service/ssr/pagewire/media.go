@@ -109,6 +109,11 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 		}
 		actionLocked = !purchased
 	}
+	mediaUnlocked, err := resolver.mpt.IsVodUnlocked(ctx, int64(scope.UserID), int64(video.TypeID), id)
+	if err != nil {
+		return resolve.Result{}, err
+	}
+	blocked := !allowed || viewLocked || actionLocked || !mediaUnlocked
 	status := copyright.Status(resolver.settings.CopyrightStatus)
 	if !status.Valid() {
 		return reject(503)
@@ -129,14 +134,14 @@ func (resolver *contentResolver) media(ctx context.Context, site *resolve.Site, 
 	if route.Kind == "play" {
 		gate = copyright.PlayPageGate(copyright.PlayInput{
 			Copyrighted: video.Copyright != 0, CopyrightStatus: status, PlayAllowedByGroup: allowed, PlayTrysee: trial, TryseeMinutes: trialMinutes,
-			Blocked:               !allowed || viewLocked || actionLocked,
+			Blocked:               blocked,
 			ViewPointsStillLocked: viewLocked, ViewPointsPrice: int(video.Points),
 			PlayPointsStillLocked: actionLocked, PlayPointsPrice: int(video.PointsPlay),
 		})
 	} else {
 		gate = copyright.DownPageGate(copyright.DownInput{
 			Copyrighted: video.Copyright != 0, CopyrightStatus: status, DownAllowedByGroup: allowed,
-			Blocked:               !allowed || viewLocked || actionLocked,
+			Blocked:               blocked,
 			ViewPointsStillLocked: viewLocked, ViewPointsPrice: int(video.Points),
 			DownPointsStillLocked: actionLocked, DownPointsPrice: int(video.PointsDown),
 		})

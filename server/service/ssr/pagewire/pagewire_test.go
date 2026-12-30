@@ -38,6 +38,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 			updated_at DATETIME,
 			CONSTRAINT uk_scope_name UNIQUE (scope, name)
 		)`,
+		`CREATE TABLE plugin (slug TEXT PRIMARY KEY, status INTEGER)`,
 		`CREATE TABLE theme_display_config (id INTEGER PRIMARY KEY, seos_json JSON)`,
 		`CREATE TABLE content_tag (mid INTEGER,rid INTEGER,tag_id INTEGER,sort INTEGER)`,
 		`CREATE TABLE tag (id INTEGER PRIMARY KEY,name TEXT)`,

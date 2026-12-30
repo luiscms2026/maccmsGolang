@@ -14,6 +14,7 @@ import (
 )
 
 var testTables = map[string]string{
+	"config": `CREATE TABLE config (scope TEXT, name TEXT, value TEXT)`,
 	"art": `CREATE TABLE art (
 		id INTEGER PRIMARY KEY AUTOINCREMENT, type_id INTEGER NOT NULL DEFAULT 0,
 		type_id_1 INTEGER NOT NULL DEFAULT 0, name TEXT NOT NULL DEFAULT '', sub TEXT NOT NULL DEFAULT '',

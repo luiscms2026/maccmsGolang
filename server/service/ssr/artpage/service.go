@@ -30,12 +30,6 @@
 // Cross-domain wiring (W07 / D08 / D09 / D18), documented precisely:
 //   - member-group read permission + points-exempt + popedom hidden types are
 //     the AccessPolicy boundary (see pagewire/art's production adapter);
-//   - password unlock evidence is the PasswordUnlock boundary (no production
-//     Valkey adapter exists yet — catalog/publicapi.Store is memory-only);
-//   - the content_unlock purchase record read is the PurchaseCheck boundary
-//     (trade/unlock.Store has no GORM adapter yet);
-//   - per-page pricing (user.art_points_type=false) is not resolved here — the
-//     default whole-content (points column) pricing is used.
 package artpage
 
 import (
@@ -43,6 +37,7 @@ import (
 	"strconv"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/trade/unlock"
 	"gorm.io/gorm"
 )
 
@@ -340,7 +335,18 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 	}
 	idx := page - 1
 
-	restricted, err := s.isBlocked(ctx, *row, identity, page)
+	paid, purchasePage := false, 0
+	if row.Points != 0 || row.PointsDetail != 0 {
+		whole, err := unlock.Pricing(ctx, s.db, unlock.MidArt)
+		if err != nil {
+			return ArtData{}, err
+		}
+		pricing := unlock.New(func(string) bool { return whole }, nil, nil)
+		prices := unlock.PriceRow{Points: int(row.Points), PointsDetail: int(row.PointsDetail)}
+		paid = pricing.ResolvePrice(unlock.MidArt, unlock.DimensionView, prices) > 0
+		purchasePage, _ = pricing.Coordinates(unlock.MidArt, unlock.DimensionView, page, 0)
+	}
+	restricted, err := s.isBlocked(ctx, *row, identity, purchasePage, paid)
 	if err != nil {
 		return ArtData{}, err
 	}
@@ -353,6 +359,7 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 		Title:           meta.Title,
 		TitleFallback:   meta.TitleFallback,
 		Restricted:      restricted,
+		Paid:            paid,
 		ContentFallback: b.contentFallback,
 	}
 	if !restricted {
@@ -408,11 +415,10 @@ func (s *Service) Read(ctx context.Context, lang, idRaw string, page int, identi
 
 // isBlocked mirrors v11 isBlocked/readAllowed: member-group read permission +
 // points + password, any dimension blocking returns true.
-func (s *Service) isBlocked(ctx context.Context, row artRow, identity Identity, page int) (bool, error) {
+func (s *Service) isBlocked(ctx context.Context, row artRow, identity Identity, page int, pointsLocked bool) (bool, error) {
 	if s.policy == nil {
 		return true, ErrDependencyUnavailable
 	}
-	pointsLocked := int(row.Points) > 0
 
 	allowed, err := s.policy.AllowRead(ctx, identity, int32(row.TypeID))
 	if err != nil {

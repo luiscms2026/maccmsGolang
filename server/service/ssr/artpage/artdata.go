@@ -140,6 +140,7 @@ type ArtReadPage struct {
 	Content         string `json:"content,omitempty"`
 	ContentFallback bool   `json:"content_fallback,omitempty"`
 	Restricted      bool   `json:"restricted"`
+	Paid            bool   `json:"-"`
 	Prev            *int   `json:"prev,omitempty"`
 	Next            *int   `json:"next,omitempty"`
 }
