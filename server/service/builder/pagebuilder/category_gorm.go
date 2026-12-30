@@ -64,7 +64,7 @@ func (r *GormCategoryResolver) typeTableExists() bool {
 }
 
 func (r *GormCategoryResolver) query(ctx context.Context) *gorm.DB {
-	q := r.db.WithContext(ctx)
+	q := r.db.WithContext(ctx).Where("TRIM(name) <> ?", "")
 	if s := visibility.From(ctx); s != nil {
 		return visibility.Exclude(q, "id", s.PublicIDs())
 	}

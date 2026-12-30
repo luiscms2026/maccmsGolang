@@ -3,6 +3,7 @@ package render
 import (
 	shortdramaindex "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/short_drama_index"
 	shortdramashow "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/short_drama_show"
+	subview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/user_sub"
 	"strconv"
 
 	ai_chatview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/kanju/ai_chat"
@@ -47,10 +48,19 @@ func renderKanju(out io.Writer, name string, model page.Model) error {
 	data := model.Data
 	prefix := model.Language.Prefix(model.Language.Lang)
 	switch name {
+	case "user_reg":
+		return userview.RenderReg(out, userview.RegisterPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
+	case "user_findpass":
+		return subview.RenderFindpass(out, subview.FindpassPage{Envelope: subview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
+	case "user_findpass-msg":
+		return subview.RenderFindpassMsg(out, subview.FindpassMsgPage{Envelope: subview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
 	case "user_login":
 		return userview.RenderLogin(out, userview.LoginPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
 	case "user_index", "user_info":
 		member := data.Member
+		if member == nil && name == "user_index" {
+			return userview.RenderIndex(out, userview.IndexPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}, User: nil})
+		}
 		if member == nil {
 			return ErrUnknownTemplate
 		}

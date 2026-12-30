@@ -1,6 +1,10 @@
 package render
 
 import (
+	findpassview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-user-findpass-twig"
+	findpassmsgview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-user-findpass_msg-twig"
+	regview "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/html-user-reg-twig"
+
 	seriesindex "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/series_index"
 	seriesshow "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/series_show"
 	shortdramaindex "github.com/luiscms2026/maccmsGolang/ssr/internal/render/templates/lulu/short_drama_index"
@@ -49,10 +53,19 @@ func renderLulu(out io.Writer, name string, model page.Model) error {
 	data := model.Data
 	prefix := model.Language.Prefix(model.Language.Lang)
 	switch name {
+	case "user_reg":
+		return regview.Render(out, regview.Page{SiteName: data.SiteName, Lang: model.Language.Lang})
+	case "user_findpass":
+		return findpassview.Render(out, findpassview.Page{SiteName: data.SiteName, Lang: model.Language.Lang})
+	case "user_findpass-msg":
+		return findpassmsgview.Render(out, findpassmsgview.Page{SiteName: data.SiteName, Lang: model.Language.Lang})
 	case "user_login":
 		return userview.RenderLogin(out, userview.LoginPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}})
 	case "user_index", "user_info":
 		member := data.Member
+		if member == nil && name == "user_index" {
+			return userview.RenderIndex(out, userview.IndexPage{Envelope: userview.Envelope{SiteName: data.SiteName, Title: model.Title, Lang: model.Language.Lang}, User: nil})
+		}
 		if member == nil {
 			return ErrUnknownTemplate
 		}

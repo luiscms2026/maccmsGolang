@@ -42,6 +42,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/domains"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/metadata"
 	actorwire "github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire/actor"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/publishgate"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/seo"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
@@ -147,7 +148,7 @@ func New(db *gorm.DB, valkey redis.UniversalClient, prefix string, objectStore s
 		// (the same storage.ObjectStore the themedesign.Service writes through).
 		Pages:     resolve.HomePageTree{},
 		Published: resolve.NewPublishedChromeReader(objectStore),
-	}).WithRoutes(publicRoute(urls)).WithVisibility(func(ctx context.Context, req resolve.Request) (*visibility.Scope, error) {
+	}).WithRoutes(publicRoute(db, urls)).WithVisibility(func(ctx context.Context, req resolve.Request) (*visibility.Scope, error) {
 		id, err := identity(ctx, req.MemberToken)
 		if err != nil {
 			return nil, err
@@ -219,6 +220,7 @@ func (s *siteResolver) Resolve(ctx context.Context, host string) (*resolve.Site,
 		return nil, err
 	}
 	site := &resolve.Site{
+		SiteID: dc.SiteID, Mobile: dc.IsMobile,
 		Domain:      dc.Domain,
 		Published:   true,
 		Template:    s.snapshot.TemplateActive,
@@ -275,9 +277,26 @@ type contentResolver struct {
 }
 
 func (c *contentResolver) Resolve(ctx context.Context, site *resolve.Site, r resolve.Route, req resolve.Request) (resolve.Result, error) {
+	if r.Historical {
+		return c.previous(ctx, site, r, req)
+	}
 	switch r.Kind {
+	case "resource":
+		return c.resource(ctx, site, r, req)
+	case "publish":
+		return c.publish(req)
 	case resolve.RouteHome:
+		if req.Path == "/" && c.settings.PublishStatus && publishgate.IsFrontDoor(req.Query) {
+			if !req.PublishEntered {
+				return c.publish(req)
+			}
+			result, err := c.home(ctx, site, r, req)
+			result.NoStore = true
+			return result, err
+		}
 		return c.home(ctx, site, r, req)
+	case "member":
+		return c.member(ctx, site, r, req)
 	case "actor":
 		return c.actor.Resolve(ctx, site, r, req)
 	default:
@@ -374,7 +393,16 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 			return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
 		}
 	}
-	if v.GroupID != 0 || v.Points != 0 || v.Pwd != "" {
+	if v.Points != 0 {
+		purchased, err := c.purchased(ctx, int64(scope.UserID), "vod", "view", int64(id), 0, 0)
+		if err != nil {
+			return resolve.Result{}, err
+		}
+		if !purchased {
+			return reject(403)
+		}
+	}
+	if v.GroupID != 0 || v.Pwd != "" {
 		return resolve.Result{Kind: resolve.KindReject, Status: 403}, nil
 	}
 	item := metadata.Item{Kind: "vod", ID: int64(id), Name: v.Name, Content: v.Content, Blurb: v.Blurb, Pic: v.Pic, SEO: metadata.Fields{Title: v.SEOTitle, Description: v.SEODes}}
@@ -397,8 +425,8 @@ func (c *contentResolver) vodDetail(ctx context.Context, idRaw string) (resolve.
 		Kind:     resolve.KindMiss,
 		Page:     p,
 		SEO:      &metadata.Theme{Item: item, Type: typ, Canonical: "/vod/" + strconv.FormatUint(id, 10) + ".html"},
-		PageType: cachepolicy.PageDetail,
-		Tags:     []string{"content:vod:" + strconv.FormatUint(id, 10)},
+		PageType: cachepolicy.PageDetail, NoStore: v.Points != 0,
+		Tags: []string{"content:vod:" + strconv.FormatUint(id, 10)},
 	}, nil
 }
 

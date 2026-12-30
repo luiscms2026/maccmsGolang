@@ -55,6 +55,8 @@ const (
 
 // Request mirrors ssr/internal/pageapi.ResolveRequest.
 type Request struct {
+	IfNoneMatch        string              `json:"if_none_match,omitempty"`
+	PublishEntered     bool                `json:"publish_entered,omitempty"`
 	Method             string              `json:"method"`
 	Host               string              `json:"host"`
 	Path               string              `json:"path"`
@@ -79,12 +81,17 @@ type Request struct {
 
 // Response mirrors ssr/internal/pageapi.ResolveResponse.
 type Response struct {
-	Kind        string `json:"kind"`
-	Status      int    `json:"status,omitempty"`
-	Location    string `json:"location,omitempty"`
-	ContentType string `json:"content_type,omitempty"`
-	Body        []byte `json:"body,omitempty"`
-	Page        *Page  `json:"page,omitempty"`
+	ETag          string `json:"etag,omitempty"`
+	CacheControl  string `json:"cache_control,omitempty"`
+	ServiceWorker bool   `json:"service_worker,omitempty"`
+	PublishEnter  bool   `json:"publish_enter,omitempty"`
+	SwitchLang    string `json:"switch_lang,omitempty"`
+	Kind          string `json:"kind"`
+	Status        int    `json:"status,omitempty"`
+	Location      string `json:"location,omitempty"`
+	ContentType   string `json:"content_type,omitempty"`
+	Body          []byte `json:"body,omitempty"`
+	Page          *Page  `json:"page,omitempty"`
 	// License is the optional short-lived cache licence granted with a miss
 	// (F00 不发放缓存许可；production 授权后随 miss 回传)。The SSR echoes it
 	// verbatim to POST /internal/v1/pages/cache; the cachewrite service then
@@ -157,6 +164,9 @@ type Roles struct {
 }
 
 type PageData struct {
+	MediaHref  string           `json:"media_href,omitempty"`
+	MediaKind  string           `json:"media_kind,omitempty"`
+	MediaURL   string           `json:"media_url,omitempty"`
 	Arts       *Arts            `json:"arts,omitempty"`
 	Roles      *Roles           `json:"roles,omitempty"`
 	Alternates []ActorAlternate `json:"alternates,omitempty"`
@@ -215,6 +225,8 @@ type PageItem struct {
 // the synthetic home instead of erroring, matching v11's rule that a domain
 // fallback is never a rejection.
 type Site struct {
+	SiteID      *int64
+	Mobile      bool
 	DefaultLang string
 	// Domain is the normalized canonical domain ("" when site.url is unset).
 	Domain string
@@ -243,6 +255,10 @@ type SiteResolver interface {
 // Result is the content-level verdict returned by ContentResolver after the
 // service's site/publish/language/route gates have all passed.
 type Result struct {
+	ETag, CacheControl string
+	ServiceWorker      bool
+	PublishEnter       bool
+	SwitchLang         string
 	// SEO is an authorized, localized projection. Never serialized to SSR.
 	SEO         *metadata.Theme
 	Kind        string
@@ -444,13 +460,13 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 
 	switch res.Kind {
 	case KindRedirect:
-		return Response{Kind: KindRedirect, Status: statusOr(res.Status, http.StatusFound), Location: res.Location}, nil
+		return Response{Kind: KindRedirect, Status: statusOr(res.Status, http.StatusFound), Location: res.Location, PublishEnter: res.PublishEnter, SwitchLang: res.SwitchLang}, nil
 	case KindHit:
 		return Response{
 			Kind:        KindHit,
 			Status:      statusOr(res.Status, http.StatusOK),
-			ContentType: contentTypeOr(res.ContentType),
-			Body:        res.Body,
+			ContentType: contentTypeOr(res.ContentType), ETag: res.ETag, CacheControl: res.CacheControl, ServiceWorker: res.ServiceWorker,
+			Body: res.Body,
 		}, nil
 	case KindReject:
 		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound)}, nil

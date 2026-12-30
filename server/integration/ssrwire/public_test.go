@@ -22,6 +22,7 @@ func TestPublicThemes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
+		`CREATE TABLE url_rule_history(id INTEGER PRIMARY KEY, type TEXT,old_template TEXT,replaced_at DATETIME)`,
 		`CREATE TABLE plugin(slug TEXT,status INTEGER)`,
 		`INSERT INTO plugin VALUES ('kanjutheme',2),('lulutheme',2)`,
 		`CREATE TABLE config(scope TEXT,name TEXT,value JSON,updated_at DATETIME)`,
@@ -37,8 +38,19 @@ func TestPublicThemes(t *testing.T) {
 		`INSERT INTO comment VALUES (1,1,42,0,0,'作者','评论内容',1,0,0,1,NULL)`,
 		`CREATE TABLE content_tag(mid INTEGER,rid INTEGER,tag_id INTEGER,sort INTEGER)`,
 		`CREATE TABLE tag(id INTEGER,name TEXT)`,
-		`CREATE TABLE vod_play_url(vod_id INTEGER,sid INTEGER,nid INTEGER,name TEXT,url TEXT)`,
-		`INSERT INTO vod_play_url VALUES (42,1,1,'合成首集','private-source')`,
+		`CREATE TABLE player(code TEXT,status INTEGER,is_parse INTEGER)`,
+		`INSERT INTO player VALUES ('direct',1,0)`,
+		`CREATE TABLE play_server(code TEXT,status INTEGER)`,
+		`CREATE TABLE vod_play_source(id INTEGER,vod_id INTEGER,sid INTEGER,flag TEXT,server TEXT)`,
+		`INSERT INTO vod_play_source VALUES (3,42,1,'direct','')`,
+		`CREATE TABLE vod_play_url(vod_id INTEGER,sid INTEGER,nid INTEGER,name TEXT,url TEXT,source_id INTEGER)`,
+		`CREATE TABLE vod_down_source(id INTEGER,vod_id INTEGER,sid INTEGER,flag TEXT)`,
+		`CREATE TABLE downloader(code TEXT,status INTEGER)`,
+		`CREATE TABLE vod_down_url(vod_id INTEGER,sid INTEGER,nid INTEGER,name TEXT,url TEXT,source_id INTEGER)`,
+		`INSERT INTO downloader VALUES ('file',1)`,
+		`INSERT INTO vod_down_source VALUES (4,42,1,'file')`,
+		`INSERT INTO vod_down_url VALUES(42,1,1,'合成下载','/upload/file.zip',4)`,
+		`INSERT INTO vod_play_url VALUES (42,1,1,'合成首集','private-source',3),(42,1,3,'合成直连','/upload/clip.mp4',3)`,
 	} {
 		if err := db.Exec(statement).Error; err != nil {
 			t.Fatal(err)
@@ -82,6 +94,23 @@ func TestPublicThemes(t *testing.T) {
 					t.Errorf("%s: status %d, expected %d with %q and no private data", test.path, response.StatusCode, test.status, test.want)
 				}
 			}
+			for path, fragment := range map[string]string{"/vod/player/42/1/3": `src="/upload/clip.mp4"`, "/vod/downer/42/1/1": `href="/upload/file.zip"`} {
+				response, html := get(t, "http://"+process.addr+path, false)
+				if response.StatusCode != 200 || !strings.Contains(html, fragment) || !strings.Contains(response.Header.Get("Cache-Control"), "no-store") {
+					t.Errorf("direct %s: %d", path, response.StatusCode)
+				}
+			}
+			if err := db.Exec(`UPDATE player SET status=0`).Error; err != nil {
+				t.Fatal(err)
+			}
+			unavailable, html := get(t, "http://"+process.addr+"/vod/player/42/1/3", false)
+			if unavailable.StatusCode != 404 || strings.Contains(html, "clip.mp4") {
+				t.Fatal("disabled player exposed source")
+			}
+			if err := db.Exec(`UPDATE player SET status=1`).Error; err != nil {
+				t.Fatal(err)
+			}
+			browserFirstScreen(t, process.addr)
 			if theme != "default" {
 				links := []string{"/short-drama", "/short-drama/42"}
 				if theme == "lulu" {

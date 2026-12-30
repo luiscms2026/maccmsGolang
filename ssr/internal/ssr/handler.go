@@ -92,17 +92,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	entered, _ := r.Cookie("mac_publish_entered")
 	req := pageapi.ResolveRequest{
-		Method:       r.Method,
-		Host:         r.Host,
-		Path:         r.URL.Path,
-		Query:        r.URL.Query(),
-		Variant:      r.Header.Get(variantHeader),
-		HtmxRequest:  strings.EqualFold(r.Header.Get("HX-Request"), "true"),
-		AjaxTemplate: legacyAjaxPath(r.URL.Path),
-		MemberToken:  memberBearerToken(r),
-		VerifyToken:  r.Header.Get("X-Verify-Token"),
-		VerifyCookie: verifyCookieValue(r),
+		IfNoneMatch:    r.Header.Get("If-None-Match"),
+		PublishEntered: entered != nil && entered.Value == "1",
+		Method:         r.Method,
+		Host:           r.Host,
+		Path:           r.URL.Path,
+		Query:          r.URL.Query(),
+		Variant:        r.Header.Get(variantHeader),
+		HtmxRequest:    strings.EqualFold(r.Header.Get("HX-Request"), "true"),
+		AjaxTemplate:   legacyAjaxPath(r.URL.Path),
+		MemberToken:    memberBearerToken(r),
+		VerifyToken:    r.Header.Get("X-Verify-Token"),
+		VerifyCookie:   verifyCookieValue(r),
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), h.apiTimeout)
@@ -147,10 +150,29 @@ func (h *Handler) redirect(w http.ResponseWriter, r *http.Request, resp *pageapi
 		h.controlledError(w, http.StatusBadGateway, lang, "页面跳转信息不完整")
 		return
 	}
+	if resp.PublishEnter || resp.SwitchLang != "" {
+		w.Header().Set("Cache-Control", "no-store")
+		if resp.PublishEnter {
+			http.SetCookie(w, &http.Cookie{Name: "mac_publish_entered", Value: "1", Path: "/", MaxAge: 31536000, Secure: r.TLS != nil})
+		}
+		if i18n.Supported(resp.SwitchLang) {
+			http.SetCookie(w, &http.Cookie{Name: "content_lang", Value: resp.SwitchLang, Path: "/", MaxAge: 30 * 86400, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+		}
+	}
 	http.Redirect(w, r, resp.Location, status)
 }
 
 func (h *Handler) replay(w http.ResponseWriter, resp *pageapi.ResolveResponse) {
+	if resp.ETag != "" {
+		w.Header().Set("ETag", resp.ETag)
+	}
+	if resp.CacheControl != "" {
+		w.Header().Set("Cache-Control", resp.CacheControl)
+	}
+	if resp.ServiceWorker {
+		w.Header().Set("Service-Worker-Allowed", "/")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	}
 	contentType := resp.ContentType
 	if contentType == "" {
 		contentType = "text/html; charset=utf-8"

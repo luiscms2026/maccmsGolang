@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title><link rel="canonical" href="{{.Canonical}}"></head>
+<body class="{{.Language.Theme}}"><main class="publish-gate"><h1>{{.Title}}</h1>
+{{if .Data.Blurb}}<p>{{.Data.Blurb}}</p>{{end}}
+<nav><ul>{{range .Data.Links}}<li><a href="{{.URL}}">{{.Title}}</a></li>{{end}}</ul></nav>
+</main></body></html>

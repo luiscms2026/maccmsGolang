@@ -2,6 +2,9 @@ package f00
 
 import (
 	"context"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/member/tokens"
+	"github.com/redis/go-redis/v9"
+	"os"
 	"strings"
 	"testing"
 
@@ -10,6 +13,59 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/resolve"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
 )
+
+func TestMemberPlayback(t *testing.T) {
+	if os.Getenv("F00_TEST_VALKEY_ADDR") == "" {
+		t.Skip("requires disposable F00 Valkey")
+	}
+	db := openDedicatedDB(t, mustServerDSN(t), "f00_member_media")
+	setupRegisterGlobals(t, db, false)
+	initialize.RegisterTables()
+	for _, statement := range []string{
+		`INSERT INTO config(scope,name,value) VALUES ('user','vod_points_type','false'),('page_cache','enabled','true'),('site','url','"https://member.example"')`,
+		`INSERT INTO user(id,name,status) VALUES (17,'consumer',1),(18,'other',1)`,
+		`INSERT INTO user_group_map(user_id,group_id,sort) VALUES(17,2,0),(18,2,0)`,
+		`INSERT INTO type(id,pid,mid,name,status) VALUES(1,0,1,'电影',1)`,
+		`INSERT INTO vod(id,name,type_id,status,points_play) VALUES(42,'影片',1,1,5)`,
+		`INSERT INTO player(code,status,is_parse) VALUES ('native',1,0)`,
+		`INSERT INTO vod_play_source(id,vod_id,sid,flag) VALUES(1,42,1,'native')`,
+		`INSERT INTO vod_play_url(vod_id,source_id,sid,nid,name,url) VALUES(42,1,1,1,'第一集','/upload/one.mp4'),(42,1,1,2,'第二集','/upload/two.mp4')`,
+		`INSERT INTO content_unlock(user_id,mid,dimension,target_id,sid,nid) VALUES(17,'vod','play',42,1,1)`,
+		`INSERT INTO payment_order(user_id,code,status,created_at) VALUES(17,'synthetic',1,NOW())`,
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := redis.NewClient(&redis.Options{Addr: os.Getenv("F00_TEST_VALKEY_ADDR"), DB: 11})
+	defer store.Close()
+	prefix := "f00:member:"
+	service, err := pagewire.New(db, store, prefix, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, owner := range []bool{true, false} {
+		uid := uint32(18)
+		key := strings.Repeat("ef", 32)
+		if owner {
+			uid = 17
+			key = strings.Repeat("ab", 32)
+		}
+		if err := tokens.NewValkeyStoreFromRedis(store, prefix).Set(t.Context(), key, uid); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/vod/player/42/1/1", "/vod/player/42/1/2", "/user/order-info"} {
+			result, err := service.Resolve.Resolve(t.Context(), resolve.Request{Method: "GET", Host: "member.example", MemberToken: key, Path: path, Query: map[string][]string{"code": {"synthetic"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected := owner && !strings.HasSuffix(path, "/2")
+			if result.License != nil || (result.Page != nil) != expected || expected && !result.Page.NoStore {
+				t.Errorf("%s owner=%t kind=%s status=%d", path, owner, result.Kind, result.Status)
+			}
+		}
+	}
+}
 
 func TestSEOStartup(t *testing.T) {
 	db := openDedicatedDB(t, mustServerDSN(t), "f00_seo")
@@ -55,6 +111,33 @@ func TestSEOStartup(t *testing.T) {
 	for _, theme := range []string{"default", "kanju", "lulu"} {
 		exec(`UPDATE config SET value=JSON_QUOTE(?) WHERE scope='template'`, theme)
 		w, err := pagewire.New(db, nil, "", nil)
+		if err == nil {
+			read := func(path, etag string) resolve.Response {
+				result, err := w.Resolve.Resolve(t.Context(), resolve.Request{Host: "seo.example", Method: "GET", Path: path, IfNoneMatch: etag})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return result
+			}
+			for _, resource := range []string{"/pwa/manifest.json", "/pwa/sw.js", "/pwa/offline"} {
+				first := read(resource, "")
+				if first.Status != 200 || first.ETag == "" || len(first.Body) == 0 || first.License != nil {
+					t.Fatalf("missing resource %s", resource)
+				}
+				if second := read(resource, "W/"+first.ETag); second.Status != 304 || len(second.Body) != 0 {
+					t.Fatalf("weak etag: %s", resource)
+				}
+			}
+			if robots := read("/api/robots", ""); !strings.Contains(string(robots.Body), "Sitemap:") {
+				t.Fatal("robots lost sitemap")
+			}
+			if feed := read("/rss", ""); feed.Status != 200 || !strings.Contains(string(feed.Body), "Film") || strings.Contains(string(feed.Body), "Locked") {
+				t.Fatalf("rss visibility %d", feed.Status)
+			}
+			if read("/rss/nope", "").Status != 404 || read("/zh-Hans/pwa/offline", "").Status != 404 {
+				t.Fatal("resource routing")
+			}
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

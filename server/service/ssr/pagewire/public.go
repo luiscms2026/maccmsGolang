@@ -67,8 +67,8 @@ func (resolver *contentResolver) initPages(snapshot config.Snapshot, cfg actorwi
 	db, urls := resolver.db, resolver.urls
 	name, lang, langs := snapshot.SiteName, snapshot.DefaultLang, snapshot.Langs
 	resolver.videos = vodpage.New(db, urls, vodpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(vod.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids))
-	resolver.articles = artpage.New(db, urls, artpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(art.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids))
-	resolver.comics = mangapage.New(db, urls, mangapage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(manga.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids))
+	resolver.articles = artpage.New(db, urls, artpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(art.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(artPurchase{resolver})
+	resolver.comics = mangapage.New(db, urls, mangapage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(manga.NewAccessPolicy(resolver.access, groups, defs, cfg.MemberSystemEnabled, cfg.PopedomFilter, ids)).WithPurchaseCheck(mangaPurchase{resolver})
 	resolver.roles = rolepage.New(db, urls, rolepage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithShowGate(role.NewShowGate(challenge, cfg)).WithGuestHiddenTypeIDs(func(ctx context.Context) ([]int32, error) { return visibility.From(ctx).PublicIDs(), nil })
 	resolver.topics = topicpage.New(db, urls, topicpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs})
 	resolver.websites = websitepage.New(db, urls, websitepage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithShowGate(website.NewShowGate(challenge, cfg)).WithAccessPolicy(website.NewAccessPolicy(resolver.access, cfg.MemberSystemEnabled))
@@ -592,6 +592,9 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		if number < data.TotalPages {
 			data.Next = seo.PagedCanonical(path, number+1)
 		}
+	}
+	if uid != 0 && (module == "art" || module == "manga") {
+		result.NoStore = true
 	}
 	page.Template = site.Template + "/" + page.Template
 	return result, nil

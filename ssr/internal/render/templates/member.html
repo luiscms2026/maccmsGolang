@@ -1,0 +1,6 @@
+<!doctype html>
+<html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="{{.Robots}}"><title>{{.Title}} - {{.Data.SiteName}}</title></head>
+<body class="{{.Language.Theme}}"><header><a href="/">{{.Data.SiteName}}</a><a href="/user">会员中心</a></header>
+<main><h1>{{.Title}}</h1><ul>{{range .Data.Items}}<li>{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</li>{{else}}<li>{{t "social_empty" .Language.Lang "暂无内容"}}</li>{{end}}</ul>
+<nav>{{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">上一页</a>{{end}}{{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">下一页</a>{{end}}</nav></main></body></html>

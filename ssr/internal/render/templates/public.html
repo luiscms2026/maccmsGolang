@@ -18,6 +18,7 @@
 {{with .Data.Arts}}{{if .Author}}<p>{{.Author}}</p>{{end}}{{end}}
 {{with .Data.Roles}}{{if .ActorURL}}<a href="{{.ActorURL}}">{{.ActorName}}</a>{{end}}{{end}}
 {{if and .Data.Roles .Data.ID}}<nav>{{range .Data.Items}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>{{end}}
+{{if .Data.MediaHref}}<a href="{{.Data.MediaHref}}">{{if eq .Data.MediaKind "play"}}独立播放{{else}}下载文件{{end}}</a>{{end}}
 {{if .Data.Links}}<nav>{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav>{{end}}
 {{if .Data.Prev}}<a rel="prev" href="{{.Data.Prev}}">{{t "string_prev" $.Language.Lang "上一页"}}</a>{{end}}
 {{if .Data.Next}}<a rel="next" href="{{.Data.Next}}">{{t "string_next" $.Language.Lang "下一页"}}</a>{{end}}

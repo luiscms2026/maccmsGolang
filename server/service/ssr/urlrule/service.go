@@ -218,6 +218,18 @@ func (s *Service) Parse(ctx context.Context, path string) (Resolved, error) {
 
 // resolveMatch applies the id_mode reverse resolution to a template match,
 // mirroring UrlRuleService::parseAny()'s split between detail and type kinds.
+func (service *Service) ParsePrevious(ctx context.Context, kind Kind, pattern, path string) (Resolved, bool) {
+	if _, ok := service.cfg.Templates[kind]; !ok || !IsValidTemplate(pattern) {
+		return Resolved{}, false
+	}
+	params, ok := parseTemplate(pattern, path)
+	if !ok {
+		return Resolved{}, false
+	}
+	params, ok = service.resolveMatch(ctx, kind, params)
+	return Resolved{Kind: kind, Params: params}, ok
+}
+
 func (s *Service) resolveMatch(ctx context.Context, kind Kind, params Params) (Params, bool) {
 	if kind == KindType {
 		return s.resolveTypeMatch(ctx, params)

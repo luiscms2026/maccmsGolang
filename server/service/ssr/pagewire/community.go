@@ -29,6 +29,7 @@ func (resolver *contentResolver) community(ctx context.Context, site *resolve.Si
 			return reject(404)
 		}
 		page.Robots = "noindex,nofollow"
+		page.Canonical = ""
 		if route.Kind == "user/login" {
 			if scope.UserID != 0 {
 				return resolve.Result{Kind: resolve.KindRedirect, Location: "/user"}, nil
@@ -37,6 +38,11 @@ func (resolver *contentResolver) community(ctx context.Context, site *resolve.Si
 			break
 		}
 		if scope.UserID == 0 {
+			if route.Kind == "user" || route.Kind == "user/index" {
+				page.Title = "会员中心"
+				page.Template = site.Template + "/user_index"
+				break
+			}
 			return resolve.Result{Kind: resolve.KindRedirect, Location: "/user/login"}, nil
 		}
 		members := userpage.New(resolver.db, userpage.Config{SiteName: settings.SiteName, DefaultLang: settings.DefaultLang})
@@ -54,7 +60,7 @@ func (resolver *contentResolver) community(ctx context.Context, site *resolve.Si
 			page.Title = "个人资料"
 		} else {
 			page.Template = site.Template + "/user_index"
-			page.Canonical = "/user"
+
 		}
 	case "ai-chat":
 		chat, err := aichatpage.New(aichatpage.Config{SiteName: settings.SiteName, DefaultLang: settings.DefaultLang, EnabledLangs: settings.Langs}).Page(ctx, route.Lang)

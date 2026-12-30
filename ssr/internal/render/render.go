@@ -122,7 +122,7 @@ func renderPage(w io.Writer, m page.Model) error {
 	if theme, name, ok := strings.Cut(m.Template, "/"); ok {
 		return renderPublic(w, theme, name, m)
 	}
-	if m.Template != "page.html" && m.Template != "verify.html" {
+	if m.Template != "page.html" && m.Template != "verify.html" && m.Template != "publish.html" && m.Template != "member.html" && m.Template != "media.html" {
 		return ErrUnknownTemplate
 	}
 	t := templates.Lookup(m.Template)

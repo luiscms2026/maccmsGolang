@@ -166,6 +166,7 @@ func businessMigrations() []versionledger.Migration {
 	ms = append(ms, memberSchemaMigrations()...)
 	ms = append(ms, contentseo.Migrations()...)
 	ms = append(ms, contentAdminMigrations()...)
+	ms = append(ms, frontendMigrations()...)
 	return ms
 }
 

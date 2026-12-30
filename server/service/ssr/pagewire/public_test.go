@@ -3,6 +3,7 @@ package pagewire
 import (
 	"context"
 	"encoding/json"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"testing"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachegate"
@@ -18,6 +19,81 @@ func (reader replayStore) Get(_ context.Context, key string) (string, bool, erro
 	payload, _, found := reader.store.Get(key)
 	value, err := json.Marshal(map[string]string{"body": string(payload.Body), "response_type": payload.ResponseType})
 	return string(value), found, err
+}
+
+func TestGateAndOrderOwnership(t *testing.T) {
+	db := newTestDB(t)
+	insertConfig(t, db, "site", "publish_status", true)
+	insertConfig(t, db, "lang", "enabled", []string{"zh-Hans"})
+	wiring, err := New(db, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetch := func(path string, entered bool) resolve.Response {
+		response, err := wiring.Resolve.Resolve(t.Context(), resolve.Request{Path: path, Method: "GET", PublishEntered: entered})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+	if gate := fetch("/", false); gate.Page == nil || gate.Page.Template != "publish.html" || !gate.Page.NoStore || gate.License != nil {
+		t.Fatal("gate did not precede home")
+	}
+	if enter := fetch("/site-publish/enter", false); !enter.PublishEnter || enter.Location != "/" || enter.Status != 302 {
+		t.Fatal("missing gate cookie")
+	}
+	if home := fetch("/", true); home.Page == nil || home.Page.Template != "default/index" || !home.Page.NoStore {
+		t.Fatal("entered home not private")
+	}
+	if guest := fetch("/user/index", false); guest.Page == nil || guest.Page.Canonical != "" || !guest.Page.NoStore {
+		t.Fatal("guest center")
+	}
+	if private := fetch("/user/orders", false); private.Location != "/user/login" {
+		t.Fatal("guest orders")
+	}
+	if err := db.Exec(`CREATE TABLE payment_order(id INTEGER PRIMARY KEY,user_id INTEGER,code TEXT,status INTEGER,price TEXT,points INTEGER,pay_type TEXT,paid_at DATETIME,remarks TEXT,created_at DATETIME)`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(`INSERT INTO payment_order(id,user_id,code,created_at) VALUES (1,17,'OWN','2026-01-01'),(2,18,'OTHER','2026-01-02')`).Error; err != nil {
+		t.Fatal(err)
+	}
+	wiring.Resolve.WithVisibility(func(context.Context, resolve.Request) (*visibility.Scope, error) {
+		return &visibility.Scope{MemberEnabled: true, UserID: 17}, nil
+	})
+	for _, code := range []string{"OWN", "OTHER"} {
+		response, err := wiring.Resolve.Resolve(t.Context(), resolve.Request{Method: "GET", Path: "/user/order-info", Query: map[string][]string{"code": {code}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code == "OWN" {
+			if response.Page == nil || !response.Page.NoStore || response.License != nil || len(response.Page.Data.Items) == 0 {
+				t.Fatal("own order")
+			}
+		} else if response.Status != 404 || response.Page != nil {
+			t.Fatal("foreign order")
+		}
+	}
+}
+
+func TestPreviousRoute(t *testing.T) {
+	db := newTestDB(t)
+	seedVod(t, db, "影片", "", 1)
+	seedSite(t, db, "primary.example", 1)
+	for _, sql := range []string{`CREATE TABLE url_rule_history(id INTEGER,type TEXT,old_template TEXT,replaced_at DATETIME)`, `INSERT INTO url_rule_history VALUES(1,'vod','/old/{id}.html',NULL)`} {
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	wiring, err := New(db, nil, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, status := range map[string]int{"/old/1.html": 301, "/old/2.html": 404, "/unregistered": 404} {
+		result, err := wiring.Resolve.Resolve(t.Context(), resolve.Request{Host: "primary.example", Path: path, Method: "GET"})
+		if err != nil || result.Status != status || result.License != nil || status == 301 && result.Location != "https://primary.example/vod/1.html" {
+			t.Errorf("%s: %d %s %v", path, result.Status, result.Location, err)
+		}
+	}
 }
 
 func TestPublicVariants(t *testing.T) {

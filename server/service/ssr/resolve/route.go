@@ -45,10 +45,12 @@ const defaultLang = "zh-Hans"
 
 // Route is a parsed, language-stripped page route.
 type Route struct {
-	Kind     string // RouteHome or a detail kind from detailKinds
-	ID       string // the detail id segment (empty for home)
-	Lang     string
-	SID, NID int
+	Standalone bool
+	Historical bool
+	Kind       string // RouteHome or a detail kind from detailKinds
+	ID         string // the detail id segment (empty for home)
+	Lang       string
+	SID, NID   int
 }
 
 // isPageMethod reports whether the resolve endpoint should serve the method.

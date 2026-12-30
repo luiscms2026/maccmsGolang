@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="{{.Language.Lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}}</title><meta name="robots" content="{{.Robots}}"><meta name="referrer" content="no-referrer"><link rel="canonical" href="{{.Canonical}}"></head>
+<body class="{{.Language.Theme}}"><main><h1>{{.Title}}</h1>
+{{if eq .Data.MediaKind "play"}}<video controls playsinline preload="none" src="{{.Data.MediaURL}}"></video>
+{{else}}<a download href="{{.Data.MediaURL}}">下载文件</a>{{end}}
+<nav>{{range .Data.Links}}<a href="{{.URL}}">{{.Title}}</a>{{end}}</nav></main></body></html>

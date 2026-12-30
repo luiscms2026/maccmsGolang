@@ -78,6 +78,9 @@ type Roles struct {
 }
 
 type Data struct {
+	MediaHref  string           `json:"media_href,omitempty"`
+	MediaKind  string           `json:"media_kind,omitempty"`
+	MediaURL   string           `json:"media_url,omitempty"`
 	Arts       *Arts            `json:"arts,omitempty"`
 	Roles      *Roles           `json:"roles,omitempty"`
 	Alternates []ActorAlternate `json:"alternates,omitempty"`

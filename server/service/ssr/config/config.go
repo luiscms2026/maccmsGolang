@@ -51,6 +51,9 @@ const (
 
 // Snapshot is the resolved configuration the internal page wiring needs.
 type Snapshot struct {
+	InstallDir, SiteDescription                                            string
+	PublishStatus                                                          bool
+	PublishGroups, PublishLinks, PublishPermanentText, PublishPermanentURL string
 	// SiteName / SiteURL mirror site.name / site.url.
 	SiteName string
 	SiteURL  string
@@ -103,10 +106,16 @@ func (l *Loader) Load(ctx context.Context) (Snapshot, error) {
 	}
 
 	s := Snapshot{
-		SiteName:       stringValue(values, "site", "name", defaultSiteName),
-		SiteURL:        stringValue(values, "site", "url", ""),
-		TemplateActive: stringValue(values, "template", "active", defaultTemplate),
-		GbookEnabled:   boolValue(values, "gbook", "status", true), GbookAudit: boolValue(values, "gbook", "audit", false), GbookLogin: boolValue(values, "gbook", "login", false), GbookVerify: boolValue(values, "gbook", "verify", true),
+		InstallDir: stringValue(values, "site", "install_dir", "/"), SiteDescription: stringValue(values, "site", "description", ""),
+		PublishStatus:        boolValue(values, "site", "publish_status", false),
+		PublishGroups:        stringValue(values, "site", "publish_groups", "[]"),
+		PublishLinks:         stringValue(values, "site", "publish_links", ""),
+		PublishPermanentText: stringValue(values, "site", "publish_permanent_text", ""),
+		PublishPermanentURL:  stringValue(values, "site", "publish_permanent_url", ""),
+		SiteName:             stringValue(values, "site", "name", defaultSiteName),
+		SiteURL:              stringValue(values, "site", "url", ""),
+		TemplateActive:       stringValue(values, "template", "active", defaultTemplate),
+		GbookEnabled:         boolValue(values, "gbook", "status", true), GbookAudit: boolValue(values, "gbook", "audit", false), GbookLogin: boolValue(values, "gbook", "login", false), GbookVerify: boolValue(values, "gbook", "verify", true),
 		GbookSize: intValue(values, "gbook", "pagesize", 20), GbookTimespan: intValue(values, "gbook", "timespan", 3), GbookMaxLen: intValue(values, "gbook", "content_max_len", 0),
 		CommentEnabled: boolValue(values, "comment", "status", true), CommentSize: intValue(values, "comment", "pagesize", 20),
 		SearchEnabled:   boolValue(values, "search", "enabled", true),

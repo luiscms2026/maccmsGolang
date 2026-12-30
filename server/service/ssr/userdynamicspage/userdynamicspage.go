@@ -89,6 +89,14 @@ func (s *Service) History(ctx context.Context, lang string, identity Identity, p
 	return s.list(ctx, lang, identity, page, perPage, []int{1, 4})
 }
 
+func (s *Service) Records(ctx context.Context, lang string, identity Identity, page, perPage, kind int) (RecordData, error) {
+	switch kind {
+	case 2, 4, 5:
+		return s.list(ctx, lang, identity, page, perPage, []int{kind})
+	}
+	return RecordData{}, ErrNotFound
+}
+
 func (s *Service) list(ctx context.Context, lang string, identity Identity, page, perPage int, types []int) (RecordData, error) {
 	if err := s.requireLang(lang); err != nil {
 		return RecordData{}, err
