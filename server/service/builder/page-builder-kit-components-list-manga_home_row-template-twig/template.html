@@ -1,0 +1,32 @@
+<section class="mc-sec pb-manga-home-row pb-manga-home-row--{{.RowMod}}" id="{{.SectionID}}" aria-labelledby="{{.SectionID}}-h" data-component="manga_home_row">
+  <header class="mc-sec__head">
+    <div class="mc-sec__intro">
+      <h2 class="mc-sec__title" id="{{.SectionID}}-h"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</h2>
+{{- if .Subtitle}}<p class="mc-sec__sub"{{if .SubtitleLang}} data-lang="{{.SubtitleLang}}"{{end}}>{{.Subtitle}}</p>{{end}}
+    </div>
+    <a class="mc-sec__more" href="{{.MoreHref}}"><span data-lang="string_more">更多</span> ›</a>
+  </header>
+  <div class="mc-row" data-mc-row>
+    <button type="button" class="mc-row__btn mc-row__btn--prev" data-dir="-1" aria-label="向左" data-lang-aria-label="carousel_prev_aria">‹</button>
+    <div class="mc-row__viewport">
+      <div class="mc-row__track">
+{{- range .Cards}}
+        <a class="mc-poster" href="{{.Href}}">
+          <span class="mc-poster__cover" style="background-image:url('{{.PicURL}}')">
+{{- if .ShowTip}}<i class="mc-poster__tip">{{.SerialTip}}</i>{{end}}
+          </span>
+          <strong class="mc-poster__name">{{.Name}}</strong>
+          <em class="mc-poster__meta{{if eq .MetaMode "hot"}} mc-poster__meta--hot{{end}}">
+{{- if .MetaClass}}
+{{- if or (eq .MetaMode "hot") (eq .MetaMode "recent")}}{{.MetaClass}} · {{else}}{{.MetaClass}}{{end}}
+{{- end}}
+{{- if eq .MetaMode "hot"}}{{.MetaHotCount}} <span data-lang="string_manga_buzzing">人热议中</span>{{end}}
+{{- if eq .MetaMode "recent"}}{{if .MetaRemarks}}{{.MetaRemarks}}{{else}}<span data-lang="string_manga_updating">更新中</span>{{end}}{{end}}
+          </em>
+        </a>
+{{- end}}
+      </div>
+    </div>
+    <button type="button" class="mc-row__btn mc-row__btn--next" data-dir="1" aria-label="向右" data-lang-aria-label="carousel_next_aria">›</button>
+  </div>
+</section>

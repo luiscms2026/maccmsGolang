@@ -1,0 +1,13 @@
+<section class="pb-rank-period" data-component="rank_period_board" data-default-period="{{.DefaultPeriod}}">
+{{- if .ShowTitle}}
+  <h2 class="pb-rank-period__title">{{.Title}}</h2>
+{{- end}}
+  <nav class="pb-rank-period__tabs" role="tablist" aria-label="排行榜周期" data-aria-label="rank_period_aria">
+{{- range .Tabs}}
+    <a class="pb-rank-period__tab{{if .On}} is-on{{end}}" href="{{$.RankBase}}#{{.Key}}" data-period="{{.Key}}" role="tab" aria-selected="{{if .On}}true{{else}}false{{end}}" data-lang="{{.Lang}}">{{.Label}}</a>
+{{- end}}
+  </nav>
+{{- range .Panels}}
+  <div class="pb-rank-period__panel" data-rank-period-panel="{{.Key}}"{{if not .On}} hidden{{end}}>{{.Body}}</div>
+{{- end}}
+</section>

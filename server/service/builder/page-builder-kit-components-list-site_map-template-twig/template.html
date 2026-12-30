@@ -1,0 +1,37 @@
+<div class="pb-site-map" data-component="site_map">
+{{.ThemeAds}}
+  <span class="is-sr-only" hidden aria-hidden="true"></span>
+  <div class="pb-site-map__grid" role="presentation">
+{{- range .Panels}}
+    <section class="pb-site-map__panel{{if .Custom}} pb-site-map__panel--custom{{end}}">
+      <h2 class="pb-site-map__title"{{if not .Custom}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</h2>
+      <div class="pb-site-map__chips">
+{{- if .EmptyMeta}}<p class="pb-site-map__meta" data-lang="map_no_types">暂无栏目</p>{{end}}
+{{- range .Chips}}
+        <a class="pb-site-map__chip" href="{{.Href}}"{{if .Lang}} data-lang="{{.Lang}}"{{end}}{{if .Abs}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Label}}</a>
+{{- end}}
+      </div>
+    </section>
+{{- end}}
+  </div>
+  <section class="pb-site-map__panel pb-site-map__panel--recent">
+    <h2 class="pb-site-map__title" data-lang="string_zuijingx">最近更新</h2>
+    <ul class="pb-site-map__media-list">
+{{- if .RecentEmpty}}
+      <li class="pb-site-map__media-item pb-site-map__media-item--empty"><span class="pb-site-map__meta" data-lang="string_empty_default">暂无内容</span></li>
+{{- else}}
+{{- range .Recent}}
+      <li class="pb-site-map__media-item">
+        <a class="pb-site-map__media-link" href="{{.Href}}" title="{{.Title}}">
+          <span class="pb-site-map__media-pic" data-cover-auto="fit">
+            <span class="pb-site-map__media-backdrop" data-cover-backdrop aria-hidden="true"></span>
+            {{.Pic}}{{.PayTag}}
+          </span>
+          <span class="pb-site-map__media-name">{{.Title}}</span>
+        </a>
+      </li>
+{{- end}}
+{{- end}}
+    </ul>
+  </section>
+</div>

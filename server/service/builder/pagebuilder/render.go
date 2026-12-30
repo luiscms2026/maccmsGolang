@@ -96,6 +96,14 @@ func channelStripPropsFromMap(props map[string]any) (channelstrip.Props, error) 
 // explicit false is distinguishable from "absent").
 func boolPtrValue(v bool) *bool { return &v }
 
+// strPtrValue returns a pointer to v (the is-defined string props are pointers
+// so an explicit empty value is distinguishable from "absent").
+func strPtrValue(v string) *string { return &v }
+
+// intPtrValue returns a pointer to v (the is-defined int props are pointers so
+// an explicit zero is distinguishable from "absent").
+func intPtrValue(v int) *int { return &v }
+
 // intSliceOf coerces a JSON/Go shaped type_ids value into []int. It accepts
 // []int, []float64 and []any (JSON array), and nil; any other shape is an
 // illegal-input error.

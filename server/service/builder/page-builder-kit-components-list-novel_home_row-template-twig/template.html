@@ -1,0 +1,29 @@
+<section class="nv-sec pb-novel-home-row pb-novel-home-row--{{.RowMod}}" id="{{.SectionID}}" aria-labelledby="{{.SectionID}}-h" data-component="novel_home_row">
+  <header class="nv-sec__head">
+    <div class="nv-sec__intro">
+      <h2 class="nv-sec__title" id="{{.SectionID}}-h"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</h2>
+{{- if .Subtitle}}<p class="nv-sec__sub"{{if .SubtitleLang}} data-lang="{{.SubtitleLang}}"{{end}}>{{.Subtitle}}</p>{{end}}
+    </div>
+    <a class="nv-sec__more" href="{{.MoreHref}}"><span data-lang="string_more">更多</span> ›</a>
+  </header>
+  <div class="nv-row" data-nv-row>
+    <button type="button" class="nv-row__btn nv-row__btn--prev" data-dir="-1" aria-label="向左" data-lang-aria-label="carousel_prev_aria">‹</button>
+    <div class="nv-row__viewport">
+      <div class="nv-row__track">
+{{- range .Cards}}
+        <a class="nv-book nv-book--md" href="{{.Href}}" title="{{.Name}}">
+          <span class="nv-book__cover">
+{{- if .HasPic}}<img data-cover class="nv-book__img" src="{{.PicURL}}" alt="{{.Name}}" loading="lazy" decoding="async">{{end}}
+{{- if .Remarks}}<i class="nv-book__badge">{{.Remarks}}</i>{{end}}
+          </span>
+          <strong class="nv-book__title">{{.Name}}</strong>
+          <em class="nv-book__meta">
+{{- if .Author}}{{.Author}}{{else if .Class}}{{.Class}}{{end}}
+          </em>
+        </a>
+{{- end}}
+      </div>
+    </div>
+    <button type="button" class="nv-row__btn nv-row__btn--next" data-dir="1" aria-label="向右" data-lang-aria-label="carousel_next_aria">›</button>
+  </div>
+</section>

@@ -1,0 +1,15 @@
+<div class="nv-tabs-shell">
+{{- if .TypesMode}}
+  <nav class="nv-tabs nv-tabs--capsule nv-tabs--types" id="nv-genre" data-component="novel_genre_nav" aria-label="小说频道" data-lang-aria-label="novel_genre_nav_aria">
+{{- range .Tabs}}
+    <a class="nv-tabs__item{{if .On}} is-on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}>{{.Label}}</a>
+{{- end}}
+  </nav>
+{{- else}}
+  <nav class="nv-tabs nv-tabs--capsule" id="nv-genre" data-component="novel_genre_nav" aria-label="小说频道" data-lang-aria-label="novel_genre_nav_aria">
+{{- range .Tabs}}
+    <a class="nv-tabs__item{{if .On}} is-on{{end}}" href="{{.Href}}"{{if .On}} aria-current="page"{{end}}{{if .Lang}} data-lang="{{.Lang}}"{{end}}>{{.Label}}</a>
+{{- end}}
+  </nav>
+{{- end}}
+</div>

@@ -1,0 +1,42 @@
+<div class="pb-gbook-list" data-component="gbook_list">
+  <div class="pb-gbook-panel pb-gbook-panel--list">
+{{- if not .HideTitle}}
+    <header class="pb-gbook-list__head">
+      <h2 class="pb-gbook-list__title"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</h2>
+      <span class="pb-gbook-list__count" aria-label="留言总数" data-lang-aria-label="gbook_total_aria">{{.Count}} <span data-lang="string_gbook_t">条</span></span>
+    </header>
+{{- end}}
+{{- if .Empty}}
+    <div class="pb-gbook-empty" role="status">
+      <p class="pb-gbook-empty__title" data-lang="string_gbook_mrly">还没有人留言哎！</p>
+      <p class="pb-gbook-empty__hint" data-lang="string_gbook_empty_hint">写下第一条留言，和我们聊聊吧</p>
+      <button type="button" class="pb-gbook-empty__cta" data-gbook-focus data-lang="string_gbook_wyly">我要留言</button>
+    </div>
+{{- else}}
+    <ul class="pb-gbook-list__body">
+{{- range .Items}}
+      <li class="pb-gbook-item" id="gbook-{{.GbookID}}">
+        <span class="pb-gbook-item__avatar{{if .HasPortrait}} pb-gbook-item__avatar--img{{end}}" style="--pb-gbook-avatar-bg: {{.Hue}}" aria-hidden="true">{{.AvatarLetter}}{{if .HasPortrait}}<img src="{{.PortraitSrc}}" alt="" width="40" height="40" loading="lazy" decoding="async" onerror="this.remove()">{{end}}</span>
+        <article class="pb-gbook-item__body">
+          <header class="pb-gbook-item__meta">
+            <strong class="pb-gbook-item__name">{{if .Guest}}<span data-lang="pb_guest">访客</span>{{else}}{{.Name}}{{end}}</strong>
+            <time class="pb-gbook-item__time" datetime="{{.TimeAttr}}">{{.Time}}</time>
+          </header>
+          <p class="pb-gbook-item__text">{{.Content}}</p>
+{{- if .Reply}}
+          <div class="pb-gbook-item__reply">
+            <span class="pb-gbook-item__reply-tag" data-lang="gbook_official_reply">官方回复</span>
+            <p class="pb-gbook-item__reply-text">{{.Reply}}</p>
+{{- if .ReplyTimeAttr}}
+            <time class="pb-gbook-item__reply-time" datetime="{{.ReplyTimeAttr}}">{{.ReplyTime}}</time>
+{{- end}}
+          </div>
+{{- end}}
+        </article>
+      </li>
+{{- end}}
+    </ul>
+{{- end}}
+  </div>
+</div>
+{{.Paging}}

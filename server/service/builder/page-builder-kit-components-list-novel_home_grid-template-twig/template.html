@@ -1,0 +1,26 @@
+<section class="nv-sec" id="{{.SectionID}}" aria-labelledby="{{.SectionID}}-h" data-component="novel_home_grid">
+  <header class="nv-sec__head">
+    <div class="nv-sec__intro">
+      <h2 class="nv-sec__title{{if .TitleArt}} nv-sec__title--wordmark{{end}}" id="{{.SectionID}}-h"{{if and .TitleLang (not .TitleArt)}} data-lang="{{.TitleLang}}"{{end}}>
+{{- if .TitleArt}}<img class="nv-sec__title-wordmark" src="{{.WordmarkSrc}}" alt="" width="160" height="36" decoding="async" aria-hidden="true"><span class="is-sr-only">{{.Title}}</span>
+{{- else}}{{.Title}}{{end -}}
+      </h2>
+{{- if .Subtitle}}<p class="nv-sec__sub"{{if .SubtitleLang}} data-lang="{{.SubtitleLang}}"{{end}}>{{.Subtitle}}</p>{{end}}
+    </div>
+  </header>
+  <div class="nv-grid">
+{{- range .Cards}}
+    <a class="nv-book nv-book--sm" href="{{.Href}}" title="{{.Name}}">
+      <span class="nv-book__cover">
+{{- if .HasPic}}<img data-cover class="nv-book__img" src="{{.PicURL}}" alt="{{.Name}}" loading="lazy" decoding="async">
+{{- else}}<span class="nv-book__img nv-book__img--empty" aria-hidden="true">{{.CoverEmpty}}</span>{{end}}
+{{- if .Remarks}}<i class="nv-book__badge">{{.Remarks}}</i>{{end}}
+      </span>
+      <strong class="nv-book__title">{{.Name}}</strong>
+      <em class="nv-book__meta">
+{{- if .Author}}{{.Author}}{{else if .Class}}{{.Class}}{{else}}<span{{if .ModuleLang}} data-lang="{{.ModuleLang}}"{{end}}>{{.ModuleName}}</span>{{end}}
+      </em>
+    </a>
+{{- end}}
+  </div>
+</section>

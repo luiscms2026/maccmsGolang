@@ -1,0 +1,84 @@
+<div class="auth-page auth-page--{{.Layout}}{{if .NoHero}} auth-page--no-hero{{end}}" data-auth-page data-auth-panel="{{.Panel}}">
+  <header class="auth-page__mnav" data-lang-aria-label="auth_nav_aria" aria-label="认证导航">
+    <button type="button" class="auth-page__back" data-auth-page-back data-lang-aria-label="auth_back" aria-label="返回">
+      <svg class="auth-page__back-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h1 class="auth-page__mnav-title" data-auth-page-title data-lang="user_unified_page_title">登录 / 注册</h1>
+  </header>
+{{- if .Langs}}
+  <div class="auth-page__lang-dd" data-auth-lang-dd>
+    <button type="button" class="auth-page__lang-dd-btn" aria-haspopup="listbox" aria-expanded="false" data-lang-aria-label="string_switch_lang">
+      <span class="auth-page__lang-dd-cur" data-lang-dd-cur>{{.CurLabel}}</span>
+      <span class="auth-page__lang-dd-caret" aria-hidden="true"></span>
+    </button>
+    <ul class="auth-page__lang-dd-menu" role="listbox" hidden>
+{{- range .Langs}}
+      <li role="presentation"><button type="button" role="option" data-mac-lang="{{.Code}}" lang="{{.Code}}">{{.Label}}</button></li>
+{{- end}}
+    </ul>
+  </div>
+{{- end}}
+  <div class="auth-page__layout">
+{{- if and .ShowHero (eq .Layout "split")}}
+    <aside class="auth-page__hero" aria-hidden="true">
+      <div class="auth-page__hero-inner">
+        <h2 class="auth-page__hero-title">{{.PageTitle}}</h2>
+        <p class="auth-page__hero-desc">{{.PageDesc}}</p>
+      </div>
+    </aside>
+{{- end}}
+    <div class="auth-page__main">
+      <div class="auth-page__mbanner" aria-hidden="true">
+        <img class="auth-page__mbanner-img" src="{{.BannerSrcM}}" alt="" width="1920" height="400" decoding="async">
+      </div>
+      <div class="auth-page__form-wrap">
+        <div class="auth-page__panel" data-auth-page-panel="login"{{if ne .Panel "login"}} hidden{{end}}>
+          <div class="auth-page__sheet-head">
+            <h2 class="auth-page__sheet-title" data-lang="user_unified_page_title">登录 / 注册</h2>
+            <p class="auth-page__sheet-desc">{{.PageDesc}}</p>
+          </div>
+          <header class="auth-page__head">
+            <h2 class="auth-page__title" data-lang="user_unified_page_title">登录 / 注册</h2>
+          </header>
+          {{.AuthForm}}
+        </div>
+        <div class="auth-page__panel" data-auth-page-panel="findpass"{{if ne .Panel "findpass"}} hidden{{end}}>
+          <header class="auth-page__head auth-page__head--inline">
+            <button type="button" class="auth-page__inline-back" data-auth-switch-login data-lang-aria-label="user_hy_dl" aria-label="返回登录">
+              <svg class="auth-page__back-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div>
+              <h2 class="auth-page__title" data-lang="user_ylwtzhmm">找回密码</h2>
+              <p class="auth-page__sub" data-lang="string_auth_findpass_hint">选择方式验证身份后重置</p>
+            </div>
+          </header>
+          {{.FindpassForm}}
+{{- if or .EmailOK .PhoneOK}}
+          <p class="auth-page__alt">
+{{- if .EmailOK}}<a href="{{.FindpassURL}}" data-lang="user_youxzh">邮箱找回</a>{{end}}
+{{- if and .EmailOK .PhoneOK}}<span aria-hidden="true">·</span>{{end}}
+{{- if .PhoneOK}}<a href="{{.FindpassURL}}" data-lang="user_shoujizh">用手机找回</a>{{end}}
+          </p>
+{{- end}}
+        </div>
+        <div class="auth-page__panel" data-auth-page-panel="findpass_msg"{{if ne .Panel "findpass_msg"}} hidden{{end}}>
+          <header class="auth-page__head auth-page__head--inline">
+            <button type="button" class="auth-page__inline-back" data-auth-switch-login data-lang-aria-label="user_hy_dl" aria-label="返回登录">
+              <svg class="auth-page__back-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div>
+              <h2 class="auth-page__title" data-lang="user_ylwtzhmm">找回密码</h2>
+              <p class="auth-page__sub" data-lang="string_auth_findpass_msg_hint">通过邮箱或手机验证码重置密码</p>
+            </div>
+          </header>
+          {{.FindpassMsg}}
+          <p class="auth-page__alt">
+            <a href="{{.FindpassURL}}" data-lang="user_ybbzh">用密保找回</a>
+            <span aria-hidden="true">·</span>
+            <a href="{{.LoginURL}}" data-lang="user_hy_dl">返回登录</a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,52 @@
+<nav class="bili-paging {{.WrapperClass}}" data-mac-paging data-page-url="{{.PageURL}}" data-page-sp="{{.PageSP}}" data-page-total="{{.Total}}" data-page-current="{{.Cur}}" aria-label="分页导航" data-lang-aria-label="paging_nav_aria">
+  <p class="bili-paging__summary bili-paging__desk-only" aria-live="polite">
+    <span data-lang="string_is">第</span>
+    <em class="bili-paging__summary-cur">{{.Cur}}</em>
+    <span class="bili-paging__summary-sep">/</span>
+    <span class="bili-paging__summary-total">{{.Total}}</span>
+    <span data-lang="string_page">页</span>
+  </p>
+  <div class="bili-paging__controls">
+    <div class="bili-paging__nav" role="group" aria-label="页码" data-lang-aria-label="paging_page_number_aria">
+      <a class="bili-paging__edge bili-paging__desk-only{{if .PrevDisabled}} is-disabled{{end}}" href="{{.FirstHref}}"{{if .PrevDisabled}} aria-disabled="true" tabindex="-1"{{end}} data-lang="string_home">首页</a>
+      <a class="bili-paging__arrow{{if .PrevDisabled}} is-disabled{{end}}" href="{{.PrevHref}}"{{if .PrevDisabled}} aria-disabled="true" tabindex="-1"{{end}} aria-label="上一页" data-lang-aria-label="string_syy">
+        <svg class="bili-paging__arrow-ico bili-paging__arrow-ico--prev" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+        <span class="bili-paging__arrow-text bili-paging__desk-only" data-lang="string_syy">上一页</span>
+      </a>
+      <p class="bili-paging__mob-summary bili-paging__mob-only" aria-live="polite">
+        <em class="bili-paging__summary-cur">{{.Cur}}</em>
+        <span class="bili-paging__summary-sep">/</span>
+        <span class="bili-paging__summary-total">{{.Total}}</span>
+      </p>
+      <div class="bili-paging__nums bili-paging__desk-only" role="list">
+{{- range .Nums}}
+{{- if .Ellipsis}}
+        <span class="bili-paging__ellipsis" aria-hidden="true">…</span>
+{{- else}}
+        <a class="bili-paging__num{{if .Active}} is-on{{end}}" role="listitem" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}}</a>
+{{- end}}
+{{- end}}
+      </div>
+      <a class="bili-paging__arrow{{if .NextDisabled}} is-disabled{{end}}" href="{{.NextHref}}"{{if .NextDisabled}} aria-disabled="true" tabindex="-1"{{end}} aria-label="下一页" data-lang-aria-label="string_xyy">
+        <span class="bili-paging__arrow-text bili-paging__desk-only" data-lang="string_xyy">下一页</span>
+        <svg class="bili-paging__arrow-ico" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+      </a>
+      <a class="bili-paging__edge bili-paging__desk-only{{if .NextDisabled}} is-disabled{{end}}" href="{{.LastHref}}"{{if .NextDisabled}} aria-disabled="true" tabindex="-1"{{end}} data-lang="string_last_page">尾页</a>
+    </div>
+    <div class="bili-paging__jump">
+      <label class="bili-paging__jump-label" for="{{.UID}}"><span data-lang="string_jump_to">跳至</span></label>
+      <div class="bili-paging__jump-field">
+        <input type="number" class="bili-paging__jump-input" id="{{.UID}}" min="1" max="{{.Total}}" value="{{.Cur}}" inputmode="numeric" pattern="[0-9]*" aria-label="页码" data-lang-aria-label="paging_page_number_aria">
+        <span class="bili-paging__stepper">
+          <button type="button" class="bili-paging__step" data-mac-paging-step="1" tabindex="-1" aria-label="增加页码" data-lang-aria-label="paging_step_up_aria"{{if .NextDisabled}} disabled{{end}}>
+            <svg class="bili-paging__step-ico bili-paging__step-ico--up" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+          <button type="button" class="bili-paging__step" data-mac-paging-step="-1" tabindex="-1" aria-label="减少页码" data-lang-aria-label="paging_step_down_aria"{{if .PrevDisabled}} disabled{{end}}>
+            <svg class="bili-paging__step-ico bili-paging__step-ico--down" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+          </button>
+        </span>
+        <button type="button" class="bili-paging__jump-btn" data-mac-paging-jump><span data-lang="string_jump">跳转</span></button>
+      </div>
+    </div>
+  </div>
+</nav>

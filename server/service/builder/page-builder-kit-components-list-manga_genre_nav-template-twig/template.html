@@ -1,0 +1,10 @@
+<nav class="mc-genre mc-genre--capsule pb-manga-genre" data-component="manga_genre_nav" aria-label="漫画题材" data-aria-label="pb_manga_genre_aria">
+  <div class="mc-genre__inner">
+    <div class="mc-genre__scroll" role="list">
+{{- range .Pills}}
+      <a class="mc-genre__pill" role="listitem" href="{{.Href}}">{{.Label}}</a>
+{{- end}}
+    </div>
+    <a class="mc-genre__pill mc-genre__pill--more" href="{{.AllURL}}"><span data-lang="string_all">全部</span> ›</a>
+  </div>
+</nav>

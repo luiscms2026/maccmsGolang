@@ -1,0 +1,10 @@
+<nav class="pb-breadcrumb mac-crumb" aria-label="breadcrumb">
+{{- range .Items }}
+  {{- if .Item.URL }}
+  <a href="{{ .Item.URL }}"{{ if .Item.Lang }} data-lang="{{ .Item.Lang }}"{{ end }}>{{ if .Item.NamePrefix }}<span{{ if .Item.NamePrefixLang }} data-lang="{{ .Item.NamePrefixLang }}"{{ end }}>{{ .Item.NamePrefix }}</span>{{ end }}{{ .Item.Name }}</a>
+  {{- else }}
+  <span>{{ if .Item.NamePrefix }}<span{{ if .Item.NamePrefixLang }} data-lang="{{ .Item.NamePrefixLang }}"{{ end }}>{{ .Item.NamePrefix }}</span>{{ end }}{{ .Item.Name }}</span>
+  {{- end }}
+  {{- if not .Last }}<span class="pb-breadcrumb__sep">{{ $.Sep }}</span>{{ end }}
+{{- end }}
+</nav>

@@ -1,0 +1,33 @@
+<div class="pb-comment-feed" data-component="comment_feed">
+  <div class="pb-comment-feed__panel">
+{{- if .HasItems }}
+    <div class="pb-comment-feed__list">
+{{- range .Items }}
+      <article class="pb-comment-feed__item">
+        <div class="pb-comment-feed__avatar">{{ if .Avatar }}<img src="{{ .Avatar }}" alt="{{ .Name }}" decoding="async" loading="lazy">{{ end }}</div>
+        <div>
+          <div class="pb-comment-feed__meta">
+            <span class="pb-comment-feed__name">{{ if .Anonymous }}<span data-lang="pb_anonymous">匿名</span>{{ else }}{{ .Name }}{{ end }}</span>{{ if .TimeLabel }}
+            <time class="pb-comment-feed__time">{{ .TimeLabel }}</time>{{ end }}
+          </div>
+          <div class="pb-comment-feed__body">{{ .Body }}</div>
+{{- if .Replies }}
+          <div class="pb-comment-feed__replies">
+{{- range .Replies }}
+            <div class="pb-comment-feed__reply">
+              <strong>{{ .Name }}</strong>{{ if .TimeLabel }}<span class="pb-comment-feed__time">{{ .TimeLabel }}</span>{{ end }}
+              <div>{{ .Body }}</div>
+            </div>
+{{- end }}
+          </div>
+{{- end }}
+        </div>
+      </article>
+{{- end }}
+    </div>
+{{- if .Paging }}{{ .Paging }}{{ end }}
+{{- else }}
+{{ .Empty }}
+{{- end }}
+  </div>
+</div>

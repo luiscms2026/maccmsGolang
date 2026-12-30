@@ -1,0 +1,51 @@
+<section class="pb-rank-list" data-component="rank_list" data-mid="{{.DataMID}}">
+{{- if .ShowTitle}}
+  <h3 class="pb-rank-list__title"{{if .TitleLang}} data-lang="{{.TitleLang}}"{{end}}>{{.Title}}</h3>
+{{- end}}
+{{- if .HasRows}}
+  <ol class="pb-rank-list__ol">
+{{- range .Items}}
+    <li class="pb-rank-list__item{{if .IsTop}} is-top{{end}}{{if .HasRemarks}} has-remarks{{end}}{{if .IsTextOnly}} is-text-only{{end}}{{if .Portrait}} pb-rank-list__item--portrait{{end}}"{{if .CoverAuto}} data-cover-auto="fit"{{end}}>
+      <a class="pb-rank-list__link" href="{{.Href}}" title="{{.Name}}">
+        <span class="pb-rank-list__no" aria-hidden="true">{{.Rank}}</span>
+{{- if not .IsTextOnly}}
+        <span class="pb-rank-list__poster"{{if .Aspect}} style="aspect-ratio: {{.Aspect}}"{{end}}>
+          <span class="pb-rank-list__poster-backdrop" data-cover-backdrop aria-hidden="true"></span>
+          <img src="{{.PicSrc}}"{{if .PicSrc}} data-cover{{end}} alt="" width="{{.PosterW}}" height="{{.PosterH}}" loading="lazy" decoding="async" onerror="this.onerror=null;this.removeAttribute('data-cover');this.src='{{.Fallback}}';this.classList.add('is-fallback');">
+        </span>
+{{- end}}
+        <span class="pb-rank-list__body">
+          <span class="pb-rank-list__name">{{.Name}}</span>
+{{- if or .MetaText .Remarks}}
+          <span class="pb-rank-list__meta">
+{{- if .MetaText}}<span class="pb-rank-list__meta-main">{{.MetaText}}</span>{{end}}
+{{- if .Remarks}}<span class="pb-rank-list__meta-remarks">{{.Remarks}}</span>{{end}}
+          </span>
+{{- end}}
+        </span>
+      </a>
+    </li>
+{{- end}}
+  </ol>
+{{- else}}
+  <div class="pb-rank-list__empty" data-lang="pb_rank_empty">暂无排行数据</div>
+{{- end}}
+{{- if .ShowFill}}
+  <div class="pb-rank-list__fill" data-rank-fill hidden>
+    <h4 class="pb-rank-list__fill-title" data-lang="rank_fill_up">点赞最多</h4>
+    <ul class="pb-rank-list__fill-grid">
+{{- range .FillItems}}
+      <li class="pb-rank-list__fill-item" data-cover-auto="fit">
+        <a class="pb-rank-list__fill-link" href="{{.Href}}" title="{{.Name}}">
+          <span class="pb-rank-list__fill-thumb">
+            <span class="pb-rank-list__fill-backdrop" data-cover-backdrop aria-hidden="true"></span>
+            <img src="{{.PicSrc}}"{{if .PicSrc}} data-cover{{end}} alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.removeAttribute('data-cover');this.src='{{.Fallback}}';this.classList.add('is-fallback');">
+          </span>
+          <span class="pb-rank-list__fill-name">{{.Name}}</span>
+        </a>
+      </li>
+{{- end}}
+    </ul>
+  </div>
+{{- end}}
+</section>
