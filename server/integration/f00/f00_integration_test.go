@@ -156,6 +156,7 @@ var businessMigrationTables = []string{
 	"comment", "danmaku", "type_i18n", "type_clean_backup", "user_oauth", "content_batch_task",
 	"domain",
 	"points_log",
+	"site",
 }
 
 // ledgerRow is one schema_migrations row (version / name / applied_at).
@@ -251,6 +252,7 @@ func expectedLedger() []ledgerRow {
 		{Version: 20261225000006, Name: "create_content_batch_task_table"},
 		{Version: 20261225000007, Name: "create_domain_table"},
 		{Version: 20261225000008, Name: "create_points_log"},
+		{Version: 20261225000009, Name: "create_site"},
 	}
 }
 

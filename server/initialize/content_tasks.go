@@ -79,6 +79,14 @@ func registerFilterTasks(group *gin.RouterGroup, db *gorm.DB, actor bizClaimsAct
 			writeBizError(request, 422, "validation_failed", "批量参数无效")
 			return
 		}
+		if change.Delete && !grants.Allows(permissions.Action{Method: "DELETE", Path: "/admin/" + resource + "s"}) {
+			writeBizError(request, 403, "forbidden", "缺少删除权限")
+			return
+		}
+		if !change.DryRun && global.GVA_REDIS == nil {
+			writeBizError(request, 503, "queue_unavailable", "批量队列不可用")
+			return
+		}
 		task, err := content.SubmitTask(request.Request.Context(), db, resource, change, id)
 		if errors.Is(err, content.ErrBatchInvalid) {
 			writeBizError(request, 422, "validation_failed", "筛选或修改参数无效")
@@ -92,6 +100,14 @@ func registerFilterTasks(group *gin.RouterGroup, db *gorm.DB, actor bizClaimsAct
 			response.OkWithData(gin.H{"matched": task.Matched}, request)
 			return
 		}
+		if err := content.EnqueueTask(request.Request.Context(), global.GVA_REDIS, task.ID); err != nil {
+			failure := db.Model(&content.Task{}).Where("id=? AND status=0", task.ID).Updates(map[string]any{"status": 3, "error_message": "队列不可用", "finished_at": time.Now()})
+			if failure.Error != nil {
+				global.GVA_LOG.Error("content batch enqueue failure not persisted")
+			}
+			writeBizError(request, 503, "queue_unavailable", "批量队列不可用")
+			return
+		}
 		response.OkWithData(task.View(), request)
 	})
 }
@@ -99,7 +115,7 @@ func StartContentWorker() func() {
 	ctx, cancel := context.WithCancel(context.Background())
 	start := func() {
 		db := global.GVA_DB
-		if db == nil {
+		if db == nil || global.GVA_REDIS == nil {
 			return
 		}
 		inv := newContentInvalidator(db)
@@ -111,7 +127,8 @@ func StartContentWorker() func() {
 				case <-ctx.Done():
 					return
 				case <-timer.C:
-					worked, err := content.RunTaskChunk(ctx, db, inv)
+					err := content.ConsumeTask(ctx, db, inv.valkey, inv)
+					worked := err == nil
 					if err != nil && ctx.Err() == nil {
 						global.GVA_LOG.Error("content batch processing failed")
 					}

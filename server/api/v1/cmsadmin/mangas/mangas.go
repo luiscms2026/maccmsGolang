@@ -122,9 +122,10 @@ type ActorResolver interface {
 
 // MangasApi is the HTTP adapter for the /admin/mangas route family.
 type MangasApi struct {
-	manga   MangaService
-	recycle RecycleService
-	actor   ActorResolver
+	manga       MangaService
+	listOptions bool
+	recycle     RecycleService
+	actor       ActorResolver
 }
 
 // NewMangasApi builds the adapter. manga and recycle are required (nil is a
@@ -537,6 +538,26 @@ func (a *MangasApi) listQuery(c *gin.Context) (f mangasvc.ListFilter, page, perP
 	for k := range c.Request.URL.Query() {
 		switch k {
 		case "page", "per_page", "type_id", "level", "status", "is_locked", "recycle":
+		case "order", "repeat":
+			if !a.listOptions || len(c.Request.URL.Query()[k]) != 1 {
+				a.invalid(c)
+				return f, 0, 0, false
+			}
+			if k == "order" {
+				switch c.Query(k) {
+				case "updated_at", "id", "hits", "hits_day", "hits_week", "hits_month":
+					f.Order = c.Query(k)
+				default:
+					a.invalid(c)
+					return f, 0, 0, false
+				}
+			} else {
+				if c.Query(k) != "1" && c.Query(k) != "0" {
+					a.invalid(c)
+					return f, 0, 0, false
+				}
+				f.Repeat = c.Query(k) == "1"
+			}
 		default:
 			a.invalid(c)
 			return f, 0, 0, false

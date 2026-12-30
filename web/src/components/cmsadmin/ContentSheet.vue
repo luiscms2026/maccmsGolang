@@ -1,7 +1,7 @@
 <template>
   <el-button @click="visible = true">导入导出</el-button>
-  <el-dialog v-model="visible" title="基础字段导入导出" append-to-body width="530px">
-    <p>仅包含编号、名称和分类。空编号新建，已有编号更新。推荐先导出查看列名。</p>
+  <el-dialog v-model="visible" title="内容字段导入导出" append-to-body width="530px">
+    <p>空编号新建，已有编号更新。先导出查看支持的列；不支持的列会列在导入结果中。</p>
     <el-button :disabled="busy" @click="download('csv')">导出 CSV</el-button>
     <el-button :disabled="busy" @click="download('xlsx')">导出 XLSX</el-button>
     <p>导入最多 2000 行，文件上限 20 MB。</p>

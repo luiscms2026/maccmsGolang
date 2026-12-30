@@ -5,8 +5,11 @@ import (
 	"errors"
 	"github.com/flipped-aurora/gin-vue-admin/server/model/common/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/cmsadmin/permissions"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/buffer"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/social/moderation"
 	"github.com/gin-gonic/gin"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 	"io"
 	"net/http"
@@ -53,8 +56,12 @@ func read(request *gin.Context, out any) bool {
 	decoder.UseNumber()
 	return decoder.Decode(out) == nil && decoder.Decode(new(any)) == io.EOF
 }
-func Mount(group *gin.RouterGroup, actor Actor, db *gorm.DB) {
-	comments := moderation.Comments(db)
+func Mount(group *gin.RouterGroup, actor Actor, db *gorm.DB, cache redis.UniversalClient) {
+	var counter *buffer.CounterBuffer
+	if cache != nil {
+		counter = buffer.NewCounterBuffer(bufferflush.DefaultRegistry(), cache, "")
+	}
+	comments := moderation.Comments(db, counter, cache)
 	for resource, service := range map[string]*moderation.Service{"comments": comments, "danmaku": moderation.Danmaku(db)} {
 		register(group, actor, "GET", resource, func(request *gin.Context) {
 			page, limit := int64(1), int64(20)

@@ -172,6 +172,7 @@ func mountBizRouter(bizGroup *gin.RouterGroup, db *gorm.DB) {
 
 	// D01 管理员账号 CRUD（/admin/admins）。
 	(&routercmsadmin.AdminRouter{}).InitAdminRouter(bizGroup, db)
+	(&routercmsadmin.ConfigRouter{}).InitConfigRouter(bizGroup, db, oauthSettings(db))
 
 	// D16 受保护定时任务（/admin/schedules）。触发入队走真实 Valkey
 	// schedule.run 队列（v11 {queues:schedule.run} 列表），缺失 Valkey 依赖时

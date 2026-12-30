@@ -78,6 +78,7 @@ func contentAdminMigrations() []versionledger.Migration {
 		adminMigration(20261225000006, content_batch_task.Migrations()),
 		adminMigration(20261225000007, domain.Migrations()),
 		{Version: 20261225000008, Name: "create_points_log", Up: []string{pointsLogDDL}, Down: []string{"DROP TABLE IF EXISTS points_log"}},
+		{Version: 20261225000009, Name: "create_site", Up: []string{siteDDL}, Down: []string{"DROP TABLE IF EXISTS site"}},
 	}
 }
 

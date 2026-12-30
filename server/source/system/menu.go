@@ -129,6 +129,8 @@ func (i *initMenu) InitializeData(ctx context.Context) (next context.Context, er
 		{"types", "分类管理"}, {"classes", "扩展分类"},
 		{"comments", "评论管理"}, {"danmaku", "弹幕管理"}, {"sign-milestones", "签到里程碑"}, {"share-logs", "分享记录"}, {"play-fails", "播放失败"},
 		{"templates", "主题包与广告"}, {"sitemaps", "站点地图"},
+		{"sites", "站点管理"}, {"domains", "域名绑定"},
+		{"oauth", "第三方登录设置"},
 		{"invites", "会员邀请与绑定"},
 		{"permissions", "权限目录"},
 	} {

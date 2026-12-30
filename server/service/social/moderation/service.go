@@ -3,9 +3,14 @@ package moderation
 import (
 	"context"
 	"errors"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/buffer"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/notify/message"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/notify/notifystore"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/social/gbook"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -13,12 +18,16 @@ import (
 var ErrInvalid = errors.New("invalid moderation input")
 
 type Service struct {
-	db    *gorm.DB
-	table string
+	db      *gorm.DB
+	table   string
+	counter *buffer.CounterBuffer
+	cache   redis.Cmdable
 }
 
-func Comments(db *gorm.DB) *Service { return &Service{db, "comment"} }
-func Danmaku(db *gorm.DB) *Service  { return &Service{db, "danmaku"} }
+func Comments(db *gorm.DB, counter *buffer.CounterBuffer, cache redis.Cmdable) *Service {
+	return &Service{db: db, table: "comment", counter: counter, cache: cache}
+}
+func Danmaku(db *gorm.DB) *Service { return &Service{db: db, table: "danmaku"} }
 
 type Page struct {
 	Items      []map[string]any `json:"items"`
@@ -133,6 +142,8 @@ func (service *Service) Change(ctx context.Context, ids []int64, operation strin
 		return 0, ErrInvalid
 	}
 	var count int64
+	parents := map[int64]uint32{}
+	recipients := map[int64]bool{}
 	err := service.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		query := tx.Table(service.table).Where("id IN ?", ids)
 		if operation == "delete" {
@@ -151,21 +162,71 @@ func (service *Service) Change(ctx context.Context, ids []int64, operation strin
 			status = 1
 		}
 		if service.table == "comment" && status == 1 {
-			var replies []struct{ ID, Pid int64 }
-			if err := tx.Table("comment").Clauses(clause.Locking{Strength: "UPDATE"}).Select("id,pid").Where("id IN ? AND status=0", ids).Order("id").Find(&replies).Error; err != nil {
+			var replies []struct {
+				ID, Pid, UserID int64
+				Content         string
+			}
+			if err := tx.Table("comment").Clauses(clause.Locking{Strength: "UPDATE"}).Select("id,pid,user_id,content").Where("id IN ? AND status=0", ids).Order("id").Find(&replies).Error; err != nil {
 				return err
+			}
+			if len(replies) == 0 {
+				return nil
+			}
+			messages := message.New(notifystore.NewGormStore(tx), nil)
+			var owners []struct{ ID, UserID int64 }
+			var parentIDs []int64
+			for _, reply := range replies {
+				if reply.Pid > 0 {
+					parentIDs = append(parentIDs, reply.Pid)
+				}
+			}
+			if len(parentIDs) > 0 {
+				if err := tx.Table("comment").Select("id,user_id").Where("id IN ?", parentIDs).Scan(&owners).Error; err != nil {
+					return err
+				}
+			}
+			ownerByID := map[int64]int64{}
+			for _, owner := range owners {
+				ownerByID[owner.ID] = owner.UserID
 			}
 			for _, reply := range replies {
 				if reply.Pid > 0 {
-					if err := tx.Table("comment").Where("id=?", reply.Pid).UpdateColumn("reply_count", gorm.Expr("reply_count+1")).Error; err != nil {
-						return err
+					parents[reply.Pid]++
+					if owner := ownerByID[reply.Pid]; owner > 0 && owner != reply.UserID {
+						if _, err := messages.Send(ctx, 0, owner, "comment.reply", "有人回复了你的评论", reply.Content, "", false); err != nil {
+							return err
+						}
+						recipients[owner] = true
 					}
 				}
+				if reply.UserID > 0 {
+					if _, err := messages.Send(ctx, 0, reply.UserID, "comment.approved", "你的评论已通过审核", reply.Content, "", false); err != nil {
+						return err
+					}
+					recipients[reply.UserID] = true
+				}
+			}
+			if len(parents) > 0 && service.counter == nil {
+				return errors.New("reply counter unavailable")
 			}
 		}
 		result := query.Where("status=?", 1-status).Update("status", status)
 		count = result.RowsAffected
 		return result.Error
 	})
-	return count, err
+	if err != nil {
+		return 0, err
+	}
+	for uid := range recipients {
+		if service.cache != nil {
+			service.cache.Del(ctx, "notify:unread:"+strconv.FormatInt(uid, 10))
+		}
+	}
+	for parent, delta := range parents {
+		if err := service.counter.Incr(ctx, "comment_reply_count", strconv.FormatInt(parent, 10), "reply_count", delta); err != nil {
+			return count, err
+		}
+	}
+
+	return count, nil
 }

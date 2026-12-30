@@ -288,6 +288,8 @@ type MangaInput struct {
 
 // ListFilter is the manga list filter set.
 type ListFilter struct {
+	Order     string
+	Repeat    bool
 	TypeID    *int32
 	Level     *int8
 	Status    *int8

@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatelist"
 	"io"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -404,7 +406,7 @@ func (s *Service) assertDirExists(ctx context.Context, dir string) error {
 	if err != nil {
 		return err
 	}
-	if v == "" {
+	if v == "" && !slices.Contains(templatelist.BuiltinThemes, dir) {
 		return ErrTemplateInvalid
 	}
 	return nil

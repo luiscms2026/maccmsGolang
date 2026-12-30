@@ -227,6 +227,21 @@ func (s *Service) Apply(ctx context.Context, req batch.Request) (Result, error) 
 	}
 }
 
+func (service *Service) ValidateActions(ctx context.Context, request batch.Request) error {
+	parsed, err := batch.Validate(request)
+	if err != nil {
+		return err
+	}
+	if parsed.HasReplace {
+		return errValidation()
+	}
+	if parsed.Delete || parsed.Recycle || parsed.Restore {
+		return nil
+	}
+	_, err = service.normalizeActions(ctx, request, parsed)
+	return err
+}
+
 func toInt64(ids []uint64) []int64 {
 	out := make([]int64, len(ids))
 	for i, id := range ids {

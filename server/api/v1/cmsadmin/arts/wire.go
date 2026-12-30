@@ -2,6 +2,7 @@ package arts
 
 import (
 	"context"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -55,6 +56,78 @@ func NewProductionArtsApi(db *gorm.DB, resolver ActorResolver, invalidator write
 }
 
 func (api *ArtsApi) CreateFromSheet(ctx context.Context, row content.SheetRow) error {
-	_, err := api.arts.Create(ctx, art.Input{Name: &row.Name, TypeID: &row.TypeID, Pages: []art.PageInput{{}}})
+	input := art.Input{Name: &row.Name, TypeID: &row.TypeID, GroupID: row.Number("group_id"),
+		Sub:          row.Text("sub"),
+		En:           row.Text("en"),
+		Letter:       row.Text("letter"),
+		Color:        row.Text("color"),
+		SourceName:   row.Text("source_name"),
+		Author:       row.Text("author"),
+		Pic:          row.Text("pic"),
+		PicThumb:     row.Text("pic_thumb"),
+		PicSlide:     row.Text("pic_slide"),
+		Blurb:        row.Text("blurb"),
+		Remarks:      row.Text("remarks"),
+		JumpURL:      row.Text("jump_url"),
+		Tpl:          row.Text("tpl"),
+		Level:        row.Small("level"),
+		IsLocked:     row.Small("is_locked"),
+		Points:       row.Number("points"),
+		PointsDetail: row.Number("points_detail"),
+		Status:       row.Small("status"),
+		Pwd:          row.Text("pwd"),
+		PwdURL:       row.Text("pwd_url")}
+	if row.ID != 0 {
+		previous, err := api.arts.Detail(ctx, row.ID)
+		if err != nil {
+			return err
+		}
+		if previous.RecycledAt != nil {
+			return content.ErrSheet
+		}
+		input.Tags = previous.Tags
+		input.Classes = previous.Classes
+		for _, page := range previous.Pages {
+			input.Pages = append(input.Pages, art.PageInput{Title: page.Title, Note: page.Note, Content: page.Content})
+		}
+	}
+	groups := map[string][]string{}
+	pageCount := 1
+	for _, key := range []string{"title", "note", "content"} {
+		if value := row.Text(key); value != nil {
+			groups[key] = strings.Split(*value, "$$")
+			pageCount = max(pageCount, len(groups[key]))
+		}
+	}
+	if len(groups) < 3 {
+		pageCount = max(pageCount, len(input.Pages))
+	}
+	if pageCount > 500 {
+		return content.ErrSheet
+	}
+	pages := make([]art.PageInput, pageCount)
+	copy(pages, input.Pages)
+	for index := range pages {
+		for key, segments := range groups {
+			value := ""
+			if index < len(segments) {
+				value = segments[index]
+			}
+			switch key {
+			case "title":
+				pages[index].Title = value
+			case "note":
+				pages[index].Note = value
+			case "content":
+				pages[index].Content = value
+			}
+		}
+	}
+	input.Pages = pages
+	if row.ID != 0 {
+		_, err := api.arts.Update(ctx, row.ID, input)
+		return err
+	}
+	_, err := api.arts.Create(ctx, input)
 	return err
 }

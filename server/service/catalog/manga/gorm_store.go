@@ -306,11 +306,19 @@ func (s *GormStore) List(ctx context.Context, f ListFilter, page, perPage int) (
 	}
 
 	var total int64
+	if f.Repeat {
+		db = db.Where("name IN (SELECT name FROM manga WHERE recycled_at IS NULL GROUP BY name HAVING COUNT(*)>1)")
+	}
 	if err := db.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var rows []mangaRow
-	if err := db.Order("updated_at DESC").Order("id DESC").Offset((page - 1) * perPage).Limit(perPage).Find(&rows).Error; err != nil {
+	order := "updated_at DESC"
+	switch f.Order {
+	case "id", "hits", "hits_day", "hits_week", "hits_month":
+		order = f.Order + " DESC"
+	}
+	if err := db.Order(order).Order("id DESC").Offset((page - 1) * perPage).Limit(perPage).Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 	items := make([]ListItem, 0, len(rows))

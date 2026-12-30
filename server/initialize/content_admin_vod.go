@@ -32,10 +32,8 @@ func mountVodAdmin(group *gin.RouterGroup, db *gorm.DB, actor bizClaimsActor, in
 	video := group.Group("", inv.afterWrite("vod"))
 	vodapi.InitAdminVodRouter(video, api)
 	api.RegisterPlots(video, writer)
-	contentbatch.RegisterSheet(video, "vod", db, actor, inv, func(ctx context.Context, row content.SheetRow) error {
-		typeID := uint16(row.TypeID)
-		_, err := writer.Create(ctx, entity.VodInput{Name: &row.Name, TypeID: &typeID})
-		return err
+	contentbatch.RegisterSheet(video, "vod", db, actor, func(ctx context.Context, row content.SheetRow) error {
+		return writer.ImportScalars(ctx, uint32(row.ID), uint16(row.TypeID), row.Name, row.Fields)
 	})
 }
 

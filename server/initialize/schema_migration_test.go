@@ -122,14 +122,17 @@ func TestBusinessMigrationsAssembled(t *testing.T) {
 	if got[0].Version != actor.Version {
 		t.Fatalf("businessMigrations() first = %d, want actor %d", got[0].Version, actor.Version)
 	}
-	if got[len(got)-42].Version != 20261223000005 {
+	if got[len(got)-43].Version != 20261223000005 {
 		t.Fatal("unexpected pre-admin ledger head")
 	}
-	if got[len(got)-9].Version != 20261224000033 {
+	if got[len(got)-10].Version != 20261224000033 {
 		t.Fatal("unexpected admin ledger boundary")
 	}
-	if got[len(got)-1].Version != 20261225000008 {
-		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, 20261225000008)
+	if got[len(got)-2].Version != 20261225000008 {
+		t.Fatal("unexpected ledger before site")
+	}
+	if got[len(got)-1].Version != 20261225000009 {
+		t.Fatalf("businessMigrations() last = %d, want %d", got[len(got)-1].Version, 20261225000009)
 	}
 }
 

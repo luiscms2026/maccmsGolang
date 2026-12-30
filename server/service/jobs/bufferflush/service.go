@@ -163,6 +163,7 @@ func DefaultRegistry() *buffer.Registry {
 		{Name: "vod_hits", Fields: []string{"hits"}, Flusher: VodHitsFlusher()},
 		{Name: "vod_hits_total", Fields: []string{"hits"}, Flusher: VodHitsTotalFlusher()},
 		{Name: "live_hits", Fields: []string{"hits"}, Flusher: LiveHitsFlusher()},
+		{Name: "comment_reply_count", Fields: []string{"reply_count"}, Flusher: replyFlusher{}},
 	})
 }
 

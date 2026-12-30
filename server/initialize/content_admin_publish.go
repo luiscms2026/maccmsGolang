@@ -7,6 +7,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/builder/templatefile"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/builder/templatelist"
 	"github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/sitemaps"
+	siteapi "github.com/flipped-aurora/gin-vue-admin/server/api/v1/cmsadmin/sites"
 	ads "github.com/flipped-aurora/gin-vue-admin/server/service/builder/templateads"
 	templates "github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatelist"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/builder/templatepkg"
@@ -15,6 +16,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/config"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/pagewire"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/seo"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/siteimport"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sitemapbuild"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/sites"
 	"github.com/gin-gonic/gin"
@@ -22,12 +24,24 @@ import (
 )
 
 func mountPublishing(group *gin.RouterGroup, db *gorm.DB, actor bizClaimsActor, inv actorWriteInvalidator, store storage.ObjectStore) {
+	siteStore := sites.NewStore(db)
+	var cache sites.Cache
+	if inv.valkey != nil {
+		cache = sites.NewRedisCache(inv.valkey)
+	}
+	whitelist := sites.NewWhitelistCache(cache, siteStore, "")
+	siteGroup := group.Group("", inv.afterWrite("site"))
+	siteapi.InitDomainsRouter(siteGroup, siteapi.NewDomainApi(sites.NewDomainService(siteStore, whitelist), actor))
+	siteapi.InitSitesRouter(siteGroup, siteapi.NewSiteApi(sites.NewSiteService(siteStore, whitelist), siteimport.NewSiteImportExportService(siteimport.NewStore(db), whitelist), actor))
 	if store == nil {
 		return
 	}
 	publisher := group.Group("", inv.afterWrite("template"))
 	packages := templatepkg.New(store)
-	templatelist.InitTemplateListRouter(publisher, templatelist.NewTemplateListApi(templates.New(store), actor))
+	list := templates.New(store)
+	listing := templatelist.NewTemplateListApi(list, actor)
+	templatelist.InitTemplateListRouter(publisher, listing)
+	listing.RegisterLifecycle(publisher, list, db)
 	templatefile.InitTemplateFileRouter(publisher, templatefile.NewTemplateFileApi(packages, actor))
 	templateads.InitTemplateAdsRouter(publisher, templateads.NewTemplateAdsApi(ads.New(packages, nil, nil), actor))
 	trigger := schedule.NewService(schedule.DefaultRegistry(), schedule.NewGormStore(db), schedule.NewValkeyEnqueuerFromRedis(inv.valkey, ""))

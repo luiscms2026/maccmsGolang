@@ -96,10 +96,18 @@ func AdminCatalog() *permissions.Catalog {
 	add("content", "sitemap.read", action("GET", "sitemaps"))
 	add("content", "sitemap.update", action("POST", "sitemaps/build"))
 	add("template", "template.read", action("GET", "templates"))
+	points = append(points, permissions.ConfigScopePoint("oauth"))
+	add("site", "domain.read", action("GET", "domains"), action("GET", "domains/:id"))
+	add("site", "domain.update", action("POST", "domains"), action("PUT", "domains/:id"), action("PUT", "domains/:id/status"))
+	add("site", "domain.delete", action("DELETE", "domains/:id"))
+	add("site", "site.read", action("GET", "sites"), action("GET", "sites/:id"), action("GET", "sites/export"))
+	add("site", "site.update", action("POST", "sites"), action("PUT", "sites/:id"), action("PUT", "sites/:id/status"), action("POST", "sites/import/preview"), action("POST", "sites/import"))
+	add("site", "site.delete", action("DELETE", "sites/:id"))
+	add("template", "template.delete", action("DELETE", "templates/:dir"))
 	add("template", "template.ads.read", action("GET", "templates/:dir/ads"))
 	add("template", "template.ads.write", action("PUT", "templates/:dir/ads/:name"), action("DELETE", "templates/:dir/ads/:name"))
 	add("template", "template.file.read", action("GET", "templates/:dir/files"), action("GET", "templates/:dir/files/*"), action("GET", "templates/:dir/file-history"))
-	add("template", "template.file.write", action("PUT", "templates/:dir/files/*"), action("DELETE", "templates/:dir/files/*"), action("POST", "templates/:dir/file-history/rollback"))
+	add("template", "template.file.write", action("PUT", "templates/:dir/files/*"), action("DELETE", "templates/:dir/files/*"), action("POST", "templates/:dir/file-history/rollback"), action("POST", "templates/:dir/restore-builtin"))
 	for index := range points {
 		switch points[index].Name {
 		case "art.update", "manga.update", "website.update", "vod.update":

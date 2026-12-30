@@ -21,9 +21,9 @@ import (
 type SheetActor interface {
 	Resolve(*gin.Context) (uint, *permissions.Set, error)
 }
-type SheetCreate func(context.Context, content.SheetRow) error
+type SheetSave func(context.Context, content.SheetRow) error
 
-func RegisterSheet(group *gin.RouterGroup, resource string, db *gorm.DB, actor SheetActor, inv content.WriteInvalidator, create SheetCreate) {
+func RegisterSheet(group *gin.RouterGroup, resource string, db *gorm.DB, actor SheetActor, save SheetSave) {
 	fail := func(request *gin.Context, status int, code string) {
 		request.AbortWithStatusJSON(status, response.Response{Code: response.ERROR, Data: gin.H{"error": code}, Msg: http.StatusText(status)})
 	}
@@ -43,7 +43,10 @@ func RegisterSheet(group *gin.RouterGroup, resource string, db *gorm.DB, actor S
 			if method == "GET" {
 				format := "csv"
 				limit := 5000
-				query := db.WithContext(ctx).Table(resource).Select("id,name,type_id").Where("recycled_at IS NULL")
+				query := db.WithContext(ctx).Table(resource)
+				if !request.Request.URL.Query().Has("recycle") {
+					query = query.Where("recycled_at IS NULL")
+				}
 				for key, values := range request.Request.URL.Query() {
 					if len(values) != 1 {
 						fail(request, 422, "validation_failed")
@@ -64,20 +67,16 @@ func RegisterSheet(group *gin.RouterGroup, resource string, db *gorm.DB, actor S
 							return
 						}
 						limit = min(10000, max(1, number))
-					case "type_id", "status":
-						number, err := strconv.ParseUint(value, 10, 16)
-						if err != nil || key == "status" && number > 4 {
+					default:
+						query, err = content.ApplySheetFilter(query, resource, key, value)
+						if err != nil {
 							fail(request, 422, "validation_failed")
 							return
 						}
-						query = query.Where(key+"=?", number)
-					default:
-						fail(request, 422, "validation_failed")
-						return
 					}
 				}
-				var rows []content.SheetRow
-				if err := query.Order("id DESC").Limit(limit).Find(&rows).Error; err != nil {
+				rows, err := content.SheetRows(query, resource, limit)
+				if err != nil {
 					fail(request, 500, "internal_error")
 					return
 				}
@@ -114,10 +113,7 @@ func RegisterSheet(group *gin.RouterGroup, resource string, db *gorm.DB, actor S
 			}
 			extension := strings.TrimPrefix(strings.ToLower(filepath.Ext(header.Filename)), ".")
 			result, err := content.ImportSheet(resource, extension, data, func(row content.SheetRow) error {
-				if row.ID == 0 {
-					return create(ctx, row)
-				}
-				return content.UpdateSheetRow(ctx, db, inv, resource, row)
+				return save(ctx, row)
 			})
 			if err != nil {
 				fail(request, 422, "validation_failed")

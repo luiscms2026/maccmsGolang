@@ -1,6 +1,7 @@
 package initialize
 
 import (
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,7 +18,7 @@ func checkBatchCursor(t *testing.T, db *gorm.DB) {
 	if err := db.Find(&tasks).Error; err != nil || len(tasks) != 1 || tasks[0].Matched != 1 || tasks[0].Status != 0 {
 		t.Fatalf("queued task: count=%d error=%v", len(tasks), err)
 	}
-	if worked, err := content.RunTaskChunk(t.Context(), db, newContentInvalidator(db)); err != nil || !worked {
+	if err := content.ConsumeTask(t.Context(), db, global.GVA_REDIS, newContentInvalidator(db)); err != nil {
 		t.Fatalf("content worker: %v", err)
 	}
 	if worked, err := content.RunTaskChunk(t.Context(), db, newContentInvalidator(db)); err != nil || worked {

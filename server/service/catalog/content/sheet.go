@@ -19,13 +19,25 @@ type SheetRow struct {
 	ID     int32
 	Name   string
 	TypeID int32
+	Fields map[string]string `gorm:"-"`
 }
 
-func (row SheetRow) Cells() []string {
-	return []string{strconv.Itoa(int(row.ID)), row.Name, strconv.Itoa(int(row.TypeID))}
+func (row SheetRow) Cells(fields []string) []string {
+	cells := []string{strconv.Itoa(int(row.ID)), row.Name, strconv.Itoa(int(row.TypeID))}
+	for _, field := range fields {
+		cells = append(cells, row.Fields[field])
+	}
+	return cells
 }
 func EncodeSheet(resource, format string, rows []SheetRow) ([]byte, error) {
 	header := []string{resource + "_id", resource + "_name", "type_id"}
+	fields := sheetFields(resource)
+	if len(fields) == 0 {
+		return nil, ErrSheet
+	}
+	for _, field := range fields {
+		header = append(header, sheetColumn(resource, field))
+	}
 	if format == "csv" {
 		var output bytes.Buffer
 		output.WriteString("\ufeff")
@@ -34,9 +46,12 @@ func EncodeSheet(resource, format string, rows []SheetRow) ([]byte, error) {
 			return nil, err
 		}
 		for _, row := range rows {
-			cells := row.Cells()
-			if strings.ContainsAny(strings.TrimSpace(cells[1])+" ", "\r\n\t") || strings.ContainsAny((strings.TrimSpace(cells[1]) + " ")[:1], "=+-@") {
-				cells[1] = "'" + cells[1]
+			cells := row.Cells(fields)
+			for index, value := range cells {
+				trimmed := strings.TrimSpace(value)
+				if trimmed != "" && strings.ContainsAny(trimmed[:1], "=+-@") || strings.HasPrefix(value, "\t") || strings.HasPrefix(value, "\r") {
+					cells[index] = "'" + value
+				}
 			}
 			if err := writer.Write(cells); err != nil {
 				return nil, err
@@ -54,12 +69,15 @@ func EncodeSheet(resource, format string, rows []SheetRow) ([]byte, error) {
 	for index := 0; index <= len(rows); index++ {
 		cells := header
 		if index > 0 {
-			cells = rows[index-1].Cells()
+			cells = rows[index-1].Cells(fields)
 		}
 		for column, value := range cells {
 			address, err := excelize.CoordinatesToCellName(column+1, index+1)
 			if err != nil {
 				return nil, err
+			}
+			if utf8.RuneCountInString(value) > 32767 {
+				return nil, ErrSheet
 			}
 			if err = book.SetCellStr(sheet, address, value); err != nil {
 				return nil, err
@@ -124,15 +142,18 @@ func ImportSheet(resource, format string, data []byte, save func(SheetRow) error
 		return result, ErrSheet
 	}
 	columns := map[string]int{}
+	known := map[string]string{resource + "_name": "name", resource + "_id": "id", "type_id": "type_id"}
+	for _, field := range sheetFields(resource) {
+		known[sheetColumn(resource, field)] = field
+	}
 	for index, key := range header {
 		key = strings.TrimSpace(key)
-		switch key {
-		case resource + "_name", resource + "_id", "type_id":
+		if _, supported := known[key]; supported {
 			if _, exists := columns[key]; exists {
 				return result, ErrSheet
 			}
 			columns[key] = index
-		default:
+		} else {
 			result.IgnoredColumns = append(result.IgnoredColumns, key)
 		}
 	}
@@ -171,7 +192,14 @@ func ImportSheet(resource, format string, data []byte, save func(SheetRow) error
 		if categoryErr != nil || idErr != nil || category == 0 || utf8.RuneCountInString(name) > 255 {
 			name = ""
 		}
-		inputs = append(inputs, SheetRow{int32(id), name, int32(category)})
+		fields := map[string]string{}
+		for key := range columns {
+			field := known[key]
+			if field != "id" && field != "name" && field != "type_id" {
+				fields[field] = get(key)
+			}
+		}
+		inputs = append(inputs, SheetRow{ID: int32(id), Name: name, TypeID: int32(category), Fields: fields})
 	}
 	if len(inputs) == 0 {
 		return result, ErrSheet

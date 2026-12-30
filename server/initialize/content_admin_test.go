@@ -2,6 +2,8 @@ package initialize
 
 import (
 	"bytes"
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/jobs/bufferflush"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -90,6 +92,22 @@ func checkContentAdminRoutes(t *testing.T, db *gorm.DB) {
 		if err := db.Table("comment").Where("id=1 AND status=1").Count(&count).Error; err != nil || count != 1 {
 			t.Fatal("comment approval was not persisted")
 		}
+		if err := db.Exec("INSERT INTO comment (id,pid,user_id,status,content) VALUES (2,0,10,1,'parent'),(3,2,11,0,'reply')").Error; err != nil {
+			t.Fatal(err)
+		}
+		post("comments/audit", `{"ids":[3]}`, 200)
+		post("comments/audit", `{"ids":[3]}`, 200)
+		if err := db.Table("notify").Where("(user_id=10 AND type='comment.reply') OR (user_id=11 AND type='comment.approved')").Count(&count).Error; err != nil || count != 2 {
+			t.Fatalf("approval notifications %d: %v", count, err)
+		}
+		flush := bufferflush.New(bufferflush.DefaultRegistry(), db, global.GVA_REDIS, "")
+		if _, err := flush.Flush(t.Context(), "comment_reply_count"); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Table("comment").Where("id=2 AND reply_count=1").Count(&count).Error; err != nil || count != 1 {
+			t.Fatal("approval reply counter did not drain once")
+		}
+
 		if err := db.Exec("INSERT INTO config (scope,name,value) VALUES ('site','url',JSON_QUOTE('https://synthetic.invalid'))").Error; err != nil {
 			t.Fatal(err)
 		}
@@ -141,6 +159,7 @@ func checkContentAdminRoutes(t *testing.T, db *gorm.DB) {
 			t.Fatal("danmaku block not persisted")
 		}
 
+		checkPublishingAndSettings(t, db, router, super, token)
 		for action := range mounted {
 			if action.Method == "GET" && strings.HasPrefix(action.Path, "/admin/") && !strings.Contains(action.Path, ":") {
 				if status := bizDo(router, action.Method, action.Path, super).Code; status != 200 {

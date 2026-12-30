@@ -10,6 +10,11 @@
       </el-radio-group>
       <el-button :disabled="!directory" @click="load">刷新</el-button>
       <el-button v-if="mode === 'ads'" :disabled="!directory" @click="edit()">新建广告</el-button>
+      <el-popconfirm v-if="directory" :title="builtin ? '清除全部站点改动并恢复内建主题？' : '永久删除此主题包的全部版本？'" @confirm="clearPack">
+        <template #reference>
+          <el-button type="danger" :loading="clearing">{{ builtin ? '恢复内建主题' : '删除主题包' }}</el-button>
+        </template>
+      </el-popconfirm>
     </div>
     <el-alert v-if="error" type="error" :title="error" />
     <el-table v-else :data="items">
@@ -95,6 +100,26 @@
       await load()
     } catch {
       ElMessage.error('删除失败')
+    }
+  }
+  const builtin = computed(() => ['default', 'kanju', 'lulu'].includes(directory.value))
+  const clearing = ref(false)
+  const clearPack = async () => {
+    if (clearing.value) return
+    const selected = directory.value
+    const restore = builtin.value
+    clearing.value = true
+    try {
+      const resource = `templates/${encodeURIComponent(selected)}`
+      await adminRequest(restore ? `${resource}/restore-builtin` : resource, restore ? 'post' : 'delete')
+      names.value = await adminRequest('templates')
+      if (!names.value.includes(directory.value)) directory.value = names.value[0] || ''
+      await load()
+      ElMessage.success(restore ? '已恢复内建主题' : '主题包已删除')
+    } catch {
+      ElMessage.error('操作失败，请检查主题引用、权限和存储状态')
+    } finally {
+      clearing.value = false
     }
   }
   onMounted(async () => {

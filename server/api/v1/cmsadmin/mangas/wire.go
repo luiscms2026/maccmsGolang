@@ -53,10 +53,65 @@ func NewProductionMangasApi(db *gorm.DB, resolver ActorResolver, invalidator wri
 		mangasvc.WithInvalidator(invalidator),
 	)
 	recycle := content.New(content.NewGormStore(db), content.WithInvalidator(invalidator))
-	return NewMangasApi(svc, recycle, resolver)
+	api := NewMangasApi(svc, recycle, resolver)
+	api.listOptions = true
+	return api
 }
 
 func (api *MangasApi) CreateFromSheet(ctx context.Context, row content.SheetRow) error {
-	_, err := api.manga.Create(ctx, mangasvc.MangaInput{Name: &row.Name, TypeID: &row.TypeID})
+	input := mangasvc.MangaInput{Name: &row.Name, TypeID: &row.TypeID, GroupID: row.Number("group_id"),
+		Sub:           row.Text("sub"),
+		En:            row.Text("en"),
+		Letter:        row.Text("letter"),
+		Color:         row.Text("color"),
+		SourceName:    row.Text("source_name"),
+		Author:        row.Text("author"),
+		Pic:           row.Text("pic"),
+		PicThumb:      row.Text("pic_thumb"),
+		PicSlide:      row.Text("pic_slide"),
+		Blurb:         row.Text("blurb"),
+		Remarks:       row.Text("remarks"),
+		JumpURL:       row.Text("jump_url"),
+		Tpl:           row.Text("tpl"),
+		Level:         row.Small("level"),
+		IsLocked:      row.Small("is_locked"),
+		Points:        row.Number("points"),
+		PointsDetail:  row.Number("points_detail"),
+		Status:        row.Small("status"),
+		Pwd:           row.Text("pwd"),
+		PwdURL:        row.Text("pwd_url"),
+		Content:       row.Text("content"),
+		Serial:        row.Text("serial"),
+		Total:         row.Number("total"),
+		AgeRating:     row.Small("age_rating"),
+		Orientation:   row.Small("orientation"),
+		IsVip:         row.Small("is_vip"),
+		CopyrightInfo: row.Text("copyright_info")}
+	if row.ID != 0 {
+		previous, err := api.manga.Detail(ctx, row.ID)
+		if err != nil {
+			return err
+		}
+		if previous.RecycledAt != nil {
+			return content.ErrSheet
+		}
+		input.Tags = previous.Tags
+		input.Classes = previous.Classes
+		for _, chapter := range previous.Chapters {
+			index := len(input.Chapters) - 1
+			if index < 0 || *input.Chapters[index].SID != chapter.SID {
+				input.Chapters = append(input.Chapters, mangasvc.Source{SID: &chapter.SID})
+				index++
+			}
+			source := &input.Chapters[index]
+			source.Chapters = append(source.Chapters, mangasvc.Chapter{NID: &chapter.NID, Name: chapter.Name, URL: chapter.URL, Pages: chapter.Pages})
+		}
+	}
+
+	if row.ID != 0 {
+		_, err := api.manga.Update(ctx, row.ID, input)
+		return err
+	}
+	_, err := api.manga.Create(ctx, input)
 	return err
 }
