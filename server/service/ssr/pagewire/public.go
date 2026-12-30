@@ -12,6 +12,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/service/catalog/visibility"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/access"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/member/captcha"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/search/guard"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/actorpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/artpage"
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/cachepolicy"
@@ -45,19 +46,21 @@ import (
 )
 
 type publicPages struct {
-	settings config.Snapshot
-	showGate actorpage.ShowGate
-	actors   *actorpage.Service
-	videos   *vodpage.Service
-	articles *artpage.Service
-	roles    *rolepage.Service
-	topics   *topicpage.Service
-	websites *websitepage.Service
-	comics   *mangapage.Service
-	plots    *plotpage.Service
-	live     *livepage.Service
-	search   *searchpage.Service
-	ranks    *labelpage.Service
+	settings       config.Snapshot
+	showGate       actorpage.ShowGate
+	actors         *actorpage.Service
+	videos         *vodpage.Service
+	articles       *artpage.Service
+	roles          *rolepage.Service
+	topics         *topicpage.Service
+	websites       *websitepage.Service
+	comics         *mangapage.Service
+	plots          *plotpage.Service
+	live           *livepage.Service
+	search         *searchpage.Service
+	searchGate     searchpage.SearchGate
+	searchCooldown *guard.RedisStore
+	ranks          *labelpage.Service
 }
 
 func (resolver *contentResolver) initPages(snapshot config.Snapshot, cfg actorwire.Config, groups access.EffectiveGroupProvider, defs access.Definitions, valkey redis.UniversalClient, prefix string) {
@@ -79,7 +82,9 @@ func (resolver *contentResolver) initPages(snapshot config.Snapshot, cfg actorwi
 	resolver.plots = plotpage.New(db, urls, plotpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithAccessPolicy(plot.NewAccessPolicy(resolver.access, cfg.MemberSystemEnabled))
 	resolver.live = livepage.New(db, urls)
 	resolver.ranks = labelpage.New(db, labelpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs})
-	resolver.search = searchpage.New(db, searchpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithGate(search.NewSearchGate(challenge, snapshot.SearchEnabled, snapshot.SearchVerify))
+	resolver.searchCooldown = guard.NewRedisStore(valkey, prefix)
+	resolver.searchGate = search.NewSearchGate(challenge, snapshot.SearchEnabled, snapshot.SearchVerify)
+	resolver.search = searchpage.New(db, searchpage.Config{SiteName: name, DefaultLang: lang, EnabledLangs: langs}).WithGate(resolver.searchGate)
 }
 
 func reject(status int) (resolve.Result, error) {
@@ -143,7 +148,7 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		}
 		if errors.Is(err, actorpage.ErrVerificationRequired) || errors.Is(err, rolepage.ErrVerificationRequired) || errors.Is(err, websitepage.ErrVerificationRequired) || errors.Is(err, searchpage.ErrVerificationRequired) {
 			kind := "show"
-			if module == "search" {
+			if errors.Is(err, searchpage.ErrVerificationRequired) {
 				kind = "search"
 			}
 			return resolve.Result{Kind: resolve.KindMiss, NoStore: true, Page: &resolve.Page{Template: site.Template + "/public/verify", Title: "安全验证", NoStore: true, Data: resolve.PageData{Verify: &resolve.VerifyData{SiteName: resolver.siteName, Lang: lang, VerifyType: kind, VerifyCookie: "mac_verify_" + kind, Title: "安全验证"}}}}, nil
@@ -624,8 +629,21 @@ func (resolver *contentResolver) public(ctx context.Context, site *resolve.Site,
 		identity := plotpage.Identity{UserID: uid, Authenticated: uid != 0}
 		if id == "" {
 			page.Title = "剧情"
-			result.AllowedKeys = []string{"page", "wd"}
-			plots, err := resolver.plots.List(ctx, lang, number, resolver.pageSize, query.Get("wd"), identity)
+			if route.Kind == "plot/search" {
+				if !resolver.settings.SearchEnabled {
+					return reject(403)
+				}
+				if seconds := resolver.settings.SearchTimespan; number == 1 && !resolver.searchCooldown.AllowWebSearch(ctx, uid, req.ClientIP, seconds) {
+					return resolve.Result{Kind: resolve.KindReject, Status: 429, RetryAfter: seconds}, nil
+				}
+				if err := resolver.searchGate.Check(ctx, verifyToken); err != nil {
+					return failure(err, searchpage.Code(err))
+				}
+				result.NoStore = true
+				result.AllowedKeys = []string{"page", "wd"}
+				data.Query = strings.TrimSpace(query.Get("wd"))
+			}
+			plots, err := resolver.plots.List(ctx, lang, number, resolver.pageSize, data.Query, identity)
 			if err != nil {
 				return failure(err, plotpage.Code(err))
 			}

@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/service/ssr/urlrule"
+	"github.com/flipped-aurora/gin-vue-admin/server/service/trade/unlock"
 	"gorm.io/gorm"
 )
 
@@ -311,25 +312,26 @@ func (s *Service) isBlocked(ctx context.Context, row mangaRow, identity Identity
 	if s.policy == nil {
 		return true, ErrDependencyUnavailable
 	}
-	pointsLocked := int(row.Points) > 0
-	allowed, err := s.policy.AllowRead(ctx, identity, int32(row.TypeID))
-	if err != nil {
-		return false, err
+	pointsLocked := row.Points > 0
+	if !pointsLocked && row.PointsDetail > 0 {
+		whole, err := unlock.Pricing(ctx, s.db, unlock.MidManga)
+		if err != nil {
+			return true, err
+		}
+		pointsLocked = !whole
 	}
-	var readOK bool
-	if !allowed {
-		readOK = pointsLocked && identity.UserID > 0 && s.isPurchased(ctx, identity, int32(row.ID), sid, nid)
-	} else if !pointsLocked {
-		readOK = true
-	} else {
+	if pointsLocked {
 		exempt, err := s.policy.IsPointsExempt(ctx, identity)
 		if err != nil {
-			return false, err
+			return true, err
 		}
-		readOK = exempt || s.isPurchased(ctx, identity, int32(row.ID), sid, nid)
+		if !exempt && !s.isPurchased(ctx, identity, int32(row.ID), sid, nid) {
+			return true, nil
+		}
 	}
-	if !readOK {
-		return true, nil
+	allowed, err := s.policy.AllowRead(ctx, identity, int32(row.TypeID))
+	if err != nil || !allowed {
+		return true, err
 	}
 	if row.Pwd != "" {
 		unlocked, err := s.passwordUnlocked(ctx, int32(row.ID), identity)

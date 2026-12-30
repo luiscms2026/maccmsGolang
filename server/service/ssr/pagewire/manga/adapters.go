@@ -13,7 +13,7 @@ import (
 )
 
 // accessPolicy is the production mangapage.AccessPolicy adapter (v11
-// UserAccessService::isAllowed list/play + isPointsExempt +
+// UserAccessService::isAllowed list/detail + isPointsExempt +
 // PopedomFilterService::hiddenTypeIds). IsPointsExempt is not modeled in
 // member/access (fail-closed false).
 type accessPolicy struct {
@@ -46,7 +46,7 @@ func (p *accessPolicy) AllowRead(ctx context.Context, id mangapage.Identity, typ
 	if p.access == nil {
 		return false, errNoAccess
 	}
-	return p.access.IsAllowed(ctx, userIDOf(id), int(typeID), access.ActionPlay)
+	return p.access.IsAllowed(ctx, userIDOf(id), int(typeID), access.ActionDetail)
 }
 
 func (p *accessPolicy) IsPointsExempt(context.Context, mangapage.Identity) (bool, error) {

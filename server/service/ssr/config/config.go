@@ -64,6 +64,7 @@ type Snapshot struct {
 	CopyrightStatus                                                   int
 	CopyrightNotice                                                   string
 	SearchEnabled, SearchVerify                                       bool
+	SearchTimespan                                                    int
 	GbookEnabled, GbookAudit, GbookLogin, GbookVerify, CommentEnabled bool
 	GbookSize, CommentSize, GbookTimespan, GbookMaxLen                int
 	AdsDir                                                            string
@@ -123,6 +124,7 @@ func (l *Loader) Load(ctx context.Context) (Snapshot, error) {
 		CommentEnabled: boolValue(values, "comment", "status", true), CommentSize: intValue(values, "comment", "pagesize", 20),
 		SearchEnabled:   boolValue(values, "search", "enabled", true),
 		SearchVerify:    boolValue(values, "search", "verify", false),
+		SearchTimespan:  intValue(values, "search", "timespan", 3),
 		CopyrightStatus: intValue(values, "site", "copyright_status", 1),
 		CopyrightNotice: stringValue(values, "site", "copyright_notice", ""),
 		MobileActive:    stringValue(values, "template", "mobile_active", ""),

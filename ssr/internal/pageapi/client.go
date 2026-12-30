@@ -73,6 +73,7 @@ func NewAuthenticated(baseURL string, timeout time.Duration, token string) (*Cli
 
 // ResolveRequest is the input to the internal page resolve endpoint.
 type ResolveRequest struct {
+	ClientIP        string              `json:"client_ip,omitempty"`
 	ContentGrant    string              `json:"content_grant,omitempty"`
 	MidnightConsent bool                `json:"midnight_consent,omitempty"`
 	IfNoneMatch     string              `json:"if_none_match,omitempty"`
@@ -96,6 +97,7 @@ type ResolveRequest struct {
 
 // ResolveResponse is the result of the internal page resolve endpoint.
 type ResolveResponse struct {
+	RetryAfter     int             `json:"retry_after,omitempty"`
 	Logout         bool            `json:"logout,omitempty"`
 	PasswordAction string          `json:"password_action,omitempty"`
 	ETag           string          `json:"etag,omitempty"`

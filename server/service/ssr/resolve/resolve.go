@@ -55,6 +55,7 @@ const (
 
 // Request mirrors ssr/internal/pageapi.ResolveRequest.
 type Request struct {
+	ClientIP           string              `json:"client_ip,omitempty"`
 	ContentGrant       string              `json:"content_grant,omitempty"`
 	MidnightConsent    bool                `json:"midnight_consent,omitempty"`
 	IfNoneMatch        string              `json:"if_none_match,omitempty"`
@@ -83,6 +84,7 @@ type Request struct {
 
 // Response mirrors ssr/internal/pageapi.ResolveResponse.
 type Response struct {
+	RetryAfter     int    `json:"retry_after,omitempty"`
 	Logout         bool   `json:"logout,omitempty"`
 	PasswordAction string `json:"password_action,omitempty"`
 	ETag           string `json:"etag,omitempty"`
@@ -288,6 +290,7 @@ type SiteResolver interface {
 // Result is the content-level verdict returned by ContentResolver after the
 // service's site/publish/language/route gates have all passed.
 type Result struct {
+	RetryAfter         int
 	Logout             bool
 	PasswordAction     string
 	ETag, CacheControl string
@@ -510,7 +513,7 @@ func (s *Service) Resolve(ctx context.Context, req Request) (Response, error) {
 			Body: res.Body,
 		}, nil
 	case KindReject:
-		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound), PasswordAction: res.PasswordAction}, nil
+		return Response{Kind: KindReject, Status: statusOr(res.Status, http.StatusNotFound), PasswordAction: res.PasswordAction, RetryAfter: res.RetryAfter}, nil
 	case KindMiss:
 		resp, err := s.missOrSynthetic(ctx, site, r, req, res.Page, lang)
 		if err != nil {

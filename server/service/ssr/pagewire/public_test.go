@@ -21,6 +21,40 @@ func (reader replayStore) Get(_ context.Context, key string) (string, bool, erro
 	return string(value), found, err
 }
 
+func TestPlotSearchGateBeforeQuery(test *testing.T) {
+	for _, check := range []struct {
+		name            string
+		enabled         bool
+		seconds, status int
+	}{
+		{"disabled", false, 3, 403},
+		{"unavailable cooldown", true, 3, 429},
+		{"verification", true, 0, 0},
+	} {
+		test.Run(check.name, func(test *testing.T) {
+			db := newTestDB(test)
+			insertConfig(test, db, "search", "enabled", check.enabled)
+			insertConfig(test, db, "search", "verify", true)
+			insertConfig(test, db, "search", "timespan", check.seconds)
+			wiring, err := New(db, nil, "", nil)
+			if err != nil {
+				test.Fatal(err)
+			}
+			response, err := wiring.Resolve.Resolve(test.Context(), resolve.Request{Method: "GET", Path: "/plot/search", Query: map[string][]string{"wd": {"Film"}}})
+			if err != nil || response.Status != check.status || response.License != nil || len(response.Body) != 0 {
+				test.Fatalf("status=%d, err=%v", response.Status, err)
+			}
+			if check.status == 0 {
+				if response.Page == nil || !response.Page.NoStore || response.Page.Data.Verify == nil || response.Page.Data.Verify.VerifyType != "search" || response.Page.Data.Verify.VerifyCookie != "mac_verify_search" {
+					test.Fatal("missing private search verification wall")
+				}
+			} else if response.Kind != resolve.KindReject || response.Page != nil {
+				test.Fatal("rejection exposed plot data")
+			}
+		})
+	}
+}
+
 func TestTypeShowBeforeContent(t *testing.T) {
 	db := newTestDB(t)
 	insertConfig(t, db, "content_list", "verify", true)

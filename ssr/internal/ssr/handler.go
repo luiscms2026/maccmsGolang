@@ -11,6 +11,7 @@ import (
 	"errors"
 	"html/template"
 	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -120,6 +121,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		VerifyCookie:    verifyCookieValue(r),
 	}
 
+	if strings.HasSuffix(req.Path, "/plot/search") {
+		req.ClientIP, _, _ = net.SplitHostPort(r.RemoteAddr)
+	}
 	if grant != nil {
 		req.ContentGrant = grant.Value
 	}
@@ -151,6 +155,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusNotFound
 		}
 		w.Header().Set("Cache-Control", "private, no-store")
+		if status == http.StatusTooManyRequests && resp.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(resp.RetryAfter))
+		}
 		if status == http.StatusForbidden && resp.PasswordAction != "" {
 			var wall bytes.Buffer
 			if err := render.PasswordWall(&wall, lang, resp.PasswordAction); err != nil {

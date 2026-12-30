@@ -111,6 +111,35 @@ func TestChapter(t *testing.T) {
 	}
 }
 
+type purchasedWithoutDetail struct{ allowPolicy }
+
+func (purchasedWithoutDetail) AllowRead(context.Context, Identity, int32) (bool, error) {
+	return false, nil
+}
+
+func (purchasedWithoutDetail) IsPurchased(context.Context, Identity, int32, int, int) (bool, error) {
+	return true, nil
+}
+
+func TestChapterPurchaseRequiresDetail(test *testing.T) {
+	db := newTestDB(test)
+	seed(test, db)
+	if err := db.Exec(`UPDATE manga SET points=5 WHERE id=1`).Error; err != nil {
+		test.Fatal(err)
+	}
+	policy := purchasedWithoutDetail{}
+	service := New(db, urlrule.New(urlrule.DefaultConfig(), nil), Config{DefaultLang: "zh-Hans"}).WithAccessPolicy(policy).WithPurchaseCheck(policy)
+	member := Identity{Authenticated: true, UserID: 17}
+	data, err := service.Chapter(test.Context(), "zh-Hans", "1", 1, 1, member)
+	if err != nil || data.Chapter == nil || !data.Chapter.Restricted || data.Chapter.URL != "" || len(data.Chapter.Pages) != 0 || data.Popedom == nil || *data.Popedom != 0 {
+		test.Fatalf("purchase bypassed detail denial: %v", err)
+	}
+	data, err = service.WithAccessPolicy(allowPolicy{}).Chapter(test.Context(), "zh-Hans", "1", 1, 1, member)
+	if err != nil || data.Chapter == nil || data.Chapter.Restricted || len(data.Chapter.Pages) != 1 {
+		test.Fatalf("authorized purchase did not unlock chapter: %v", err)
+	}
+}
+
 func TestChapterRestrictedFailClosed(t *testing.T) {
 	db := newTestDB(t)
 	seed(t, db)

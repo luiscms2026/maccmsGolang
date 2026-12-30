@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 )
@@ -21,6 +22,18 @@ type RedisStore struct {
 // empty so the Lua script's "skip this dimension" branch is preserved.
 func NewRedisStore(client redis.UniversalClient, prefix string) *RedisStore {
 	return &RedisStore{client: client, prefix: prefix}
+}
+
+func (store *RedisStore) AllowWebSearch(ctx context.Context, userID int64, ip string, seconds int) bool {
+	if seconds <= 0 {
+		return true
+	}
+	if store == nil || store.client == nil {
+		return false
+	}
+	key := store.prefix + "search-web-cooldown:" + sha256Hex(identity(userID, ip))
+	args := redis.SetArgs{Get: true, TTL: time.Duration(seconds) * time.Second}
+	return store.client.SetArgs(ctx, key, "1", args).Err() == redis.Nil
 }
 
 // Eval implements Store by running rateLua through go-redis and decoding the
